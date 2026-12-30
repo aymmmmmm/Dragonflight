@@ -79,7 +79,7 @@ do
     frame()
 end
 print("PASS eight cold home settings, dependent inline choice, confirmation and return")
-for _,key in ipairs({"Chat.chatTimestamps","Orbs.showText","Raid.prediction","Raid.buffs","Assist.uiTargetArrow"}) do
+for _,key in ipairs({"Chat.chatTimestamps","Raid.prediction","Raid.buffs","Assist.uiTargetArrow"}) do
     local r=S.entries[key]
     S:Shortcut(r.m,r.k,false)
     W.expandedPage=nil

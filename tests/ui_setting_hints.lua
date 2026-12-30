@@ -16,7 +16,7 @@ for _,button in ipairs(W.dashboard.links) do
     fire(button,"OnLeave")
     assert(not GameTooltip:IsOwned(button))
 end
-local expected={hover=68,group=31,conditional=79,status=28,warning=13}
+local expected={hover=68,group=29,conditional=79,status=28,warning=13}
 local groups={}
 -- All of these controls can be pinned to the current dashboard.
 W:Open("概览")
@@ -156,4 +156,4 @@ do
     assert(share:IsShown() and share.editBox:IsShown())
     fire(share.editBox,"OnEscapePressed")
 end
-log("PASS 219 home hints, classic inline notes, keyboard focus and 10 shortcuts",GetLocale(),arg[2])
+log("PASS 217 home hints, classic inline notes, keyboard focus and 10 shortcuts",GetLocale(),arg[2])

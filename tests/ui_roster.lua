@@ -629,7 +629,8 @@ do
     local src=f:read("*a") f:close()
     local start=assert(string.find(src,"DFUI.PreviewBarLayout = {}",1,true))
     local stop=assert(string.find(src,"callbacks.gryphoonScale =",start,true))
-    local init=assert(loadstring("local Setup,callbacks={layouts=DFUI.BarLayouts},{}\n"..string.sub(src,start,stop-1)))
+    local init=assert(loadstring("return function(bg) local Setup,callbacks={layouts=DFUI.BarLayouts},{mainBarBG=bg}\n"..
+        string.sub(src,start,stop-1).."\nend"))()
     DFUI.actionBarFrame=CreateFrame()
     local keys={"ActionButton","BonusActionButton","MultiBarBottomLeftButton","MultiBarBottomRightButton","MultiBarLeftButton","MultiBarRightButton"}
     for _,k in ipairs(keys) do
@@ -641,10 +642,15 @@ do
     MultiBarBottomRight=frame("MultiBarBottomRight",0,0,498,36)
     MultiBarLeft=frame("MultiBarLeft",0,0,36,498)
     MultiBarRight=frame("MultiBarRight",0,0,36,498)
-    init()
+    local backgroundGrid
+    init(function(show,grid)
+        assert(show==DFUI.tempDB.Bars.mainBarBG)
+        backgroundGrid=grid
+    end)
     for grid,layout in ipairs(DFUI.BarLayouts) do
         for j,owner in ipairs({bar,bar,left,MultiBarBottomRight,MultiBarLeft,MultiBarRight}) do
             DFUI.PreviewBarLayout[owner](1,4,grid)
+            assert(backgroundGrid==grid)
             for i=1,12 do
                 local button=_G[keys[j]..i]
                 local seq=j>4 and 12-i or i-1

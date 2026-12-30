@@ -15,6 +15,7 @@ local bounds = {
     Arrow13 = {27,19,28,18}, Arrow1  = {24,24,23,23},
 }
 local GAP = 6
+local hudX,hudY,hudScale=0,0,1
 
 local TEX_PATH   = DFUI:GetInfoOrCons("tex").."assist\\"
 
@@ -68,14 +69,17 @@ end
 -- 重贴所有现存箭头的纹理（切换样式后调用）
 local function place(t)
     t:ClearAllPoints()
-    t:SetPoint("BOTTOM",t.dfAnchor,"TOP",t.dfX,t.dfY+t.dfRise)
+    local k=1
+    if hudX~=0 or hudY~=0 then k=DFUI:UIParentToFrameScale(t:GetParent()) end
+    t:SetPoint("BOTTOM",t.dfAnchor,"TOP",t.dfX+hudX*(k-1),t.dfY+hudY*(k-1)+t.dfRise)
 end
 
 function DFUI.Assist.TargetArrowLayout(name)
     name=name or CurrentStyleName()
     local l,top,r,bottom=unpack(bounds[name])
     local scale=(name=="Arrow1" and 36 or 46)/math.max(128-l-r,128-top-bottom)
-    return 128*scale,(r-l)*scale/2,GAP-bottom*scale
+    scale=scale*hudScale
+    return 128*scale,(r-l)*scale/2+hudX,GAP-bottom*scale+hudY
 end
 
 local function paint(t,name)
@@ -212,6 +216,49 @@ DFUI.Assist:register({
     desc  = DFUI.Assist.L["uiTargetArrowDesc"],
     load = function(self)
         if not driver then driver = CreateFrame("Frame", "DFUIAssistTargetArrow", UIParent) end
+        if DFUI.hudParts then
+            local function live() return current and current.Arrow and current.Arrow:IsVisible() end
+            local function sample()
+                local scene=DFUI.Interaction.editor.platePreview
+                if scene and scene.panel:IsShown() then return scene end
+            end
+            local function sampleStyle()
+                return DFUI.Interaction.editor.prefs.panel["Assist.targetArrowStyle"] or CurrentStyleName()
+            end
+            DFUI.hudParts:Bind({id="TargetArrow",label="目标箭头",category=6,parent="PlateSample",
+                settings="Assist.targetArrowStyle Assist.uiTargetArrow",page="Assist.targetArrowStyle",live=live,
+                apply=function(x,y,s)
+                    hudX,hudY,hudScale=x,y,s
+                    ApplyStyle()
+                end,
+                rect=function(v)
+                    local scene=sample()
+                    if scene then
+                        local editor=DFUI.Interaction.editor
+                        local enabled=editor.prefs.panel["Assist.uiTargetArrow"]
+                        if enabled==nil then enabled=DFUI.Assist:IsEnabled("uiTargetArrow") end
+                        if scene.mode==3 or editor.panelSample==editor.plateSample and not enabled then return end
+                        local size,x,y=DFUI.Assist.TargetArrowLayout(sampleStyle())
+                        return scene.canvas,"BOTTOM","CENTER",x,y+scene.arrowY,size,size
+                    end
+                    local size,x,y=DFUI.Assist.TargetArrowLayout()
+                    if live() then
+                        local k=DFUI:UIParentToFrameScale(current.Arrow:GetParent())
+                        return current,"BOTTOM","TOP",(x-hudX)/k+hudX,(y-hudY+current.Arrow.dfRise)/k+hudY,size/k,size/k
+                    end
+                    return UIParent,"BOTTOM","CENTER",x,y+80,size,size
+                end,
+                preview=function(d,get,z)
+                    local name=sampleStyle()
+                    local size=DFUI.Assist.TargetArrowLayout(name)*z/hudScale
+                    d.tile(0,0,size,size,TEX_PATH..name)
+                end,
+                paint=function(b)
+                    if not b.sample then b.sample=b:CreateTexture(nil,"ARTWORK") b.sample:SetAllPoints(b) end
+                    if live() and not sample() then b.sample:Hide()
+                    else b.sample:SetTexture(TEX_PATH..sampleStyle()) b.sample:Show() end
+                end})
+        end
         refresh()
     end,
     refresh = refresh,

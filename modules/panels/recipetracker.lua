@@ -79,7 +79,7 @@ local obstacles={"Minimap","DurabilityFrame","WorldMapFrame","PlayerFrame","Targ
     "TargetofTargetFrame","PetFrame","CastingBarFrame","DFUICastbar","DFUIFocusFrame",
     "DFUIRaidFrame","DFUIPartyGrid","DFUIInventory","DFUIInventoryVault",
     "DFUILootFrame","MultiBarBottomLeft","MultiBarBottomRight","DFUI_MainBar",
-    "DFUIAssistAttackBar","DFUI_HealthOrb","DFUI_ManaOrb","MainMenuBarBackpackButton",
+    "DFUIAssistAttackBar","MainMenuBarBackpackButton",
     "DFUI_TrackBtn","DFUIMainFrame","DFUITitleFrame"}
 local owned={"newPetBar","newShapeshiftBar","topPanel","microMenuContainer","xpBar","repBar","PWB_Panel"}
 

@@ -259,6 +259,9 @@ local function createCombo(work,group)
 end
 
 local function plateLine(work,group,y,changed)
+    if group.key=="edit" and work:HUDTarget("full.nameplates.width") then
+        return work:HUDLinks("完整姓名板",y)
+    end
     local frame=group.key=="edit" and plateSample()
     local top=y
     local function edit()

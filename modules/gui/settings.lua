@@ -35,7 +35,7 @@ local aliases = {
     TargetCast="目标 读条 施法条 引导", Raid="团框 团队框体 团队框架",
     Player="玩家头像", Target="目标头像", Mini="队伍 宠物 头像", Focus="焦点头像",
     Nameplates="姓名板 血条", Loot="拾取 投骰 roll", Errors="诊断 报错 lua 错误",
-    Orbs="血球 蓝球", Collector="小地图 按钮收纳", Map="小地图",
+    Collector="小地图 按钮收纳", Map="小地图",
 }
 local tags = {
     ["Errors.bugOnlyDFUI"]="只看 DFUI",
@@ -191,7 +191,7 @@ function S:DisplayValue(m,k,v)
         return tostring(v).."%"
     elseif type(v)=="number" and m~="full" and (k=="scale" or string.find(k,"Scale$") or string.find(k,"Alpha$")
         or (m=="Map" and (k=="scaleZoom" or k=="alphaZoom" or k=="alphaShadow"))
-        or (m=="GUI-Dragonflight" and k=="sideView") or (m=="Orbs" and k=="lowHealthAlert")
+        or (m=="GUI-Dragonflight" and k=="sideView")
         or string.find(k,"DarkMode$")) then
         return string.format("%.0f%%",v*100)
     elseif m=="Loot" and (k=="hold_time" or k=="fade_time") and type(v)=="number" then
@@ -212,7 +212,7 @@ for _,unit in ipairs({"Player","Target"}) do
     tags[unit..".textColoringResource"]="按资源比例调整文字颜色"
 end
 local unitLabels={
-    eliteBorder="头像边框样式", frameScale="框架大小", classPortrait="玩家、目标和小队使用职业图标头像",
+    eliteBorder="头像边框样式", frameScale="框架大小", classPortrait="默认使用职业图标头像",
     frameHide="非战斗时满血隐藏玩家框体（宠物框体一起隐藏）", textShow="显示生命值和资源值", textMaxShow="显示最大值",
     textColoringHealth="按生命值比例为文字着色", textColoringResource="按资源比例为文字着色",
     frameFont="字体", healthSize="生命值字号", manaSize="资源值字号",
@@ -448,7 +448,7 @@ local topics={
         ["多功能条 1"]="下方动作条",["多功能条 2"]="下方动作条",
         ["多功能条 3"]="侧边动作条",["多功能条 4"]="侧边动作条",
         ["动作信息"]="快捷键与宏",["宏文字"]="快捷键与宏",["文字设置"]="快捷键与宏",["宠物条"]="宠物与姿态",["变形条"]="宠物与姿态",
-        Orbs="血球与蓝球",Cooldowns="冷却数字",RangeIndicator="距离提示",ComboPoints="连击点"},
+        Cooldowns="冷却数字",RangeIndicator="距离提示",ComboPoints="连击点"},
     [8]={Bags="背包按钮",["物品窗口"]="背包与银行",["背包与银行"]="背包与银行",["物品提示"]="物品提示",Items="交易与商人"},
     [9]={Cast="施法条",TargetCast="施法条",Nameplates="姓名板",Ui="姓名板"},
     [10]={Chat="聊天窗口",["时间戳"]="时间戳",["聊天交互"]="输入与交互",["网址与链接"]="网址与链接"},
@@ -465,7 +465,7 @@ local topics={
 }
 -- Keep related objects together even when some modules have no controls.
 local topicOrder={
-    [7]={"主动作条","下方动作条","侧边动作条","宠物与姿态","快捷键与宏","冷却数字","距离提示","连击点","血球与蓝球","装饰与翻页"},
+    [7]={"主动作条","下方动作条","侧边动作条","宠物与姿态","快捷键与宏","冷却数字","距离提示","连击点","装饰与翻页"},
     [8]={"背包与银行","背包按钮","物品提示","交易与商人"},
     [10]={"聊天窗口","时间戳","输入与交互","网址与链接"},
     [11]={"设置窗口","镜头与外观","错误与警报","鼠标提示","装备与对比","拾取与投骰","宏命令"},
@@ -631,9 +631,8 @@ local related={
     ["网址与链接"]={{"法术链接","SuperWoW.spellLink"},{"英文物品链接","Assist.linkItemEnUS"}},
     ["快捷键与宏"]={{"宏命令","MacroTools.commands"},{"宏字符上限","SuperWoW.macroExtend"}},
     ["施法条"]={{"姓名板施法条","Nameplates.castbar"},{"快捷键","Bars.hotkeyShow"}},
-    ["错误与警报"]={{"错误通知","Errors.bugAutoToast"},{"危险警报","Assist.safeHealth"},{"血球与蓝球","Orbs.lowHealthAlert"}},
-    ["危险警报"]={{"低生命值警报","Ui.lowHpWarn"},{"血球与蓝球","Orbs.lowHealthAlert"}},
-    ["血球与蓝球"]={{"低生命值警报","Ui.lowHpWarn"},{"危险警报","Assist.safeHealth"}},
+    ["错误与警报"]={{"错误通知","Errors.bugAutoToast"},{"危险警报","Assist.safeHealth"}},
+    ["危险警报"]={{"低生命值警报","Ui.lowHpWarn"}},
     ["聊天窗口"]={{"聊天气泡","SuperWoW.chatBubbles"},{"英文链接","Assist.linkItemEnUS"}},
     ["小地图"]={{"世界地图坐标","WorldMap.coordinates"},{"小地图时钟","Map.mapTime"}},
 }
@@ -981,7 +980,7 @@ task("团框缩放 团队缩放","Raid.scale")
 task("小队转团队 小队用团框 团队模式","Raid.partyMode Raid.hideParty")
 task("治疗预读 预估治疗","HealPredict.enabled Raid.prediction Raid.healDisplay")
 task("护盾条 护盾值","Shield.shieldShowBar Shield.shieldShowText")
-task("低血量 低血量报警 残血提示","Ui.lowHpWarn Ui.lowHpThreshold Assist.safeHealth Orbs.lowHealthAlert")
+task("低血量 低血量报警 残血提示","Ui.lowHpWarn Ui.lowHpThreshold Assist.safeHealth")
 
 for unit,key in pairs({["玩家"]="player",["自己"]="player",["目标"]="target",["小队"]="party",["队伍"]="party",["宠物"]="pet"}) do
     local prefix="Auras."..key
@@ -1013,7 +1012,6 @@ task("怪物读条 敌人读条 怪物施法条","Nameplates.castbar full.namepl
 task("团队框体宽度 团框宽度","Raid.width")
 task("只看能驱散 只显示可驱散 可驱散","Raid.dispel")
 task("宏增强 宏命令","MacroTools.commands")
-task("血球与蓝球 血球蓝球","Orbs.showOrbs")
 task("姓名板读条 姓名板施法条","Nameplates.castbar full.nameplates.showcastbar")
 task("物品id 物品编号","Items.itemDetails")
 task("鼠标提示跟随鼠标 提示框跟随鼠标","Tooltip.toolTipMouse")
@@ -1102,7 +1100,7 @@ end
 
 -- Display translated quick searches while preserving task aliases and ranking.
 local topicAliases={}
-for _,key in ipairs({"血条大小","姓名板","光环","拾取","卖灰","装备对比","低血量","宏命令","血球与蓝球","目标施法条","冷却数字","诊断","接管","插件接管","冲突","插件冲突"}) do
+for _,key in ipairs({"血条大小","姓名板","光环","拾取","卖灰","装备对比","低血量","宏命令","目标施法条","冷却数字","诊断","接管","插件接管","冲突","插件冲突"}) do
     topicAliases[string.lower(L(key))]=key
 end
 local function topicQuery(query)
@@ -1113,7 +1111,7 @@ local function ownershipQuery(word)
 end
 
 local mainSwitch={TargetCast="showBar",ItemCompare="enableItemCompare",MacroTools="commands",
-    Cooldowns="showText",Orbs="showOrbs"}
+    Cooldowns="showText"}
 -- Global controls have no individual persistent settings records. Like the
 -- editor shortcuts they appear only on a named, unfiltered search.
 local appearanceLinks={}
@@ -1275,9 +1273,6 @@ function S:ModeReason(m,k)
         return "请在「职业与资源颜色」中调整状态文字配色"
     elseif m=="Bars" and k=="mainBarBG" and math.floor(DFUI:GetTempDB("Bars","mainBarGrid")+.5)~=1 then
         return "只有 1×12 按钮布局会显示长条底板"
-    elseif m=="Orbs" and (k=="orbXOffset" or k=="orbYOffset") and DFUI:GetTempDB("Frames","enabled")
-        and DFUI_FRAMEPOS and DFUI_FRAMEPOS.DFUI_HealthOrb and DFUI_FRAMEPOS.DFUI_ManaOrb then
-        return "两个球都已使用编辑模式保存的位置"
     elseif m=="Chat" and k=="copyButton" then
         -- 复制按钮只画在巨龙风格的左侧栏里。
         if not DFUI:GetTempDB("Chat","dockStyle") then return "请先开启「巨龙风格聊天窗口」"
@@ -1478,7 +1473,7 @@ Assist.autoBag Assist.autoUnlock GUI-Dragonflight.homeTimeColor
 ]])
 classify("group",[[
 Bars.multiBarOneShow Bars.multiBarTwoShow Bars.multiBarThreeShow Bars.multiBarFourShow Bars.barsColor
-Bars.barsDarkMode Orbs.orbXOffset Orbs.orbYOffset Cast.castColor Cast.castDarkMode Map.mapColor
+Bars.barsDarkMode Cast.castColor Cast.castDarkMode Map.mapColor
 Map.mapDarkMode Chat.chatTimestamps Chat.chatURLColor Chat.chatAbbreviate Colors.colorEnergy
 Colors.colorFocus Colors.colorMana Colors.colorRage HealPredict.showFocus HealPredict.showTarget
 Player.healthSize Player.manaSize Target.healthSize Target.manaSize Target.noPercent Target.textMaxShow

@@ -1,5 +1,5 @@
 -- 在仓库根目录用 Lua 5.0.3 运行，参数为语言，例如：lua tests/fix2_core.lua zhCN
--- 覆盖玩家存档：登录同步、删除和重置档案、迁移备份、编辑器框体尺寸、血球位置、字号升级。
+-- 覆盖玩家存档：登录同步、删除和重置档案、迁移备份、编辑器框体尺寸、字号升级。
 -- 各用例互不中断，最后汇总失败项。
 local log=print
 local date=os.date
@@ -76,6 +76,20 @@ end)
 case("3 同一模块只缺一个文件时保留该文件声明的设置",function()
     checkMissingFile("modules/bags/inventory.lua","Bags","mergeBank")
     checkMissingFile("modules/panels/iteminfo.lua","Character","showItemLevel")
+end)
+case("15 旧档案启用过双球时仍保留狮鹫布局，已移除的模块不再加载",function()
+    local store={DFUI_PROFILES={Default={
+        Orbs={enabled=true,showOrbs=true,orbScale=.8},
+        Bars={showGryphoon=true,gryphoonScale=.8,gryphoonX=-41,gryphoonY=13,gryphoonAlpha=.7},
+    }}}
+    for i=1,2 do
+        login(store)
+        assert(not DFUI.defaults.Orbs and not DFUI_HealthOrb and not DFUI_ManaOrb)
+        local b=DFUI.tempDB.Bars
+        assert(b.showGryphoon and b.gryphoonScale==.8 and b.gryphoonX==-41 and b.gryphoonY==13 and b.gryphoonAlpha==.7)
+        logout(store)
+        assert(store.DFUI_PROFILES.Default.Orbs.orbScale==.8)
+    end
 end)
 case("3 未声明的旧数据不影响登录、切换、复制和导出",function()
     local store={DFUI_PROFILES={
@@ -225,7 +239,7 @@ case("7 提交失败时设置和原备份都不变",function()
 end)
 
 ---------------------------------------------------------------------------
--- 编辑模式的框体尺寸，和血球位置
+-- 编辑模式的框体尺寸
 ---------------------------------------------------------------------------
 local frames,call,run=assert(loadstring(source("tests/ui_interaction.lua","local log=print","local function click(label")
     .."\nreturn frames,call,run"))()
@@ -349,85 +363,6 @@ case("27 小队框体（团队样式）尺寸保存后生效",function()
     equal(DFUI.tempDB.Raid.scale,1,"团队缩放不受影响")
 end)
 if I.mode then I:Close() end
-
-UnitPowerType=function() return 0 end
-UnitHealth=function() return 1 end
-UnitIsDeadOrGhost=function() return false end
-UnitHealthMax,UnitMana,UnitManaMax=UnitHealth,UnitHealth,UnitHealth
-local create=CreateFrame
-CreateFrame=function(kind,name,parent)
-    local f=create(kind,name,parent)
-    if name=="DFUI_HealthOrb" or name=="DFUI_ManaOrb" then spatial(f) end
-    return f
-end
-MainMenuBar=frame("MainMenuBar",361,680,498,36)
--- 模拟一次登录：Frames 与 Orbs 都运行并先后收到进入世界事件。
-local function enter(orbsFirst)
-    local from=table.getn(frames)
-    run("Frames")
-    local a=frames[from+1]
-    run("Orbs")
-    local b
-    for i=from+1,table.getn(frames) do if rawget(frames[i],"UNIT_DISPLAYPOWER") then b=frames[i] end end
-    assert(b)
-    if orbsFirst then fire(b,"PLAYER_ENTERING_WORLD") fire(a,"PLAYER_ENTERING_WORLD")
-    else fire(a,"PLAYER_ENTERING_WORLD") fire(b,"PLAYER_ENTERING_WORLD") end
-    return b
-end
-local health={point="BOTTOM",ox=-333,oy=44}
-local mana={point="BOTTOM",ox=333,oy=54}
-local function at(orb,pos)
-    local p=orb.pt
-    local s=orb:GetScale()
-    equal(p[2],UIParent,"球的参照框体")
-    equal(p[1],pos.point,"球的锚点")
-    assert(math.abs(p[4]*s-pos.ox)<.001 and math.abs(p[5]*s-pos.oy)<.001,"球的偏移 "..p[4].."，"..p[5])
-end
-local function reset(layouts)
-    DFUI_FRAMEPOS={DFUI_HealthOrb=health,DFUI_ManaOrb=mana}
-    DFUI_CUR_PROFILE={__layouts=layouts}
-    DFUI.tempDB.Orbs.enabled=true
-end
-case("15 编辑器保存的血球位置每次进入世界都保留",function()
-    for _,first in ipairs({false,true}) do
-        reset()
-        local b=enter(first)
-        for zone=1,3 do
-            fire(b,"PLAYER_ENTERING_WORLD")
-            at(DFUI_HealthOrb,health)
-            at(DFUI_ManaOrb,mana)
-        end
-        -- 缩放改变后仍在原来的屏幕位置。偏移滑条不移动已有保存位置的球。
-        DFUI:SetTempDB("Orbs","orbScale",1.2)
-        DFUI:SetTempDB("Orbs","orbXOffset",7)
-        at(DFUI_HealthOrb,health)
-        DFUI:SetTempDB("Orbs","orbScale",.6)
-        DFUI:SetTempDB("Orbs","orbXOffset",0)
-        DFUI:SaveTempDB()
-        equal(DFUI_PROFILES.Default._FramePos.DFUI_HealthOrb.ox,-333,"存档中的生命球位置")
-        equal(DFUI_PROFILES.Default._FramePos.DFUI_ManaOrb.oy,54,"存档中的法力球位置")
-    end
-end)
-case("15 共享档案没有本角色的布局副本时保留坐标",function()
-    reset()
-    enter()
-    at(DFUI_HealthOrb,health)
-    at(DFUI_ManaOrb,mana)
-end)
-case("15 旧坐标由 Frames 迁移，无位置时跟随动作条",function()
-    reset()
-    DFUI_FRAMEPOS.DFUI_HealthOrb={x=10,y=20}
-    DFUI_FRAMEPOS.DFUI_ManaOrb=nil
-    enter()
-    assert(DFUI_FRAMEPOS.DFUI_HealthOrb.point,"未完成旧坐标迁移")
-    at(DFUI_HealthOrb,DFUI_FRAMEPOS.DFUI_HealthOrb)
-    equal(DFUI_ManaOrb.pt[2],MainMenuBar,"未移动的法力球")
-    equal(DFUI_ManaOrb.pt[4],-45,"默认水平偏移")
-    reset({Default={positions={DFUI_HealthOrb={point="BOTTOM",ox=-333,oy=44}}}})
-    enter()
-    at(DFUI_HealthOrb,health)
-    at(DFUI_ManaOrb,mana)
-end)
 
 ---------------------------------------------------------------------------
 -- 迁移窗口的恢复备份提示

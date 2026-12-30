@@ -6,7 +6,7 @@ do
     local handle=assert(io.open("tests/fix_modules.lua","r"))
     local text=handle:read("*a")
     handle:close()
-    local stop=assert(string.find(text,"-- 动作条、经验声望条、血球",1,true))
+    local stop=assert(string.find(text,"-- 动作条、经验声望条",1,true))
     text=string.gsub(string.sub(text,1,stop-1),"%-%-%-%-%-%-%-%-%-%-+%s*$","")
     H=assert(loadstring(text.."\nreturn {run=run,call=call,fire=fire,case=case,"
         .."advance=function(d) now=now+d end,result=function() return failed,passed end}"))()

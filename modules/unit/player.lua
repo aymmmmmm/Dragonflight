@@ -79,7 +79,7 @@ DFUI:NewDefaults("Player", {
     playerColor = {{1, 1, 1}, "colour", nil, nil, "外观", 2, "更改玩家颜色", nil, nil},
     eliteBorder = {"standard", "dropdown", {"standard", "rare", "elite", "rare-elite", "boss", "dfui evolved", "dfui nebula"}, nil, "外观", 3, "更改玩家框架的材质", nil, nil},
     frameScale = {1, "slider", {0.7, 1.3, 0.1}, nil, "外观", 4, "调整框架大小", "宠物框体一起缩放。", nil},
-    classPortrait = {false, "checkbox", nil, nil, "外观", 5, "启用2D职业头像图标", "「目标的目标」也使用职业图标。", nil},
+    classPortrait = {false, "checkbox", nil, nil, "外观", 5, "启用2D职业头像图标", "玩家、目标、目标的目标和小队沿用此设置。可在 HUD 中逐个覆盖。", nil},
     frameHide = {false, "checkbox", nil, nil, "外观", 6, "满血且非战斗时隐藏框架", nil, nil},
     textShow = {true, "checkbox", nil, nil, "文字", 7, "显示生命值和法力值文字", nil, nil},
     textMaxShow = {true, "checkbox", nil, "textShow", "文字", 8, "显示最大生命值和法力值文字", nil, nil},
@@ -639,14 +639,24 @@ DFUI:NewMod("Player", 1, function()
         end
     end
 
-    callbacks.classPortrait = function(value)
-        if value then
+    local portraitFrames={player="PlayerFrame",target="TargetFrame",targettarget="TargetofTargetFrame"}
+    for i=1,4 do portraitFrames["party"..i]="PartyMemberFrame"..i end
+    callbacks.classPortrait = function(value,rollback)
+        local enabled={}
+        if not rollback then
+            for unit,id in pairs(portraitFrames) do
+                local on=value
+                if DFUI.hudParts then on=DFUI.hudParts:ClassIcon(id,value) end
+                if on then enabled[unit]=true end
+            end
+        end
+        if next(enabled) then
             local CLASS_ICON_TCOORDS = DFUI.PortraitCoords
             DFUI.UpdatePortraits = function(frame)
                 if not frame or not frame.unit then return end
 
                 local _, class = UnitClass(frame.unit)
-                class = UnitIsPlayer(frame.unit) and class or nil
+                class = enabled[frame.unit] and UnitIsPlayer(frame.unit) and class or nil
 
                 if class and CLASS_ICON_TCOORDS[class] and frame.portrait then
                     local iconCoords = CLASS_ICON_TCOORDS[class]
@@ -920,6 +930,9 @@ DFUI:NewMod("Player", 1, function()
             -- Shield and HealPredict must never receive an unfinished bar.
             DFUI.predictBars.player=Setup.healthBar
             DFUI.unitTexts.player=Setup.texts
+            DFUI.refreshHudPortraits=function()
+                callbacks.classPortrait(DFUI:GetTempDB("Player","classPortrait"))
+            end
             Setup.ready=true
         end
         if entering then

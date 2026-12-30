@@ -268,20 +268,25 @@ DFUI:NewMod("Focus", 1, function()
     ui.closeBtn   = focusFrame._dfCloseBtn
     ui.debuffs    = focusFrame._dfDebuffs
 
+    local hud={scale=1,x=0,y=0}
     local function ApplyDebuffLayout(size)
-        size = size or 16
+        size = (size or 16)*hud.scale
+        local k=DFUI:UIParentToFrameScale(focusFrame)
+        local per,gap=hud.per or 8,hud.gap or 2
         for i = 1, 8 do
             local btn = ui.debuffs[i]
             btn:SetWidth(size)
             btn:SetHeight(size)
             btn:ClearAllPoints()
             if i == 1 then
-                btn:SetPoint("TOPLEFT", ui.art, "BOTTOMLEFT", 44, 12)
+                btn:SetPoint("TOPLEFT", ui.art, "BOTTOMLEFT", 44+hud.x*k, 12+hud.y*k)
+            elseif math.mod(i-1,per)==0 then
+                btn:SetPoint("TOPLEFT",ui.debuffs[i-per],"BOTTOMLEFT",0,-gap)
             else
-                btn:SetPoint("LEFT", ui.debuffs[i - 1], "RIGHT", 2, 0)
+                btn:SetPoint("LEFT", ui.debuffs[i - 1], "RIGHT", gap, 0)
             end
         end
-        focusFrame:SetHeight(64 + size + 2)
+        focusFrame:SetHeight(64 + size/hud.scale + 2)
     end
 
     local function hideDebuff(btn)
@@ -328,11 +333,28 @@ DFUI:NewMod("Focus", 1, function()
         ui.portrait:SetTexture(nil)
     end
 
+    local function PaintPortrait(unit)
+        if DFUI.hudParts and DFUI.hudParts:ClassIcon("DFUIFocusFrame",false) and UnitIsPlayer(unit) then
+            local _,class=UnitClass(unit)
+            local uv=DFUI.PortraitCoords and DFUI.PortraitCoords[class]
+            if uv then
+                ui.portrait:SetTexture(DFUI:GetInfoOrCons("tex").."ui\\UI-Classes-Circles.tga")
+                ui.portrait:SetTexCoord(unpack(uv))
+                return
+            end
+        end
+        ui.portrait:SetTexCoord(0,1,0,1)
+        SetPortraitTexture(ui.portrait,unit)
+    end
+    DFUI.refreshHudFocus=function()
+        local unit=focusFrame._dfPreview and "player" or state.portraitUnit
+        if unit then PaintPortrait(unit) end
+    end
     local function RefreshPortrait(unit)
         if not unit or IsGuidStr(unit) then return end
         local id = state.guid or state.name
         if state.portraitUnit == unit and state.portraitID == id then return end
-        SetPortraitTexture(ui.portrait, unit)
+        PaintPortrait(unit)
         ui.portrait:Show()
         state.portraitUnit, state.portraitID = unit, id
     end
@@ -548,7 +570,7 @@ DFUI:NewMod("Focus", 1, function()
                 else
                     btn.timer:Hide()
                 end
-                btn:Show()
+                if i<=(hud.limit or 8) then btn:Show() else btn:Hide() end
             else
                 slotCache[i] = nil
                 hideDebuff(btn)
@@ -780,7 +802,7 @@ DFUI:NewMod("Focus", 1, function()
     function DFUI.ShowFocusPreview()
         if state.name then return end  -- 有真焦点本来就显示
         focusFrame._dfPreview = true
-        SetPortraitTexture(ui.portrait, "player")
+        PaintPortrait("player")
         ui.portrait:Show()
         HideAllDebuffs()
         SetFocusName("焦点预览")
@@ -834,4 +856,30 @@ DFUI:NewMod("Focus", 1, function()
     end
 
     DFUI:NewCallbacks("Focus", callbacks)
+    if DFUI.hudParts then
+        local function baseSize() return DFUI:GetTempDB("Focus","focusDebuffSize") or 16 end
+        local function grid(v)
+            local k=DFUI:UIParentToFrameScale(focusFrame)
+            local n=0
+            for i,btn in ipairs(ui.debuffs) do if btn:IsVisible() then n=i end end
+            return n>0 and n or math.min(5,v.limit or 8),v.per or 8,baseSize()*v.scale/k,(v.gap or 2)/k
+        end
+        DFUI.hudParts:Bind({id="FocusDebuffs",short="减益",title=DFUI.L("焦点框体").." · "..DFUI.L("减益"),category=4,parent="DFUIFocusFrame",
+            page="Focus.focusShowDebuffs",settings="Focus.focusShowDebuffs",
+            fields={{"gap","图标间距",2,0,24},{"per","每行图标数",8,1,8},{"limit","显示上限",8,1,8}},
+            texture="Interface\\Icons\\Spell_Shadow_ShadowWordPain",grid=grid,
+            icons=function(a,get,z) return get("limit"),get("per"),baseSize()*z,get("gap") end,
+            live=function() return ui.debuffs[1]:IsVisible() end,
+            apply=function(x,y,s,v)
+                hud=v
+                ApplyDebuffLayout(baseSize())
+                if focusFrame:IsVisible() then
+                    local unit=ResolveUnit()
+                    if unit then UpdateDebuffRow(unit) end
+                end
+            end,
+            rect=function(v,selected,a)
+                return DFUI.hudParts:GridRect(a,v,ui.debuffs[1],"TOPLEFT","TOPLEFT",0,0)
+            end})
+    end
 end)

@@ -30,22 +30,22 @@ DFUI:NewDefaults("Bars", {
     mainBarAlpha = {1, "slider", {0.1, 1, 0.1}, nil, "主动作条", 6, "调整主动作条的透明度", nil, nil},
     mainBarGrid = {1, "slider", {1, 6, 1}, nil, "主动作条", 7, "更改主动作条的网格布局", nil, nil},
     highlightColor = {{1, 0.82, 0}, "colour", nil, nil, "主动作条", 8, "更改动作按钮高亮颜色", "对全部动作条、姿态条和宠物条生效。", nil},
-    multiBarOneShow = {false, "checkbox", nil, nil, "多功能条 1", 9, "显示或隐藏左下动作条", "没有放技能的格子默认隐藏。要一直显示，请在游戏自带的界面选项中开启。", nil},
+    multiBarOneShow = {false, "checkbox", nil, nil, "多功能条 1", 9, "显示或隐藏左下动作条", "在 HUD 中可单独设置此动作条的空按钮和战斗显隐。", nil},
     multiBarOneScale = {1, "slider", {0.2, 2, 0.1}, "multiBarOneShow", "多功能条 1", 10, "调整左下动作条的缩放", nil, nil},
     multiBarOneSpacing = {6, "slider", {0, 20, 1}, "multiBarOneShow", "多功能条 1", 11, "调整左下动作条按钮间距", nil, nil},
     multiBarOneAlpha = {1, "slider", {0.1, 1, 0.1}, "multiBarOneShow", "多功能条 1", 12, "调整左下动作条的透明度", nil, nil},
     multiBarOneGrid = {1, "slider", {1, 6, 1}, "multiBarOneShow", "多功能条 1", 13, "更改左下动作条的网格布局", nil, nil},
-    multiBarTwoShow = {false, "checkbox", nil, nil, "多功能条 2", 14, "显示或隐藏右下动作条", "没有放技能的格子默认隐藏。要一直显示，请在游戏自带的界面选项中开启。", nil},
+    multiBarTwoShow = {false, "checkbox", nil, nil, "多功能条 2", 14, "显示或隐藏右下动作条", "在 HUD 中可单独设置此动作条的空按钮和战斗显隐。", nil},
     multiBarTwoScale = {1, "slider", {0.2, 2, 0.1}, "multiBarTwoShow", "多功能条 2", 15, "调整右下动作条的缩放", nil, nil},
     multiBarTwoSpacing = {6, "slider", {0, 20, 1}, "multiBarTwoShow", "多功能条 2", 16, "调整右下动作条按钮间距", nil, nil},
     multiBarTwoAlpha = {1, "slider", {0.1, 1, 0.1}, "multiBarTwoShow", "多功能条 2", 17, "调整右下动作条的透明度", nil, nil},
     multiBarTwoGrid = {1, "slider", {1, 6, 1}, "multiBarTwoShow", "多功能条 2", 18, "更改右下动作条的网格布局", nil, nil},
-    multiBarThreeShow = {false, "checkbox", nil, nil, "多功能条 3", 19, "显示或隐藏左侧动作条", "默认排在右侧动作条左边。没有放技能的格子默认隐藏。要一直显示，请在游戏自带的界面选项中开启。", nil},
+    multiBarThreeShow = {false, "checkbox", nil, nil, "多功能条 3", 19, "显示或隐藏左侧动作条", "默认排在右侧动作条左边。在 HUD 中可单独设置此动作条的空按钮和战斗显隐。", nil},
     multiBarThreeScale = {0.8, "slider", {0.2, 2, 0.1}, "multiBarThreeShow", "多功能条 3", 20, "调整左侧动作条的缩放", nil, nil},
     multiBarThreeSpacing = {6, "slider", {0, 20, 1}, "multiBarThreeShow", "多功能条 3", 21, "调整左侧动作条按钮间距", nil, nil},
     multiBarThreeAlpha = {1, "slider", {0.1, 1, 0.1}, "multiBarThreeShow", "多功能条 3", 22, "调整左侧动作条的透明度", nil, nil},
     multiBarThreeGrid = {6, "slider", {1, 6, 1}, "multiBarThreeShow", "多功能条 3", 23, "更改左侧动作条的网格布局", nil, nil},
-    multiBarFourShow = {true, "checkbox", nil, nil, "多功能条 4", 24, "显示或隐藏右侧动作条", "没有放技能的格子默认隐藏。要一直显示，请在游戏自带的界面选项中开启。", nil},
+    multiBarFourShow = {true, "checkbox", nil, nil, "多功能条 4", 24, "显示或隐藏右侧动作条", "在 HUD 中可单独设置此动作条的空按钮和战斗显隐。", nil},
     multiBarFourScale = {0.8, "slider", {0.2, 2, 0.1}, "multiBarFourShow", "多功能条 4", 25, "调整右侧动作条的缩放", nil, nil},
     multiBarFourSpacing = {6, "slider", {0, 20, 1}, "multiBarFourShow", "多功能条 4", 26, "调整右侧动作条按钮间距", nil, nil},
     multiBarFourAlpha = {1, "slider", {0.1, 1, 0.1}, "multiBarFourShow", "多功能条 4", 27, "调整右侧动作条的透明度", nil, nil},
@@ -79,6 +79,21 @@ DFUI:NewDefaults("Bars", {
     shapeshiftSpacing = {6, "slider", {0, 20, 1}, nil, "变形条", 55, "调整变形按钮间距", nil, nil},
     shapeshiftAlpha = {1, "slider", {0.1, 1, 0.1}, nil, "变形条", 56, "调整变形条的透明度", nil, nil},
 })
+
+-- The artwork is a mirrored pair anchored to the live button grid. HUD
+-- drafts and the regular settings callbacks share the same geometry.
+function DFUI:LayoutGryphons(scale,x,y,alpha)
+    local left,right=DFUI_LeftGryphon,DFUI_RightGryphon
+    if not left or not right or not self.actionBarFrame then return end
+    local size=180*scale
+    left:SetWidth(size) left:SetHeight(size)
+    right:SetWidth(size) right:SetHeight(size)
+    left:ClearAllPoints()
+    right:ClearAllPoints()
+    left:SetPoint("RIGHT",self.actionBarFrame,"LEFT",-x,y)
+    right:SetPoint("LEFT",self.actionBarFrame,"RIGHT",x,y)
+    left:SetAlpha(alpha) right:SetAlpha(alpha)
+end
 
 DFUI:NewMod("Bars", 1, function()
     local f = CreateFrame("Frame")
@@ -283,6 +298,9 @@ DFUI:NewMod("Bars", 1, function()
         -- 普通技能和物品使用同一内裁。空槽、宏、自定义路径和宠物指令保留完整图。
         local function updateIcon(button, kind, index)
             if not button or not button.DFUI_BorderOverlay or button.inTransition then return end
+            local hud=DFUI.hudBars
+            local slot=hud and hud.buttons[button]
+            if slot and (slot.bar.empty~=1 or slot.masked) then hud:Slot(slot) end
             local icon = _G[button:GetName() .. "Icon"]
             if not icon then return end
             local path = icon:GetTexture()
@@ -432,6 +450,7 @@ DFUI:NewMod("Bars", 1, function()
                         _G["ActionButton"..i]:EnableMouse(true)
                     end
                 end
+                if DFUI.hudBars then DFUI.hudBars:MainButtons() end
             end)
         end
 
@@ -546,6 +565,17 @@ DFUI:NewMod("Bars", 1, function()
             UpdateHotkeys()
         end
 
+        local function wingArt(flip,alt)
+            local alliance=UnitFactionGroup("player")=="Alliance"
+            local file=alliance and "GryphonNew" or "WyvernNew"
+            if alt then file=alliance and "altGyph" or "altWyv" end
+            local path=Setup.texpath..file..".tga"
+            Setup.leftGryphon:SetTexture(path)
+            Setup.rightGryphon:SetTexture(path)
+            Setup.leftGryphon:SetTexCoord(flip and 1 or 0,flip and 0 or 1,0,1)
+            Setup.rightGryphon:SetTexCoord(flip and 0 or 1,flip and 1 or 0,0,1)
+        end
+
         function Setup:Gryphoons()
             self.gryphonContainer = CreateFrame("Frame", "DFUI_GryphonContainer", UIParent)
             self.gryphonContainer:SetFrameStrata("LOW")
@@ -558,23 +588,8 @@ DFUI:NewMod("Bars", 1, function()
             self.leftGryphon:SetPoint("RIGHT", self.actionBarFrame, "LEFT", 45, 10)
             self.rightGryphon:SetPoint("LEFT", self.actionBarFrame, "RIGHT", -45, 10)
 
-            local faction = UnitFactionGroup("player")
-            local texturePath
-            if faction == "Alliance" then
-                texturePath = self.texpath .. "GryphonNew.tga"
-            else
-                texturePath = self.texpath .. "WyvernNew.tga"
-            end
-
-            self.leftGryphon:SetTexture(texturePath)
-            self.rightGryphon:SetTexture(texturePath)
-
-            self.leftGryphon:SetWidth(180)
-            self.leftGryphon:SetHeight(180)
-            self.rightGryphon:SetWidth(180)
-            self.rightGryphon:SetHeight(180)
-
-            self.rightGryphon:SetTexCoord(1, 0, 0, 1)
+            local b=DFUI.tempDB.Bars
+            wingArt(b.flipGryphoon,b.altGryphoon)
         end
 
         function Setup:Run()
@@ -649,7 +664,10 @@ DFUI:NewMod("Bars", 1, function()
                 frame:SetHeight(step * layout.rows - spacing)
                 if isMain then
                     DFUI.actionBarFrame:SetScale(scale)
-                    if not preview then callbacks.mainBarBG(DFUI:GetTempDB("Bars", "mainBarBG")) end
+                    local bg=DFUI.tempDB.Bars.mainBarBG
+                    if preview and DFUI.hudBars then bg=DFUI.hudBars.draft.mainBarBG end
+                    if DFUI.hudBars then DFUI.hudBars.grid=grid end
+                    callbacks.mainBarBG(bg,grid)
                 end
                 local function place(button, x, y)
                     if not button then return end
@@ -691,20 +709,14 @@ DFUI:NewMod("Bars", 1, function()
         bindGrid("multiBarThree", MultiBarLeft, "MultiBarLeftButton", true)
         bindGrid("multiBarFour", MultiBarRight, "MultiBarRightButton", true)
 
-        callbacks.gryphoonScale = function(value)
-            local leftGryphon = _G["DFUI_LeftGryphon"]
-            local rightGryphon = _G["DFUI_RightGryphon"]
-
-            if leftGryphon then
-                leftGryphon:SetWidth(180 * value)
-                leftGryphon:SetHeight(180 * value)
-            end
-
-            if rightGryphon then
-                rightGryphon:SetWidth(180 * value)
-                rightGryphon:SetHeight(180 * value)
-            end
+        local function layoutGryphons()
+            local b=DFUI.tempDB.Bars
+            DFUI:LayoutGryphons(b.gryphoonScale,b.gryphoonX,b.gryphoonY,b.gryphoonAlpha)
         end
+        callbacks.gryphoonScale = layoutGryphons
+        callbacks.gryphoonX = layoutGryphons
+        callbacks.gryphoonY = layoutGryphons
+        callbacks.gryphoonAlpha = layoutGryphons
 
         callbacks.showGryphoon = function(value)
             if DFUI.Presets and DFUI.Presets:State().plainBar then value=false end
@@ -728,85 +740,12 @@ DFUI:NewMod("Bars", 1, function()
             end
         end
 
-        callbacks.gryphoonX = function(value)
-            local leftGryphon = _G["DFUI_LeftGryphon"]
-            local rightGryphon = _G["DFUI_RightGryphon"]
-            local yOffset = DFUI:GetTempDB("Bars", "gryphoonY")
-
-            if leftGryphon then
-                leftGryphon:ClearAllPoints()
-                leftGryphon:SetPoint("RIGHT", DFUI.actionBarFrame, "LEFT", -value, yOffset)
-            end
-
-            if rightGryphon then
-                rightGryphon:ClearAllPoints()
-                rightGryphon:SetPoint("LEFT", DFUI.actionBarFrame, "RIGHT", value, yOffset)
-            end
-        end
-
-        callbacks.gryphoonY = function(value)
-            local leftGryphon = _G["DFUI_LeftGryphon"]
-            local rightGryphon = _G["DFUI_RightGryphon"]
-            local xOffset = DFUI:GetTempDB("Bars", "gryphoonX")
-
-            if leftGryphon then
-                leftGryphon:ClearAllPoints()
-                leftGryphon:SetPoint("RIGHT", DFUI.actionBarFrame, "LEFT", -xOffset, value)
-            end
-
-            if rightGryphon then
-                rightGryphon:ClearAllPoints()
-                rightGryphon:SetPoint("LEFT", DFUI.actionBarFrame, "RIGHT", xOffset, value)
-            end
-        end
-
-        callbacks.gryphoonAlpha = function(value)
-            local leftGryphon = _G['DFUI_LeftGryphon']
-            local rightGryphon = _G['DFUI_RightGryphon']
-
-            if leftGryphon then
-                leftGryphon:SetAlpha(value)
-            end
-
-            if rightGryphon then
-                rightGryphon:SetAlpha(value)
-            end
-        end
-
         callbacks.barsDarkMode = function(value)
-            local intensity = DFUI:GetTempDB("Bars", "barsDarkMode")
-            local barsColor = DFUI:GetTempDB("Bars", "barsColor")
-            local r, g, b = barsColor[1] * (1 - intensity), barsColor[2] * (1 - intensity), barsColor[3] * (1 - intensity)
-            local color = value and {r, g, b} or {1, 1, 1}
-
-            local leftGryphon = _G["DFUI_LeftGryphon"]
-            local rightGryphon = _G["DFUI_RightGryphon"]
-            if leftGryphon then leftGryphon:SetVertexColor(color[1], color[2], color[3]) end
-            if rightGryphon then rightGryphon:SetVertexColor(color[1], color[2], color[3]) end
-
-            local leftTexture = _G["DFUI_ActionBarLeftTexture"]
-            local rightTexture = _G["DFUI_ActionBarRightTexture"]
-            if leftTexture then leftTexture:SetVertexColor(color[1], color[2], color[3]) end
-            if rightTexture then rightTexture:SetVertexColor(color[1], color[2], color[3]) end
-
-            for i = 1, 12 do
-                local borderTex = _G["DFUI_ActionButtonBorder" .. i]
-                if borderTex then borderTex:SetVertexColor(color[1], color[2], color[3]) end
-            end
-
-            for _, buttonType in ipairs(Setup.buttonTypes) do
-                for i = 1, 12 do
-                    local button = _G[buttonType .. i]
-                    if button then
-                        local overlay = _G[button:GetName() .. "DFUI_BorderOverlay"]
-                        if overlay then overlay:SetVertexColor(color[1], color[2], color[3]) end
-                    end
-                end
-            end
+            callbacks.barsColor(DFUI.tempDB.Bars.barsColor,value)
         end
 
-        callbacks.barsColor = function(value)
-            local intensity = DFUI:GetTempDB("Bars", "barsDarkMode")
+        callbacks.barsColor = function(value,intensity)
+            intensity=intensity or DFUI.tempDB.Bars.barsDarkMode
             local r, g, b = value[1] * (1 - intensity), value[2] * (1 - intensity), value[3] * (1 - intensity)
 
             local leftGryphon = _G["DFUI_LeftGryphon"]
@@ -835,7 +774,11 @@ DFUI:NewMod("Bars", 1, function()
             end
         end
 
-        callbacks.pagingShow = function(value)
+        callbacks.pagingShow = function(value,fromHUD)
+            if not fromHUD and DFUI.hudBars then
+                DFUI.hudBars.draft.pagingShow=value
+                if DFUI.hudBars.main.hidden then value=false end
+            end
             if DFUI.pagingContainer then
                 if value then
                     DFUI.pagingContainer:Show()
@@ -889,8 +832,8 @@ DFUI:NewMod("Bars", 1, function()
             end)
         end
 
-        callbacks.hotkeyX = function(value)
-            local yOffset = DFUI.tempDB['Bars']['hotkeyY']
+        callbacks.hotkeyX = function(value,yOffset)
+            yOffset=yOffset or DFUI.tempDB.Bars.hotkeyY
             updateTextButtons(function(button)
                 if button.DFUI_KeybindText then
                     button.DFUI_KeybindText:ClearAllPoints()
@@ -942,8 +885,8 @@ DFUI:NewMod("Bars", 1, function()
             end)
         end
 
-        callbacks.macroX = function(value)
-            local yOffset = DFUI.tempDB['Bars']['macroY']
+        callbacks.macroX = function(value,yOffset)
+            yOffset=yOffset or DFUI.tempDB.Bars.macroY
             updateTextButtons(function(button)
                 local macroName = _G[button:GetName() .. 'Name']
                 if macroName then
@@ -1026,59 +969,12 @@ DFUI:NewMod("Bars", 1, function()
             end
         end
 
-        callbacks.flipGryphoon = function (value)
-            local leftGryphon = _G["DFUI_LeftGryphon"]
-            local rightGryphon = _G["DFUI_RightGryphon"]
+        callbacks.flipGryphoon=function(value) wingArt(value,DFUI.tempDB.Bars.altGryphoon) end
+        callbacks.altGryphoon=function(value) wingArt(DFUI.tempDB.Bars.flipGryphoon,value) end
 
-            if value then
-                leftGryphon:SetTexCoord(1, 0, 0, 1)
-                rightGryphon:SetTexCoord(0, 1, 0, 1)
-            else
-                leftGryphon:SetTexCoord(0, 1, 0, 1)
-                rightGryphon:SetTexCoord(1, 0, 0, 1)
-            end
-        end
-
-        callbacks.altGryphoon = function(value)
-            local leftGryphon = _G["DFUI_LeftGryphon"]
-            local rightGryphon = _G["DFUI_RightGryphon"]
-
-            local faction = UnitFactionGroup("player")
-            local texturePath
-
-            if value then
-                if faction == "Alliance" then
-                    texturePath = Setup.texpath.. "altGyph.tga"
-                else
-                    texturePath = Setup.texpath.. "altWyv.tga"
-                end
-            else
-                if faction == "Alliance" then
-                    texturePath = Setup.texpath.. "GryphonNew.tga"
-                else
-                    texturePath = Setup.texpath.. "WyvernNew.tga"
-                end
-            end
-
-            if leftGryphon and rightGryphon then
-                leftGryphon:SetTexture(texturePath)
-                rightGryphon:SetTexture(texturePath)
-
-                -- maintain flip
-                local isFlipped = DFUI:GetTempDB("Bars", "flipGryphoon")
-                if isFlipped then
-                    leftGryphon:SetTexCoord(1, 0, 0, 1)
-                    rightGryphon:SetTexCoord(0, 1, 0, 1)
-                else
-                    leftGryphon:SetTexCoord(0, 1, 0, 1)
-                    rightGryphon:SetTexCoord(1, 0, 0, 1)
-                end
-            end
-        end
-
-        callbacks.pagingX = function(value)
+        callbacks.pagingX = function(value,draft)
             if DFUI.pagingContainer then
-                local isSwapped = DFUI:GetTempDB("Bars", "pagingSwap")
+                local isSwapped = (draft or DFUI.tempDB.Bars).pagingSwap
                 DFUI.pagingContainer:ClearAllPoints()
                 if isSwapped then
                     DFUI.pagingContainer:SetPoint("RIGHT", ActionButton1, "LEFT", -value, -1)
@@ -1107,10 +1003,11 @@ DFUI:NewMod("Bars", 1, function()
                 local bonusButton = _G["BonusActionButton"..i]
                 bonusButton:SetAlpha(value)
             end
+            if DFUI.hudBars then DFUI.hudBars:MainButtons() end
         end
 
-        callbacks.mainBarBG = function(value)
-            local gridLayout = DFUI:GetTempDB('Bars', 'mainBarGrid')
+        callbacks.mainBarBG = function(value,grid)
+            local gridLayout = grid or DFUI.tempDB.Bars.mainBarGrid
             local layoutIndex = math.floor(gridLayout + 0.5)
             local showBG = value and layoutIndex == 1
 
@@ -1131,15 +1028,16 @@ DFUI:NewMod("Bars", 1, function()
             end
         end
 
-        callbacks.hotkeyFont = function(value)
+        callbacks.hotkeyFont = function(value,d)
+            d=d or DFUI.tempDB.Bars
             local fontPath = GetFontPath(value)
             updateTextButtons(function(button, buttonType, i)
                 if button.DFUI_KeybindText then
-                    button.DFUI_KeybindText:SetFont(fontPath, 10 * DFUI:GetTempDB('Bars', 'hotkeyScale'), 'OUTLINE')
+                    button.DFUI_KeybindText:SetFont(fontPath, 10 * d.hotkeyScale, 'OUTLINE')
                 end
                 local macroName = _G[buttonType .. i .. 'Name']
                 if macroName then
-                    macroName:SetFont(fontPath, 9 * DFUI:GetTempDB('Bars', 'macroScale'), 'OUTLINE')
+                    macroName:SetFont(fontPath, 9 * d.macroScale, 'OUTLINE')
                 end
             end)
         end
@@ -1154,6 +1052,7 @@ DFUI:NewMod("Bars", 1, function()
                 _G["SHOW_MULTI_ACTIONBAR_1"] = nil
                 Setup:RepositionBars()
             end
+            if not registering and DFUI.hudBars then DFUI.hudBars:UpdateVisibility() end
         end
 
         callbacks.multiBarTwoShow = function(value)
@@ -1166,6 +1065,7 @@ DFUI:NewMod("Bars", 1, function()
                 _G["SHOW_MULTI_ACTIONBAR_2"] = nil
                 Setup:RepositionBars()
             end
+            if not registering and DFUI.hudBars then DFUI.hudBars:UpdateVisibility() end
         end
 
         callbacks.multiBarThreeShow = function(value)
@@ -1176,6 +1076,7 @@ DFUI:NewMod("Bars", 1, function()
                 MultiBarLeft:Hide()
                 _G["SHOW_MULTI_ACTIONBAR_3"] = nil
             end
+            if not registering and DFUI.hudBars then DFUI.hudBars:UpdateVisibility() end
         end
 
         callbacks.multiBarFourShow = function(value)
@@ -1186,6 +1087,7 @@ DFUI:NewMod("Bars", 1, function()
                 MultiBarRight:Hide()
                 _G["SHOW_MULTI_ACTIONBAR_4"] = nil
             end
+            if not registering and DFUI.hudBars then DFUI.hudBars:UpdateVisibility() end
         end
 
         callbacks.highlightColor = function(value)
@@ -1203,6 +1105,215 @@ DFUI:NewMod("Bars", 1, function()
         -- execute callbacks
         DFUI:NewCallbacks("Bars", callbacks)
         registering = false
+
+        -- Native main/bonus buttons are not children of DFUI_MainBar. Mask
+        -- only their presentation and hit area, never their action or binding.
+        local control={bars={},buttons={},draft={}}
+        local function addBar(id,prefix,setting,max)
+            local bar={id=id,frame=_G[id],setting=setting,buttons={},max=max or 12,countKey="HUD."..id..".buttons"}
+            table.insert(control.bars,bar)
+            local function collect(kind)
+                for i=1,bar.max do
+                    local b=_G[kind..i]
+                    if b and b.DFUI_BorderOverlay then
+                        local slot={button=b,kind=kind,index=i,bar=bar}
+                        control.buttons[b]=slot
+                        table.insert(bar.buttons,slot)
+                    end
+                end
+            end
+            collect(prefix)
+            if id=="DFUI_MainBar" then
+                control.main=bar
+                collect("BonusActionButton")
+            end
+        end
+        addBar("DFUI_MainBar","ActionButton")
+        addBar("MultiBarBottomLeft","MultiBarBottomLeftButton","multiBarOneShow")
+        addBar("MultiBarBottomRight","MultiBarBottomRightButton","multiBarTwoShow")
+        addBar("MultiBarLeft","MultiBarLeftButton","multiBarThreeShow")
+        addBar("MultiBarRight","MultiBarRightButton","multiBarFourShow")
+        addBar("DFUI_PetBar","PetActionButton",nil,10)
+        addBar("DFUI_ShapeshiftBar","ShapeshiftButton",nil,10)
+        local function display(region,on)
+            if not region then return end
+            if on then region:Show() else region:Hide() end
+        end
+        local function mask(slot,on)
+            local b=slot.button
+            if on then
+                if not slot.masked then
+                    slot.alpha=b:GetAlpha()
+                    slot.mouse=not b.IsMouseEnabled or b:IsMouseEnabled()
+                    slot.masked=true
+                end
+                b:SetAlpha(0)
+                b:EnableMouse(false)
+            elseif slot.masked then
+                slot.masked=nil
+                local normal=slot.kind=="ActionButton"
+                local inactive=normal and GetBonusBarOffset and GetBonusBarOffset()>0
+                local alpha=slot.alpha or 1
+                if slot.bar==control.main and not DFUI_IsImmersionLoaded() then
+                    alpha=DFUI.hudParts.active and control.draft.mainBarAlpha or DFUI.tempDB.Bars.mainBarAlpha
+                end
+                b:SetAlpha(inactive and 0 or alpha)
+                b:EnableMouse(not inactive and (normal or slot.mouse) and true or false)
+            end
+        end
+        local function occupied(s)
+            if s.kind=="PetActionButton" then return GetPetActionInfo(s.index) end
+            if s.kind=="ShapeshiftButton" then return GetShapeshiftFormInfo(s.index) end
+            local slot=ActionButton_GetPagedID(s.button)
+            return slot and slot>0 and HasAction(slot)
+        end
+        function control:Slot(s)
+            if not s then return end
+            local bar,b,i=s.bar,s.button,s.index
+            local main=bar==self.main
+            local cut=i>bar.limit
+            mask(s,cut or main and bar.hidden)
+            local hide=bar.empty==3 and not occupied(s)
+            if hide or s.blank then
+                local normal=b:GetNormalTexture()
+                if normal then
+                    if not s.blank then s.normalAlpha=normal:GetAlpha() end
+                    normal:SetAlpha(hide and 0 or s.normalAlpha or 1)
+                end
+                display(b.DFUI_BorderOverlay,not hide)
+                s.blank=hide
+            end
+            if main then
+                local bonus=GetBonusBarOffset and GetBonusBarOffset()>0
+                if (s.kind=="BonusActionButton")== (bonus or false) then
+                    display(_G["DFUI_ActionButtonBg"..i],not cut and not hide)
+                    display(_G["DFUI_ActionButtonBorder"..i],not cut and not hide)
+                end
+            elseif bar.empty==2 and not cut then
+                -- A backdrop under a hidden native button keeps SHOWGRID's
+                -- reference count and the native drag/drop handlers intact.
+                if not s.back then
+                    s.back=bar.frame:CreateTexture(nil,"BACKGROUND")
+                    s.back:SetAllPoints(b)
+                    s.rim=bar.frame:CreateTexture(nil,"BORDER")
+                    s.rim:SetAllPoints(b.DFUI_BorderOverlay)
+                    s.back:SetTexture(Setup.texpath.."HDActionBarBtn.tga")
+                    s.rim:SetTexture(Setup.texpath.."border.blp")
+                end
+                local available=s.kind~="ShapeshiftButton" or not GetNumShapeshiftForms or i<=GetNumShapeshiftForms()
+                if s.kind=="PetActionButton" and UnitExists and not UnitExists("pet") then available=false end
+                display(s.back,available)
+                display(s.rim,available)
+            elseif s.back then
+                s.back:Hide()
+                s.rim:Hide()
+            end
+        end
+        function control:Visible(bar)
+            local mode=bar.mode
+            if bar.setting and not self.draft[bar.setting] then return false end
+            return mode==1 or mode==2 and self.combat or mode==3 and not self.combat
+        end
+        function control:Visibility(force)
+            for _,bar in ipairs(self.bars) do
+                local hidden=not self:Visible(bar)
+                if force or hidden~=bar.hidden then
+                    if bar.setting or hidden or bar.hidden then display(bar.frame,not hidden) end
+                    if bar==self.main then
+                        display(Setup.actionBarFrame,not hidden)
+                        display(Setup.gryphonContainer,not hidden)
+                        callbacks.pagingShow(self.draft.pagingShow and not hidden,true)
+                        if hidden or bar.hidden then
+                            for _,s in ipairs(bar.buttons) do mask(s,hidden or s.index>bar.limit) end
+                        end
+                    end
+                    bar.hidden=hidden
+                end
+            end
+        end
+        function control:MainButtons()
+            local bar=self.main
+            if bar.hidden or bar.limit<12 or bar.empty~=1 then
+                for _,s in ipairs(bar.buttons) do self:Slot(s) end
+            end
+        end
+        local previewKeys={"mainBarBG","pagingShow","altGryphoon","flipGryphoon","multiBarOneShow",
+            "multiBarTwoShow","multiBarThreeShow","multiBarFourShow","hotkeyShow","macroShow",
+            "highlightColor","hotkeyColour","macroColour","barsColor","barsDarkMode","hotkeyFont",
+            "macroScale","hotkeyScale","pagingScale","hotkeyX","hotkeyY","macroX","macroY","pagingSwap","pagingX",
+            "mainBarAlpha","petbarAlpha","shapeshiftAlpha","multiBarOneAlpha","multiBarTwoAlpha","multiBarThreeAlpha","multiBarFourAlpha"}
+        function control:Refresh(force,panel,range)
+            local d=self.draft
+            local changed={}
+            local countKey=range and range.entry and range.entry.hud and range.entry.k=="buttons" and range.id
+            if countKey or self.countKey then force=true end
+            self.countKey=countKey
+            for _,k in ipairs(previewKeys) do
+                local id="Bars."..k
+                local v
+                if panel then v=panel[id] end
+                if v==nil then v=DFUI.tempDB.Bars[k] end
+                if range and range.id==id then v=range.current
+                elseif range and range.entry and range.entry.colorID==id then
+                    v={unpack(v)}
+                    v[range.entry.channel]=range.current/255
+                end
+                if d[k]~=v then d[k]=v changed[k]=true end
+            end
+            if not (force or next(changed)) then return end
+            if changed.altGryphoon or changed.flipGryphoon then wingArt(d.flipGryphoon,d.altGryphoon) end
+            if force then
+                for _,bar in ipairs(self.bars) do
+                    bar.mode=DFUI.hudParts:Option(bar.id,"visibility")
+                    bar.empty=DFUI.hudParts:Option(bar.id,"empty")
+                    bar.limit=bar.countKey==countKey and range.current or DFUI.hudParts:Option(bar.id,"buttons",bar.max)
+                    for _,s in ipairs(bar.buttons) do self:Slot(s) end
+                end
+            end
+            if force or changed.mainBarBG then callbacks.mainBarBG(d.mainBarBG,self.grid) end
+            if changed.pagingX or changed.pagingSwap then callbacks.pagingX(d.pagingX,d) end
+            for k in pairs(changed) do
+                if string.find(k,"Alpha$") then callbacks[k](d[k]) end
+            end
+            for _,key in ipairs({"hotkeyShow","macroShow","highlightColor","hotkeyColour","macroColour","pagingScale"}) do
+                if changed[key] then callbacks[key](d[key]) end
+            end
+            if changed.hotkeyX or changed.hotkeyY then callbacks.hotkeyX(d.hotkeyX,d.hotkeyY) end
+            if changed.macroX or changed.macroY then callbacks.macroX(d.macroX,d.macroY) end
+            if changed.hotkeyFont or changed.hotkeyScale or changed.macroScale then
+                callbacks.hotkeyFont(d.hotkeyFont,d)
+            end
+            if changed.barsDarkMode or changed.barsColor then callbacks.barsColor(d.barsColor,d.barsDarkMode) end
+            if force or changed.pagingShow or changed.multiBarOneShow or changed.multiBarTwoShow
+                or changed.multiBarThreeShow or changed.multiBarFourShow then self:Visibility(true) end
+        end
+        function control:UpdateVisibility()
+            for _,bar in ipairs(self.bars) do
+                if bar.setting then self.draft[bar.setting]=DFUI.tempDB.Bars[bar.setting] end
+            end
+            self.draft.pagingShow=DFUI.tempDB.Bars.pagingShow
+            self:Visibility(true)
+        end
+        control.combat=UnitAffectingCombat and UnitAffectingCombat("player")
+        -- NewCallbacks and Setup already painted the Dragonflight defaults.
+        for _,key in ipairs(previewKeys) do control.draft[key]=DFUI.tempDB.Bars[key] end
+        DFUI.hudBars=control
+        control:Refresh(true)
+        f:RegisterEvent("PLAYER_ENTERING_WORLD")
+        f:RegisterEvent("PLAYER_REGEN_DISABLED")
+        f:RegisterEvent("PLAYER_REGEN_ENABLED")
+        f:SetScript("OnEvent",function()
+            if event=="PLAYER_ENTERING_WORLD" then
+                control.combat=UnitAffectingCombat and UnitAffectingCombat("player")
+                control:Visibility(true)
+            else
+                control.combat=event=="PLAYER_REGEN_DISABLED"
+                control:Visibility()
+            end
+        end)
+        if MultiActionBar_Update then
+            hooksecurefunc("MultiActionBar_Update",function() control:Visibility(true) end,true)
+        end
 
         -- Keep the native binding update and its return values. Only hide
         -- the duplicate label on buttons that received our own key text.

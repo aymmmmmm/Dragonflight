@@ -58,7 +58,7 @@ def main():
 
         def execute(case):
             (w, h), lang, font, scale = case
-            cmd = [lua, "tests/ui_help.lua", lang, font, "orbs", str(w), str(h), scale]
+            cmd = [lua, "tests/ui_help.lua", lang, font, "all", str(w), str(h), scale]
             proc = subprocess.run(cmd, cwd=addon, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=45)
             out = proc.stdout.decode("utf-8", errors="replace")
             passed = proc.returncode == 0 and "PASS help" in out

@@ -124,7 +124,8 @@ do
     click(bar.next)
     assert(W.current.name=="目标的目标" and bar.buttons[4].dfSelected)
     click(W.objectButtons["玩家"])
-    local r=W.rows["Player.frameScale"]
+    assert(W:HUDTarget("Player.frameScale")=="PlayerFrame" and W.hudLinks:IsShown())
+    local r=W.rows["Player.classPortrait"]
     assert(r:IsShown() and r:GetWidth()==635 and r.x==10 and r.label.x==37)
     click(r.star)
     click(W.objectButtons["概览"])
@@ -137,8 +138,15 @@ do
     assert(W.resultIndex==2 and S.glow:GetParent()==W.visible[2])
     local second=S.results[2]
     fire(S.edit,"OnEnterPressed")
-    assert(W.current==W.routes[second.id].object)
-    click(W.back) click(W.resultBack)
+    if W:HUDTarget(second.id) then
+        assert(I.mode==E and E.panelOwner.id==W:HUDTarget(second.id))
+        I:Close()
+        assert(W.searching and S.edit:GetText()=="Player.")
+    else
+        assert(W.current==W.routes[second.id].object)
+        click(W.back)
+    end
+    click(W.resultBack)
     assert(W.current.name=="概览")
     local oldTime,oldCursor=GetTime,GetCursorPosition
     local tick,x,y=1,300,300
@@ -249,7 +257,7 @@ end
 local baseline=state()
 click(W.objectButtons["姓名板"])
 assert(A.shown and W.plateTab==1 and W.current.name=="完整姓名板")
-assert(table.getn(W.visible)==6 and W.tabs[6]:IsShown() and W.rows["full.dfui.plateLayout"]:IsShown())
+assert(table.getn(W.visible)==5 and W.hudLinks:IsShown() and W.tabs[6]:IsShown() and W.rows["full.dfui.plateLayout"]:IsShown())
 log("01 姓名板",A.panel:GetWidth(),A.panel:GetHeight(),A.requested)
 assert(A.requested==1.7)
 local picker=A.pickers.Plate
@@ -279,7 +287,7 @@ local seen={}
 for i=1,7 do seen[A.mode]=true click(A.object) end
 for i=1,7 do assert(seen[i]) end
 log("11 七种对象切换不写入配置，适配、原尺寸、放大可区分")
-local w=W.rows["full.nameplates.width"]
+local width="full.nameplates.width"
 local currentRange=base.scrollFrame.GetVerticalScrollRange
 function base.scrollFrame:GetVerticalScrollRange() return 0 end
 click(W.tabs[6])
@@ -317,16 +325,32 @@ assert(base.currentScroll+W.viewportHeight>=W.content:GetHeight())
 function base.scrollFrame:GetVerticalScrollRange() return 1240 end
 log("12 更多设置",table.getn(W.visible))
 W:Search("血条")
-assert(S.results[1].id==w.id and w:IsShown())
-w.slide:SetValue(131)
-assert(W.draft.config.width==131 and P.active.config.width==112)
-click(w.star) click(W.resultBack)
+local w=assert(W.hudRows[width])
+assert(S.results[1].id==width and w:IsShown() and not w.input)
+click(w.star)
+click(w.button)
+settings(false)
+assert(E.panelOwner.id=="PlateSample")
+local slider
+for _,row in ipairs(E.inspector.controls) do
+    if row:IsShown() and row.keys[1]==width then slider=row.slider end
+end
+assert(slider and slider:IsShown())
+arg1="LeftButton" fire(slider,"OnMouseDown")
+slider:SetValue(131)
+arg1="LeftButton" fire(slider,"OnMouseUp")
+assert(E:PanelValue(E.panelOwner,width)==131 and P.active.config.width==112)
+click(E.saveButton)
+settings(true)
+assert(W.review=="draft" and W.draft.config.width==131 and P.active.config.width==112)
+click(W.reviewBack)
+click(W.tabs[6])
 assert(W.plateTab==6 and not W.searching and W.draft.config.width==131)
-log("03 搜索直改保留草稿并返回更多设置")
+log("03 从搜索跳转到 HUD，保存后进入姓名板草稿确认")
 click(W.objectButtons["我的收藏"])
 assert(not base.slider:IsShown() and base.scrollRange==0)
 base.scrollFrame.GetVerticalScrollRange=currentRange
-assert(w:IsShown() and w.input:GetText()=="131")
+assert(w:IsShown() and w.button:IsShown() and W.draft.config.width==131)
 click(w.star)
 assert(not w:IsShown() and W.draft.config.width==131)
 log("09 取消收藏不会还原值")

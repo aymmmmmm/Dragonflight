@@ -290,12 +290,21 @@ DFUI:NewMod("Collector", 1, function()
         local count = table.getn(self.buttonOrder)
         self.toggleButton.countLabel:SetText(tostring(count))
         local scale = self.collector:GetEffectiveScale()
-        local cell = 24
+        local cell = self.hudIcon or 24
+        self.baseScale=self.baseScale or {}
         for _, button in ipairs(self.buttonOrder) do
+            local size=math.max(button:GetWidth(),button:GetHeight())
+            if self.hudIcon and size>0 then
+                if not self.baseScale[button] then self.baseScale[button]=button:GetScale() end
+                button:SetScale(self.hudIcon/size)
+            elseif self.baseScale[button] then
+                button:SetScale(self.baseScale[button])
+                self.baseScale[button]=nil
+            end
             local ratio = button:GetEffectiveScale() / scale
             cell = math.max(cell, math.ceil(math.max(button:GetWidth(), button:GetHeight()) * ratio))
         end
-        self.step = cell + 4
+        self.step = cell + (self.hudGap or 4)
         self.cells = {}
         self.collector:SetWidth(inset * 2 + math.ceil(count / rows) * self.step)
         self.collector:SetHeight(inset * 2 + math.min(count, rows) * self.step)
@@ -431,6 +440,40 @@ DFUI:NewMod("Collector", 1, function()
     end
 
     Setup:Run()
+    if DFUI.hudParts then
+        local toggle,drawer=Setup.toggleButton,Setup.collector
+        DFUI.hudParts:Bind({id="MapCollector",label="小地图按钮收纳",category=5,parent="Minimap",
+            live=function() return toggle:IsVisible() end,
+            fields={{"gap","图标间距",4,0,24},{"icon","按钮大小",24,12,48},
+                {"direction","展开方向",1,1,4,choices={1,2,3,4},labels={"←","→","↑","↓"}}},
+            apply=function(x,y,s,v)
+                local k=DFUI:UIParentToFrameScale(Minimap)
+                toggle:SetScale(s) drawer:SetScale(s)
+                Setup.hudGap,Setup.hudIcon=v.gap,v.icon
+                toggle:ClearAllPoints() drawer:ClearAllPoints()
+                toggle:SetPoint("RIGHT",Minimap,"LEFT",(-12+x*k)/s,y*k/s)
+                local docks={{"RIGHT","LEFT",-7,0},{"LEFT","RIGHT",7,0},{"BOTTOM","TOP",0,7},{"TOP","BOTTOM",0,-7}}
+                local dock=docks[v.direction or 1]
+                drawer:SetPoint(dock[1],toggle,dock[2],dock[3],dock[4])
+                if Setup.buttonOrder then Setup:RepositionAllButtons() end
+            end,
+            preview=function(d,get,z)
+                local dir,sz,step=get("direction"),get("icon")*z,(get("icon")+get("gap"))*z
+                local path=Setup.texpath.."dfui_collector_toggle.tga"
+                d.tile(-8*z,8*z,16*z,16*z,path)
+                for i=0,5 do
+                    local a=(math.floor(i/3)+.5)*step+12*z
+                    local b=(math.mod(i,3)-1)*step
+                    local x=dir==1 and -a or dir==2 and a or b
+                    local y=dir==3 and a or dir==4 and -a or b
+                    d.tile(x-sz/2,y+sz/2,sz,sz,"Interface\\Icons\\INV_Misc_PocketWatch_01")
+                end
+            end,
+            rect=function()
+                local k=DFUI:UIParentToFrameScale(toggle)
+                return toggle,"CENTER","CENTER",0,0,toggle:GetWidth()/k,toggle:GetHeight()/k
+            end})
+    end
 
     local callbacks = {}
 

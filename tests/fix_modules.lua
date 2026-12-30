@@ -121,7 +121,7 @@ local function case(name,fn)
 end
 
 ---------------------------------------------------------------------------
--- 动作条、经验声望条、血球
+-- 动作条、经验声望条
 ---------------------------------------------------------------------------
 make("MainMenuBar MainMenuBarArtFrame PetActionBarFrame SlidingActionBarTexture0 SlidingActionBarTexture1 "
     .."BonusActionBarTexture0 BonusActionBarTexture1 ShapeshiftBarLeft ShapeshiftBarMiddle ShapeshiftBarRight "
@@ -180,17 +180,20 @@ case("14 升到 60 级时以事件参数隐藏经验条",function()
     level=was
 end)
 
-case("6 血球锚定到 DFUI 动作条",function()
+case("6 狮鹫对称锚定到 DFUI 动作条",function()
     DFUI_ActionBar=nil
     local from=count()+1
     run("Bars")
-    run("Orbs")
-    assert(DFUI_HealthOrb.points.RIGHT[2]==MainMenuBar)
     fire("PLAYER_ENTERING_WORLD",nil,from)
-    assert(DFUI_ActionBar and DFUI_HealthOrb.points.RIGHT[2]==DFUI_ActionBar,"血球未锚定到 DFUI_ActionBar")
-    assert(DFUI_ManaOrb.points.LEFT[2]==DFUI_ActionBar,"蓝球未锚定到 DFUI_ActionBar")
-    DFUI:SetTempDB("Orbs","orbXOffset",7)
-    assert(DFUI_HealthOrb.points.RIGHT[2]==DFUI_ActionBar and DFUI_HealthOrb.points.RIGHT[4]==52)
+    local d=DFUI.tempDB.Bars
+    local x,y=d.gryphoonX,d.gryphoonY
+    DFUI:SetTempDB("Bars","gryphoonX",7)
+    DFUI:SetTempDB("Bars","gryphoonY",23)
+    local l,r=DFUI_LeftGryphon.points.RIGHT,DFUI_RightGryphon.points.LEFT
+    assert(DFUI_ActionBar and l[2]==DFUI_ActionBar and r[2]==DFUI_ActionBar)
+    assert(l[4]==-7 and r[4]==7 and l[5]==23 and r[5]==23)
+    DFUI:SetTempDB("Bars","gryphoonX",x)
+    DFUI:SetTempDB("Bars","gryphoonY",y)
 end)
 case("翻页按钮换边和登录后沿用已保存的距离，缩放同时作用于箭头和页码",function()
     local d=DFUI.tempDB.Bars
@@ -218,44 +221,6 @@ case("翻页按钮换边和登录后沿用已保存的距离，缩放同时作�
     DFUI:SetTempDB("Bars","pagingX",x)
     DFUI:SetTempDB("Bars","pagingScale",scale)
 end)
-case("血球同帧低谷可见，回升、死亡、无最大值和隐藏后停用脉冲",function()
-    local orb=DFUI_HealthOrb
-    local db=DFUI.tempDB.Orbs
-    local was=db.showOrbs
-    DFUI:SetTempDB("Orbs","showOrbs",true)
-    local driver
-    for _,f in ipairs(frames) do
-        if f.events.UNIT_FOCUS and f.events.UNIT_HEALTH then driver=f end
-    end
-    local function health(value)
-        hp=value
-        event="UNIT_HEALTH"
-        call(driver,"OnEvent","player")
-    end
-    health(80) health(15) health(65)
-    assert(orb.lowGlow:IsShown() and driver:GetScript("OnUpdate"))
-    now=now+.5
-    call(driver,"OnUpdate",.5)
-    assert(not orb.lowGlow:IsShown() and not driver:GetScript("OnUpdate"))
-    health(15)
-    dead=true health(0)
-    assert(not orb.lowGlow:IsShown() and not driver:GetScript("OnUpdate"))
-    dead=false maxHP=0 health(0)
-    assert(not orb.lowGlow:IsShown())
-    maxHP=100 health(15)
-    assert(orb.lowGlow:IsShown())
-    event="PLAYER_DEAD" call(driver,"OnEvent")
-    health(15)
-    assert(not orb.lowGlow:IsShown() and string.find(orb.tipValue,"^0 / 100 "),"死亡后血球读取了过期生命值")
-    event="PLAYER_ALIVE" call(driver,"OnEvent")
-    assert(orb.lowGlow:IsShown() and string.find(orb.tipValue,"^15 / 100 "),"复活后血球未恢复")
-    DFUI:SetTempDB("Orbs","showOrbs",false)
-    health(10)
-    assert(not orb.lowGlow:IsShown() and not driver:GetScript("OnUpdate"))
-    hp=100
-    DFUI:SetTempDB("Orbs","showOrbs",was)
-end)
-
 case("4 姿态条与主条透明度",function()
     local function check(main,bonus,why)
         for i=1,12 do

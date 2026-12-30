@@ -4,7 +4,7 @@ local log=print
 local file=assert(io.open("tests/fix_modules.lua","r"))
 local src=file:read("*a")
 file:close()
-local cut=assert(string.find(src,"-- 动作条、经验声望条、血球",1,true))
+local cut=assert(string.find(src,"-- 动作条、经验声望条",1,true))
 local run,call,fire,advance=assert(loadstring(string.sub(src,1,cut-1)..
     "\nreturn run,call,fire,function(dt) now=now+dt end"))()
 local rolls=DFUI.LootRoll

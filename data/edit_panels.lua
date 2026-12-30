@@ -76,7 +76,6 @@ panel("DFUI_MainBar","Bars",1,"Bars.mainBarScale",{
     row("按钮间距","Bars.mainBarSpacing"),
     row("排布","Bars.mainBarGrid"),
     row("翻页按钮大小与位置","Bars.pagingScale","Bars.pagingSwap","Bars.pagingX"),
-    row("装饰大小与位置","Bars.gryphoonAlpha","Bars.gryphoonScale","Bars.gryphoonX","Bars.gryphoonY"),
 })
 panel("MultiBarBottomRight","Bars",3,"Bars.multiBarTwoScale",{
     row("不透明度","Bars.multiBarTwoAlpha"),
@@ -121,9 +120,11 @@ panel("DFUIMicroMenuContainer","Micro",1,"Micro.microScale",{
 panel("DFUI_XPBar","Xprep",1,"Xprep.xpBarWidth",{
     row("宽高、字号与不透明度","Xprep.bgAlpha","Xprep.xpBarAlpha","Xprep.xpBarHeight","Xprep.xpBarTextSize","Xprep.xpBarWidth"),
 })
-panel("DFUI_HealthOrb","Bars",8,"Orbs.orbScale",{
-    row("位置","Orbs.frameLX","Orbs.frameLY","Orbs.frameRX","Orbs.frameRY","Orbs.orbXOffset","Orbs.orbYOffset"),
-    row("大小与不透明度","Orbs.frameScale","Orbs.orbAlpha","Orbs.orbScale","Orbs.textSize"),
+panel("DFUI_GryphonContainer","Bars",8,"Bars.gryphoonScale",{
+    row("大小","Bars.gryphoonScale"),
+    row("水平偏移","Bars.gryphoonX"),
+    row("垂直偏移","Bars.gryphoonY"),
+    row("不透明度","Bars.gryphoonAlpha"),
 })
 panel("DFUI_ComboPoints","Bars",9,"ComboPoints.scale",{
     row("大小与位置","ComboPoints.scale","ComboPoints.yOffset"),
@@ -151,5 +152,4 @@ panel("ChatFrame1","Chat",2,"Chat.dockOpacity",{
     row("底板不透明度","Chat.dockOpacity"),
 })
 for i=2,4 do panels["PartyMemberFrame"..i]=panels.PartyMemberFrame1 end
-panels.DFUI_ManaOrb=panels.DFUI_HealthOrb
 DFUI.gui.EditPanels=panels

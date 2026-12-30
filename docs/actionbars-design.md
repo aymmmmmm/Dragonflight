@@ -1,25 +1,23 @@
 # 动作条系统设计
 
-优先级 P1。复刻 Dragonflight 风格的全套动作条：主条 + 多功能条 1-4 + 宠物条 + 变形条，外加翻页按钮、快捷键/宏文字重排、距离检测灰显与 Diablo 风格血/蓝球。
+优先级 P1。复刻 Dragonflight 风格的全套动作条：主条 + 多功能条 1-4 + 宠物条 + 变形条，外加翻页按钮、快捷键/宏文字重排、距离检测灰显。
 
 ## 一、概览
 
-动作条系统由三个独立 DFUI 模块构成，各自有自己的 `NewDefaults` / `NewMod` / `NewCallbacks`：
+动作条系统由两个独立 DFUI 模块构成，各自有自己的 `NewDefaults` / `NewMod` / `NewCallbacks`：
 
 | 模块 | 文件 | 默认 enabled | 职责 |
 |------|------|-------------|------|
 | `Bars` | `modules/bars/bars.lua` | true | 主条、多功能条 1-4、宠物条、变形条、翻页、狮鹫装饰、快捷键/宏文字 |
 | `RangeIndicator` | `modules/bars/range.lua` | true | 目标超出施法距离时按钮灰显/红叉 |
-| `Orbs` | `modules/bars/orbs.lua` | **false**（默认禁用） | Diablo 风格血球/蓝球 |
 
-三个模块均在 `PLAYER_ENTERING_WORLD` 后或模块加载时一次性接管 Blizzard 原生框体，之后通过事件 + OnUpdate 维护状态，通过 callbacks 响应配置面板实时改值。
+两个模块均在 `PLAYER_ENTERING_WORLD` 后或模块加载时一次性接管 Blizzard 原生框体，之后通过事件 + OnUpdate 维护状态，通过 callbacks 响应配置面板实时改值。
 
 ## 二、关键文件
 
 - `modules/bars/bars.lua` —— 动作条主体（1293 行，单文件）。所有逻辑封装在 `PLAYER_ENTERING_WORLD` 回调内的局部 `Setup` 表中（`bars.lua:68`），run 序在 `Setup:Run`（`bars.lua:521`）。
 - `modules/bars/range.lua` —— 距离指示器（227 行）。
-- `modules/bars/orbs.lua` —— 血/蓝球（388 行）。
-- 贴图根：`media/tex/actionbars/`（Bars 与 RangeIndicator 共用），`media/tex/orbs/`（Orbs 专用）。已核验源码引用的贴图文件均存在于磁盘。
+- 贴图根：`media/tex/actionbars/`（Bars 与 RangeIndicator 共用）。已核验源码引用的贴图文件均存在于磁盘。
 - 字体根：`media/fnt/`，快捷键/宏字体下拉项映射见 `helpers.getFontPath`（`bars.lua:550`）。
 
 ## 三、核心实现
@@ -80,7 +78,8 @@
 ### 3.7 狮鹫/双足飞龙装饰（Bars）
 
 - `Setup:Gryphoons`（`bars.lua:490`）——`DFUI_GryphonContainer` 覆盖 actionBarFrame，左右各一 180×180 纹理。按 `UnitFactionGroup("player")` 选 `GryphonNew.tga`（联盟）或 `WyvernNew.tga`（部落），右侧 `SetTexCoord(1,0,0,1)` 镜像。
-- callbacks：显隐/缩放/位置/透明（`bars.lua:684`-763）、翻转 `flipGryphoon`（`bars.lua:984`）、替换备选材质 `altGryphoon`（`bars.lua:997`，用 `altGyph.tga`/`altWyv.tga`）。
+- HUD 编辑模式可选中任一侧狮鹫。左右共用缩放与不透明度，水平偏移互为镜像，垂直偏移相同。装饰始终跟随主动作条，位置沿用 `Bars.gryphoonX` 和 `Bars.gryphoonY`，无需新增独立锚点。
+- `DFUI:LayoutGryphons` 供 HUD 预览和配置回调共用。`flipGryphoon` 和 `altGryphoon` 分别控制翻转和备选材质。
 
 ### 3.8 深色模式与配色（Bars）
 
@@ -99,26 +98,11 @@
 - 性能：按钮引用一次性缓存 `Setup:GetCachedButtons`（`range.lua:120`，`while` 探测直到 nil），避免每帧 getglobal+字符串拼接。事件 `PLAYER_TARGET_CHANGED`/`ACTIONBAR_SLOT_CHANGED`/`SPELLS_CHANGED`（`range.lua:203`）+ OnUpdate 每 0.1s 轮询（`range.lua:212`），并维护 `DFUI.activeScripts["RangeIndicatorScript"]`。
 - callbacks：`indicatorAlpha`/`indicatorDark`/`indicatorFade`/`indicatorSimple`（`range.lua:161`-197），切换 simple 时销毁重建指示器。
 
-### 3.10 Diablo 风格血/蓝球（Orbs，默认禁用）
-
-- 默认 `enabled = {false}`（`orbs.lua:6`）。贴图来源：Roth_UI（MIT）+ BeardleysDiabloOrbsVanilla，根目录 `media/tex/orbs/`。
-- 启动时清理旧版本残留键 `staleKeys`（`orbs.lua:27`）。
-- `CreateOrb`（`orbs.lua:39`）——单个球 150px（`ORB_SIZE`），分层：`bg`(orb_bg) → `fill`(orb_filling21) → `innerShadow` → `frame`(左/右不同) → `gloss`(0.35 alpha) → `lowGlow`(放大 1.4×) → `text`。鼠标悬停走 tooltip。
-- 填充 `orb:SetFillValue`（`orbs.lua:100`）——按百分比 `SetHeight(ORB_SIZE*pct)` + `SetTexCoord(0,1,1-pct,1)`（自底向上裁切，1.12 无 StatusBar 用此 TexCoord 方案）；用 `lastPct`（×1000 取整）做变化检测跳过冗余更新。
-- 锚定：血球锚 `DFUI_ActionBar`（无则 `MainMenuBar`）左侧 `45+xOff,10+yOff`，蓝球锚右侧（`orbs.lua:151`、`RepositionOrbs` `orbs.lua:169`）。`PLAYER_ENTERING_WORLD` 时清除 `DFUI_FRAMEPOS` 中两球条目并重锚，防 Frames 模块覆盖（`orbs.lua:246`）。
-- 数据更新：事件 `UNIT_HEALTH/MAXHEALTH/MANA/RAGE/ENERGY/FOCUS/DISPLAYPOWER`（`orbs.lua:207`），`UpdateHealth`（`orbs.lua:218`）/`UpdatePower`（`orbs.lua:232`）带 `lastHP/lastMP` 缓存。蓝球颜色按 `UnitPowerType("player")` 取 `DFUI.powerColors`（Colors 模块未加载时用内置 fallback，`orbs.lua:186`）。
-- 低血量警告：`SetLowAlert`（`orbs.lua:293`）低于 `lowHealthAlert` 阈值（默认 0.25）时显示 `orb_lowhp_glow.tga` 并启动呼吸脉冲（`StartGlowPulse` `orbs.lua:277`，`OnUpdate` 用 `sin` 调 alpha）；脉冲 OnUpdate 仅在需要时挂载。
-- 文字格式 `orb:UpdateText`（`orbs.lua:120`）：`percent`/`current`/`current/max` 三种。
-- callbacks（`orbs.lua:309`-385）：球缩放/透明/偏移、边框显隐/缩放/独立左右偏移、高光、文字显隐/字号/格式、低血阈值、总开关 `showOrbs`。
-
 ## 四、已知坑与限制
 
 - **1.12 = Lua 5.0**：源码遍历用 `for i=1,12` 显式循环与 `ipairs(buttonTypes)`，不存在 `#` 长度操作符；引用本系统代码时取长度须用 `table.getn`。
-- **缺 retail Texture API**：背景/狮鹫的镜像靠 `SetTexCoord(1,0,0,1)`，球填充靠 `SetHeight`+`SetTexCoord`，均非 `SetAtlas`/`SetHorizTile`（1.12 不存在）。
+- **缺 retail Texture API**：背景/狮鹫的镜像靠 `SetTexCoord(1,0,0,1)`，不依赖 `SetAtlas`/`SetHorizTile`（1.12 不存在）。
 - **多功能条 3/4 按钮反转**：竖排两条在 `setGridLayout` 里用 `isReversed`（`bars.lua:587`），改这两条布局时勿假设按钮 index 与视觉顺序一致。
 - **间距 callback 与网格耦合**：主条 `mainBarSpacing` 与条 2 `multiBarTwoSpacing` 仅在对应 grid==1 时生效（`bars.lua:1097`、`bars.lua:650`），非横排时调间距无效——属预期行为。
 - **BonusBar 抢占主条**：盗贼潜行/德鲁伊变形等使 `GetBonusBarOffset()>0` 时，主条 12 键被透明禁用、由 BonusActionButton 顶替（`bars.lua:362`）；这是原版行为的复刻，非 bug。
-- **Orbs 默认禁用**：需在配置面板手动开启；其锚点依赖 `DFUI_ActionBar` 存在（Bars 模块先于 Orbs 建立），否则回退 `MainMenuBar`。
-- **Orbs 与 Frames 模块位置冲突**：靠 `PLAYER_ENTERING_WORLD` 清 `DFUI_FRAMEPOS` 两球条目兜底（`orbs.lua:246`）。
-- **WoW 1.12 血量真实性**：Orbs 直接读 `UnitHealth("player")`（自身玩家准确）。若未来扩展到其他单位，需注意 SuperWoW 不接管 UnitHealth，估算须另引 libhealth。
 - 运行期表现（淡入淡出实际观感、各条堆叠后是否遮挡、Immersion 共存效果、低血脉冲频率）**待游戏内实证**。

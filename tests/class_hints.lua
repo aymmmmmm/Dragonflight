@@ -1,7 +1,7 @@
 -- Replay real widget callbacks from both TOCs, never load a live saved file.
 local log=print
 DFUI_TEST_TOC=arg[2]
-arg[2],arg[3]="1.0","orbs"
+arg[2],arg[3]="1.0","all"
 DFUI_TEST_V2_FIXTURE=true
 local base,W,S,A,P,frames,run,fire=dofile("tests/ui_settings_v2.lua")
 DFUI_TEST_V2_FIXTURE=nil

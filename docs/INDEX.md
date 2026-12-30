@@ -80,7 +80,7 @@
 
 ## 四、动作条与施法（modules/bars/）
 
-- [actionbars-design.md](actionbars-design.md) — 动作条系统设计：Bars / RangeIndicator / Orbs 三模块（`modules/bars/bars.lua`/`range.lua`/`orbs.lua`）
+- [actionbars-design.md](actionbars-design.md) — 动作条系统设计：主动作条、狮鹫装饰与距离提示（`modules/bars/bars.lua`、`range.lua`）
 
 ## 五、拾取（modules/loot/）
 

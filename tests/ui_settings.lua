@@ -2,7 +2,7 @@
 -- Reuse only the isolated TOC/bootstrap section of native.lua.
 local log = print
 local fontScale = tonumber(arg[2]) or 1.5
-local enableOrbs = arg[3]=="orbs"
+local allModules = arg[3]=="all"
 local file = assert(io.open("tests/native.lua"))
 local src = file:read("*a")
 file:close()
@@ -143,7 +143,6 @@ for _,name in ipairs({"CreateCheckbox","CreateSlider","CreateDropDown","CreateCo
     end
 end
 DFUI.tempDB["GUI-Dragonflight"].guiFontScale=fontScale
-if enableOrbs then DFUI.tempDB.Orbs.enabled=true end
 DFUI.tempDB.Shield.shieldAlpha=.75
 run("Gui-base")
 local base=DFUI.gui.Base
@@ -151,7 +150,7 @@ run("Gui-mods")
 do
     -- Upgraded profiles can start with Raid disabled before Extras has registered.
     local enabled=DFUI.tempDB.Raid.enabled
-    if not enableOrbs then DFUI.tempDB.Raid.enabled=false end
+    if not allModules then DFUI.tempDB.Raid.enabled=false end
     run("Gui-elem")
     local card=assert(DFUI.gui.Settings.raidCard)
     assert(DFUI.gui.Settings.elements and card.classic.tabLeft and not card.classic.normal)
@@ -228,8 +227,8 @@ local function auditSettings()
             end
         end
     end
-    assert(modules>=63 and active+hidden>=422)
-    if enableOrbs then assert(active>=422 and hidden==0) end
+    assert(modules>=64 and active+hidden>=453)
+    if allModules then assert(active>=453 and hidden==0) end
     log("PASS: switches, rendered settings, intentionally hidden settings",modules,active,hidden)
     return modules+active+hidden,hidden
 end
@@ -241,13 +240,8 @@ do
     assert(player.pendingKind=="slider" and not player.widget and not settings:LocalReason(player))
     assert(not settings:Prerequisite(player) and not settings.elements.sizeButtons)
     assert(settings:Find("玩家血量字号")[1]==player and not player.widget)
-    if not enableOrbs then
-        for _,r in pairs(settings.entries) do
-            if r.m=="Orbs" and r.tab~=4 then
-                assert(not r.pendingKind and not r.widget and settings:Prerequisite(r)=="Orbs.enabled")
-            end
-        end
-    end
+    assert(not DFUI.defaults.Orbs and not settings.entries["Orbs.enabled"])
+    assert(not DFUI_HealthOrb and not DFUI_ManaOrb)
     local saved=DFUI.Tweaks.Clone(DFUI.tempDB)
     local cold={}
     for id,r in pairs(settings.entries) do
@@ -993,7 +987,7 @@ for _,r in pairs(S.entries) do
             assert(y>=0 and y<=515,r.id.." "..y)
             reached=reached+1
         else
-            assert(r.m=="Orbs" and not enableOrbs and base.selectedTab==4,r.id)
+            error("unreachable setting "..r.id)
         end
     end
 end
@@ -1130,7 +1124,6 @@ checkReset("Errors.bugOnlyDFUI",true)
 assert(not DFUI.errors.prefs.onlyDFUI)
 checkReset("Assist.rollEpic",2)
 checkReset("SuperWoW.fov",1.8)
-checkReset("Orbs.lowHealthAlert",.4)
 checkReset("Menu.enabled",false)
 DFUI_SettingsHistory={}
 DFUI:SetTempDB("Raid","scale",1.5)
@@ -1387,33 +1380,12 @@ local function previewTests()
         assert(hasText(hpText).rgb[1]==1 and hasText(hpText).rgb[3]==1)
         DFUI.Tweaks.external[22]=external
         do
-            local orb=db.Orbs
-            orb.showOrbs,orb.showText,orb.textFormat=true,true,"percent"
-            orb.orbScale,orb.textSize=.3,8
-            local oldPower,colors=UnitPowerType,DFUI.powerColors
-            UnitPowerType=function() return 3 end
-            DFUI.powerColors={[3]={.7,.6,.3}}
+            local d=db.Bars
+            local old=d.showGryphoon
+            d.showGryphoon=true
             P:Select("Bars",8)
-            UnitPowerType,DFUI.powerColors=oldPower,colors
-            local gloss,glow=findTexture("orb_gloss"),findTexture("orb_lowhp_glow")
-            assert(gloss.opacity==orb.orbAlpha*.35 and glow.drawLayer=="BACKGROUND")
-            assert(math.abs(glow.opacity-orb.orbAlpha*.6)<.0001)
-            local fills=0
-            for n=1,P.nt do
-                local t=P.textures[n]
-                if t.path and string.find(t.path,"orb_filling21",1,true) then
-                    fills=fills+1
-                    local pct=fills==1 and .22 or .53
-                    local height=(15+226*pct)/256
-                    assert(t.uv[3]==1-height and math.abs(t.previewH-45*height)<.001)
-                    if fills==2 then assert(t.rgb[1]==.7 and t.rgb[2]==.6 and t.rgb[3]==.3) end
-                end
-            end
-            assert(fills==2)
-            for _,value in ipairs({"22%","53%"}) do
-                local number=assert(hasText(value))
-                assert(number.shadowY==0 and number.flags=="OUTLINE" and number.fontSize==.3*8)
-            end
+            assert(P.bars[8]=="gryphon" and P.nt>0)
+            d.showGryphoon=old
             P:Select("Unit",1)
             assert(hasText("玩家").shadowY==-1)
         end
@@ -1544,10 +1516,7 @@ local function previewTests()
         for id,r in pairs(S.entries) do
             if (r.tab==5 or r.tab==7 or r.tab==9 or r.tab==14) and not (r.m=="Shield" and skipped[r.k]) then
                 if base.selectedTab~=r.tab then base:SelectTab(r.tab) end
-                -- Disabled module rows have no topic. Select their owning
-                -- preview explicitly instead of inheriting a random prior topic.
-                if r.m=="Orbs" and not r.topic then S:RevealTopic(S.entries["Bars.mainBarGrid"])
-                else S:RevealTopic(r) end
+                S:RevealTopic(r)
                 local def=DFUI.defaults[r.m][r.k]
                 local orig=db[r.m][r.k]
                 if id=="Raid.sortBy" then db.Raid.combineGroups=true end
@@ -3498,20 +3467,14 @@ local function publicEntryTests()
     click("Bars.hotkeyShow",false)
     assert(not controls["Bars.hotkeyFont"].isDisabled)
     click("Bars.hotkeyShow",true)
-    -- 长条底板只在单行布局出现；血球偏移在两个球都保存过位置后不起作用。
+    -- 长条底板只在单行布局出现。
     do
-        local grid,saved=DFUI.tempDB.Bars.mainBarGrid,DFUI_FRAMEPOS
+        local grid=DFUI.tempDB.Bars.mainBarGrid
         S:Shortcut("Bars","mainBarGrid",2)
         assert(controls["Bars.mainBarBG"].isDisabled and S:Prerequisite(S.entries["Bars.mainBarBG"])=="Bars.mainBarGrid")
         S:Shortcut("Bars","mainBarGrid",1)
         assert(not controls["Bars.mainBarBG"].isDisabled)
         S:Shortcut("Bars","mainBarGrid",grid)
-        DFUI_FRAMEPOS={DFUI_HealthOrb={}}
-        assert(not S:ModeReason("Orbs","orbXOffset"))
-        DFUI_FRAMEPOS.DFUI_ManaOrb={}
-        assert(S:ModeReason("Orbs","orbXOffset") and S:ModeReason("Orbs","orbYOffset"))
-        assert(not S:ModeReason("Orbs","orbScale"))
-        DFUI_FRAMEPOS=saved
     end
     toggles("Chat","chatTimestamps","timestampFormat timestampBrackets chatTimestampColor")
     toggles("Map","showTopPanel","headerBelow")
@@ -3578,7 +3541,6 @@ local function publicEntryTests()
     for i,layout in ipairs(DFUI.BarLayouts) do
         assert(S:DisplayValue("Bars","mainBarGrid",i)==layout.rows.."×"..layout.cols)
     end
-    assert(S:DisplayValue("Orbs","lowHealthAlert",.25)=="25%")
     assert(S:DisplayValue("Loot","glow_threshold",4)==DFUI.L("史诗"))
     assert(S:DisplayValue("Loot","hold_time",.5)=="0.5 "..DFUI.L("秒"))
     assert(S:DisplayValue("Loot","fade_time",.3)=="0.3 "..DFUI.L("秒"))
@@ -4076,7 +4038,7 @@ local function workspaceTests()
         end
     end
     for key in pairs(S.entries) do n=n+1 assert(seen[key],key) end
-    assert(count==n and count==indexed and groups==109)
+    assert(count==n and count==indexed and groups==107)
     do
         local id="Map.trackWaypoint"
         local route=assert(W.routes[id],id)

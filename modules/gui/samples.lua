@@ -719,7 +719,9 @@ local function portrait(x,y,size,unit)
     local t=tile(x,y,size,size,nil,"BORDER")
     local _,class=UnitClass("player")
     if P.static then class=unit=="target" and "MAGE" or P.actorClass or class end
-    if unit~="pet" and (P.static or profile().Player.classPortrait) and DFUI.PortraitCoords[class] then
+    local classIcon=profile().hudPortrait
+    if classIcon==nil then classIcon=P.static or profile().Player.classPortrait end
+    if unit~="pet" and classIcon and DFUI.PortraitCoords[class] then
         t:SetTexture(root.."ui\\UI-Classes-Circles.tga")
         t:SetTexCoord(unpack(DFUI.PortraitCoords[class]))
     elseif SetPortraitTexture then SetPortraitTexture(t,"player")
@@ -1035,53 +1037,6 @@ function P:Unit(mode)
     return label.."  ·  "..n.." 个光环  ·  缩放 "..string.format("%.0f%%",scale*100)
 end
 
-local function orbs()
-    local d=profile().Orbs
-    local art=DFUI.OrbArt
-    local path=root.."orbs\\"
-    local size=150*d.orbScale
-    -- Keep an action bar reference so both offsets remain visible after fitting.
-    box(-216,18,432,2,.11,.14,.18,1,"BACKGROUND")
-    box(-216,-16,432,2,.11,.14,.18,1,"BACKGROUND")
-    for i=1,12 do tile((i-7)*36+2,16,32,32,icon(i),"BACKGROUND") end
-    if not d.showOrbs then return "血球与蓝球已隐藏" end
-    for i,side in ipairs({"left","right"}) do
-        local left=i==1
-        local x=(left and -1 or 1)*(216+size/2-(45+d.orbXOffset)*d.orbScale)
-        local y=(10+d.orbYOffset)*d.orbScale
-        local pct=left and .22 or .53
-        local function layer(file,s,dx,dy,level)
-            local t=tile(x-s/2+dx,y+s/2+dy,s,s,path..file..".tga",level)
-            t:SetAlpha(d.orbAlpha)
-            return t
-        end
-        layer("orb_bg",size,0,0,"BACKGROUND")
-        if left and pct<d.lowHealthAlert then
-            local glow=layer("orb_lowhp_glow",size*1.4,0,0,"BACKGROUND")
-            glow:SetAlpha(d.orbAlpha*(art.glowMin+art.glowMax)/2)
-        end
-        local height=art.FillHeight(pct)
-        local filling=tile(x-size/2,y+size*(height-.5),size,size*height,path.."orb_filling21.tga","BORDER")
-        filling:SetTexCoord(0,1,1-height,1)
-        filling:SetAlpha(d.orbAlpha)
-        if left then filling:SetVertexColor(.8,.1,.1)
-        else filling:SetVertexColor(art.PowerColor(UnitPowerType and UnitPowerType("player") or 0)) end
-        layer("orb_innershadow",size,0,0,"ARTWORK")
-        if d.showFrame then
-            local key=left and "frameL" or "frameR"
-            layer("orb_frame_"..side,size*d.frameScale,d[key.."X"]*d.orbScale,d[key.."Y"]*d.orbScale,"OVERLAY")
-        end
-        if d.showGloss then layer("orb_gloss",size,0,0,"OVERLAY"):SetAlpha(d.orbAlpha*art.gloss) end
-        if d.showText then
-            local v=left and "1100" or "1590"
-            if d.textFormat=="percent" then v=left and "22%" or "53%"
-            elseif d.textFormat~="current" then v=v..(left and "/5000" or "/3000") end
-            plainText(v,x-size/2,y+size/2,size,size,d.textSize*d.orbScale):SetAlpha(d.orbAlpha)
-        end
-    end
-    return d.enabled and "血球与蓝球  ·  生命 22%  ·  法力 53%" or "血球与蓝球  ·  模块已关闭，示意布局"
-end
-
 local function decorations(d,width,height,media)
     if d.mainBarBG and d.mainBarGrid==1 then
         for j=1,2 do
@@ -1235,13 +1190,15 @@ function P:Bars(mode)
     local db=profile()
     local d=db.Bars
     local key=self.bars[mode]
-    if key=="orbs" then return orbs() end
+    local gryphon=key=="gryphon"
+    if gryphon then mode,key=1,"mainBar" end
     if key=="combo" then
         local c=db.ComboPoints
-        fit(170,30,c.scale)
+        local step=30+(c.hudGap or 5)
+        fit(30+4*step,30,c.scale)
         for i=1,5 do
             local path=root.."generic\\combo_"
-            local x=(i-3)*35-15
+            local x=(i-3)*step-15
             tile(x,15,30,30,path.."empty.blp","BORDER")
             if i<=3 then tile(x,15,30,30,path.."full.blp"):SetVertexColor(unpack(c.color)) end
         end
@@ -1255,7 +1212,11 @@ function P:Bars(mode)
     local font=DFUI.env.GetFontPath(d.hotkeyFont)
     local detail=self.detailView=="sideBar" and (mode==4 or mode==5)
     local focus=self.focusButton or 6
-    if not detail then fit(width+16,height+14,d[key.."Scale"]) end
+    if gryphon then
+        local size=180*d.gryphoonScale
+        local half=math.abs(width/2+d.gryphoonX+size/2)+size*.32
+        fit(math.max(width,2*half)+16,math.max(height,2*math.abs(d.gryphoonY)+size*.88)+14,d.mainBarScale)
+    elseif not detail then fit(width+16,height+14,d[key.."Scale"]) end
     local alpha=d[key.."Alpha"]
     if not detail and not self.static then self.canvas:SetAlpha(alpha) end
     local fading
@@ -1302,7 +1263,7 @@ function P:Bars(mode)
             if i==focus then outline(x-2,y+2,size+4,size+4) end
         end
     end
-    for i=1,grid.cols*grid.rows do
+    for i=1,math.min(d.hudButtons or 12,grid.cols*grid.rows) do
         local j=(mode==4 or mode==5) and 12-i or i-1
         local x=math.mod(j,grid.cols)*step-width/2
         local y=math.floor(j/grid.cols)*step-height/2+size
@@ -1341,6 +1302,9 @@ function P:Bars(mode)
             elapsed=math.mod(elapsed+arg1,2)
             fadeRange(fading,opacity,elapsed)
         end)
+    end
+    if gryphon then
+        return DFUI.L("狮鹫").."  ·  "..math.floor(d.gryphoonScale*100+.5).."%  ·  X "..d.gryphoonX.."  Y "..d.gryphoonY
     end
     local state=mode>=2 and mode<=5 and not d[key.."Show"] and "  ·  当前隐藏" or ""
     if detail then
@@ -1536,7 +1500,7 @@ local function classicSample(lib,c,mode,selected,visible,scale,actor)
         tile(x,y,s,s,effects and effects[i].texture or icon(i+3)):SetTexCoord(.07,.93,.07,.93)
         if c.debuffTimers then lib:Timer(plainText("",x,y,s,s,c.timerSize),effects and effects[i].record.duration or i*3+3,c,s,nil,0) end
     end
-    if selected and DFUI.Assist:IsEnabled("uiTargetArrow") then
+    if selected and not P.hudPlate and DFUI.Assist:IsEnabled("uiTargetArrow") then
         local size,x,y=DFUI.Assist.TargetArrowLayout()
         tile(x-size/2,g.highest+y+size,size,size,DFUI.Assist.TargetArrowTexture(),"OVERLAY")
     end

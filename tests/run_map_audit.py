@@ -18,7 +18,7 @@ def cases(group):
             scale = f"{step/10:.1f}"
             for lang in LANGS:
                 yield (f"settings {lang} {scale}", ADDON,
-                       [LUA, "tests/ui_settings.lua", lang, scale, "orbs"],
+                       [LUA, "tests/ui_settings.lua", lang, scale, "all"],
                        ("PASS: localized labels", "PASS: Escape priority"))
     if group in ("all", "map"):
         yield ("pfQuest compatibility", ADDON, [LUA, "tests/map_pfquest.lua"],

@@ -157,6 +157,153 @@ function W:BuildCategories()
     end
 end
 
+-- The original records continue to own search, favorites, undo and storage.
+-- Only the display groups change. Keep the old pages if Frames is disabled.
+do
+local relatedPage={
+    ["队伍"]="小队光环",["宠物"]="宠物光环",["目标的目标"]="目标",["焦点"]="目标",
+    ["微型菜单"]="颜色与图标",
+}
+-- Keep a shortcut to deep inspector rows whose original tab is gone.
+local barShortcuts={{"Bars.hotkeyShow","快捷键文字"},{"Bars.macroShow","宏文字"},{"Bars.pagingShow","翻页按钮"}}
+local function addLink(pages,name,id)
+    local list=pages[name] or {}
+    pages[name]=list
+    if not list[id] then
+        list[id]=true
+        table.insert(list,id)
+    end
+end
+function W:PrepareHUD()
+    local I,H=DFUI.Interaction,DFUI.hudParts
+    local E=type(I)=="table" and I.editor
+    if not self.v2 or not E or not E.collect or not I.OpenSetting or not H or not H.SettingsTargets
+        or not G.EditPanels or not G.EditPanelText then return end
+    if self.hudSource==E.collect and self.hudRevision==H.revision then return end
+    self.hudSource,self.hudRevision=E.collect,H.revision
+    local targets,names=H:SettingsTargets()
+    for key,id in pairs(targets) do
+        if not self.routes[key] or self.hudMissing and self.hudMissing[id] then targets[key]=nil end
+    end
+    self.hudTargets,self.hudNames=targets,names
+    self.hudPages,self.hudParent,self.catalog={},{},nil
+    self.folders={}
+    for _,folder in ipairs(folders) do
+        local visible={}
+        for _,name in ipairs(folder) do
+            local obj=self.objects[name]
+            local destination=name
+            if obj and not obj.tab and name~="姓名板" then
+                obj.sourceGroups=obj.sourceGroups or obj.groups
+                local groups,links={},{}
+                for _,g in ipairs(obj.sourceGroups) do
+                    local shown={object=obj,name=g.name,ids={}}
+                    for _,key in ipairs(g.ids) do
+                        local id=targets[key]
+                        if id then
+                            table.insert(links,id)
+                            self.routes[key]=g
+                        else
+                            self.routes[key]=shown
+                            table.insert(shown.ids,key)
+                        end
+                    end
+                    if shown.ids[1] then table.insert(groups,shown) end
+                end
+                if obj.picker then obj.picker:Hide() obj.picker=nil end
+                obj.groups=groups
+                if links[1] and not groups[1] and name~=folder[1] then
+                    destination=relatedPage[name] or folder[1]
+                    self.hudParent[name]=destination
+                end
+                for _,id in ipairs(links) do addLink(self.hudPages,destination,id) end
+            end
+            if name==destination then table.insert(visible,name) end
+        end
+        for _,name in ipairs(visible) do self.folders[name]=visible end
+    end
+    self.folders["完整姓名板"]=self.folders["姓名板"]
+    if targets["full.nameplates.width"] then addLink(self.hudPages,"完整姓名板","PlateSample") end
+    -- The first action tab now brings together all the bars and decorations.
+    if self.hudPages["动作条"] then
+        caption["动作条"]="动作条"
+        for _,item in ipairs(barShortcuts) do
+            if targets[item[1]] then
+                addLink(self.hudPages,"动作条",item[1])
+                names[item[1]]=localized(item[2])
+            end
+        end
+    end
+end
+function W:HUDTarget(key)
+    local id=self.hudTargets and self.hudTargets[key]
+    if id=="PlateSample" and (not DFUI.Interaction or not DFUI.Interaction.editor:CanEditPlateSample()) then return end
+    return id
+end
+function W:EditHUD(id,key)
+    if self.modal:IsShown() then return end
+    local editor=DFUI.Interaction
+    if not editor or not editor.OpenSetting then
+        self:Feedback(DFUI.L("编辑与绑定模块未加载，请重启游戏后重试。"),"error")
+        return
+    end
+    if editor:OpenSetting(id,key)~=false then return end
+    -- The frame may have disappeared after the settings page was built.
+    -- Restore its native controls for the rest of this session.
+    self.hudMissing=self.hudMissing or {}
+    self.hudMissing[id]=true
+    self.hudSource=nil
+    self:PrepareHUD()
+    if not key and G.EditPanels[id] then key=G.EditPanels[id].page end
+    if key and S.entries[key] and not self:HUDTarget(key) then self:Locate(S.entries[key])
+    else self:Refresh() end
+end
+function W:HUDLinks(name,y)
+    local list=self.hudPages and self.hudPages[name]
+    if not list or name=="完整姓名板" and not self:HUDTarget("full.nameplates.width") then return y end
+    local panel=self.hudLinks
+    if not panel then
+        panel=CreateFrame("Frame",nil,self.content)
+        panel.title=at(T.CreateText(panel,"groupTitle",localized("在 HUD 编辑")),panel,9,6)
+        panel.title:SetJustifyH("LEFT")
+        panel.buttons={}
+        skin.Divider(panel,6,0)
+        self.hudLinks=panel
+    end
+    local width=self.listWidth-16
+    local columns=math.min(table.getn(list),math.max(1,math.floor(width/155)))
+    local inline=table.getn(list)<=2 and width>=166+table.getn(list)*135
+    local x=inline and math.max(164,width-columns*168) or 0
+    local step=math.floor((width-x)/columns)
+    panel.title:SetWidth(inline and x-12 or width)
+    self:Font(panel.title,14,inline and x-12 or width)
+    at(panel.title,panel,9,inline and 10 or 4)
+    for i,b in ipairs(panel.buttons) do b:Hide() end
+    for i,id in ipairs(list) do
+        local b=panel.buttons[i]
+        if not b then
+            b=action(panel,"",0,0,140,function() W:EditHUD(b.target,b.key) end)
+            b:SetScript("OnEnter",function()
+                T.ShowPanelTip(b,"ANCHOR_LEFT",localized("在 HUD 编辑"),b.title)
+            end)
+            b:SetScript("OnLeave",T.LeavePanelTip)
+            b:SetScript("OnHide",T.LeavePanelTip)
+            panel.buttons[i]=b
+        end
+        b.key=self.hudTargets[id] and id or nil
+        if name=="战斗提示" and self:HUDTarget("Cooldowns.showText")==id then b.key="Cooldowns.showText" end
+        b.target=self.hudTargets[id] or id
+        b.title=self.hudNames[id]
+        if name=="战斗提示" and b.key then b.title=localized("冷却数字") end
+        at(b,panel,9+x+math.mod(i-1,columns)*step,(inline and 4 or 31)+math.floor((i-1)/columns)*35,step-6,32)
+        b.text:SetText(b.title)
+        self:Font(b.text,13,step-18)
+        b:Show()
+    end
+    return self:Place(panel,y,(inline and 8 or 35)+math.ceil(table.getn(list)/columns)*35)+5
+end
+end
+
 function W:Navigation()
     self.objects["我的收藏"]={name="我的收藏",section="概览",groups={}}
     local look=G.GlobalLook.name
@@ -292,6 +439,12 @@ function W:PageLinks(name,y)
     self.pageLinks=nil
     if not names then return y end
     local first,second=names[1],names[2]
+    if self.hudParent then
+        first,second=self.hudParent[first] or first,self.hudParent[second] or second
+        if second==name or second==first then second=nil end
+        if first==name then first,second=second,nil end
+        if not first then return y end
+    end
     y=self:Line(y,DFUI.L("相关设置"),tabLabel(first),function() W:Open(first) end,
         second and tabLabel(second),second and function() W:Open(second) end)
     self.pageLinks=self.visible[table.getn(self.visible)]
@@ -335,6 +488,7 @@ function W:DirectoryIndex()
     for id,g in pairs(self.routes) do
         if S.entries[id] then
             local key=g.object.name
+            key=self.hudParent and self.hudParent[key] or key
             counts[key]=(counts[key] or 0)+1
             catalog.total=catalog.total+1
         end
@@ -420,7 +574,7 @@ function W:DirectoryRows(pos,reveal)
     self:Footer()
 end
 
--- Full-view landing page. Reuse real page links; don't instantiate 698
+-- Full-view landing page. Reuse real page links; don't instantiate all
 -- controls, including those owned by load-on-demand modules, on login.
 function W:OverviewLinks(y)
     local index=self:DirectoryIndex()
@@ -852,8 +1006,7 @@ function W:Toolbar(top)
     return top+12,48
 end
 
-function W:Decorate(row,r,x,shift)
-    if r.field then self:MarkDraft(row,r) end
+local function favoriteStar(row,r,shift)
     if not row.star then
         local b=at(T.CreateButton(row,"☆",26,24,true),row,4,1)
         row.star=b
@@ -874,7 +1027,11 @@ function W:Decorate(row,r,x,shift)
     end
     row.star:ClearAllPoints()
     row.star:SetPoint("LEFT",row,"LEFT",4,shift)
-    self:Star(row,r)
+    W:Star(row,r)
+end
+function W:Decorate(row,r,x,shift)
+    if r.field then self:MarkDraft(row,r) end
+    favoriteStar(row,r,shift)
     if not r.field or r.kind~="text" then return end
     local spec=r.field.def.spec
     local low,high,step=spec[1],spec[2],spec[3] or 1
@@ -1009,7 +1166,44 @@ function W:Line(y,text,caption,fn,second,other,section)
     end
     return self:Place(row,y,h)+(fold and 4 or 0)
 end
+-- One launch row per setting in search and favorites. Do not borrow or
+-- mutate its original widget. The editor reuses the original settings ID.
+function W:HUDEntry(r,y,cell)
+    self.hudRows=self.hudRows or {}
+    local row=self.hudRows[r.id]
+    if not row then
+        row=CreateFrame("Frame",nil,self.content)
+        self.hudRows[r.id]=row
+        row.id=r.id
+        row.label=T.CreateText(row,"body")
+        row.label:SetJustifyH("LEFT")
+        row.label:SetPoint("LEFT",row,"LEFT",35,0)
+        row.button=action(row,localized("在 HUD 编辑"),0,0,120,function() W:Locate(r) end)
+        row.button:SetHeight(32)
+        row.button:ClearAllPoints()
+        row.button:SetPoint("RIGHT",row,"RIGHT",-5,0)
+        local function tip() S:SettingTip(row,r,W.searching) end
+        row:EnableMouse(true)
+        row:SetScript("OnEnter",tip)
+        row.button:SetScript("OnEnter",tip)
+        for _,b in ipairs({row,row.button}) do
+            b:SetScript("OnLeave",T.LeavePanelTip)
+            b:SetScript("OnHide",T.LeavePanelTip)
+        end
+    end
+    row.homeCell=cell
+    local title=S:Title(r)
+    if not cell then title=self.hudNames[self.hudTargets[r.id]].."  ·  "..title end
+    local space=(cell and cell.width or self.listWidth)-180
+    row.label:SetText(title)
+    row.label:SetWidth(space)
+    self:Font(row.label,13,space)
+    self:Font(row.button.text,13,108)
+    favoriteStar(row,r,0)
+    return self:Place(row,y,math.max(40,T.ScaledSize(13)+18))+4
+end
 function W:Entry(r,y)
+    if self:HUDTarget(r.id) then return self:HUDEntry(r,y) end
     if r.action then return self:Line(y,S:Title(r),"打开",function() S:Jump(r) end) end
     if r.pendingKind then S:EnsureSettingsTab(r.tab) end
     if r.field and not S:CanEditPlate(r) or not r.field and not r.widget then
@@ -1141,7 +1335,7 @@ function W:Dashboard()
         y=self:SectionLine(y,localized("我的收藏"),localized("查看全部"),function() W:Open("我的收藏") end)
         for i=1,pinned do
             local r=S.entries[picks[i]]
-            if r.pendingKind and i>2 then
+            if r.pendingKind and i>2 and not self:HUDTarget(r.id) then
                 y=self:Line(y,S:Title(r),localized("定位"),function() W:Locate(r) end)
             else
                 y=self:Entry(r,y)
@@ -1248,6 +1442,7 @@ function W:ShowRows(name,id)
     self.base.selectedTab=full and 9 or 1
     if self.review then return self:ReviewRows() end
     local y=10
+    if full then y=self:HUDLinks(name,y) end
     if name=="概览" then
         y=self:Dashboard()
     elseif name=="我的收藏" then
@@ -1260,7 +1455,7 @@ function W:ShowRows(name,id)
         if y==top then y=self:Line(y,"还没有收藏。点击设置左侧的星标即可收藏。") end
     elseif self.plateTab==1 then
         for _,key in ipairs(common) do
-            for _,r in ipairs(P.fields) do if r.def.key==key then y=self:Row(r.record,y) end end
+            for _,r in ipairs(P.fields) do if r.def.key==key and not self:HUDTarget(r.record.id) then y=self:Row(r.record,y) end end
         end
         if DFUI_CUR_PROFILE.__simple then
             for _,key in ipairs({"enemyClassColor","showDebuffs","attackMarker"}) do
@@ -1274,7 +1469,7 @@ function W:ShowRows(name,id)
             local head
             for _,key in ipairs(g.ids) do
                 local r=S.entries[key]
-                if r and self:GroupFor(r)==self.plateTab then
+                if r and self:GroupFor(r)==self.plateTab and not self:HUDTarget(key) then
                     if id==key then g.fold=nil end
                     if not head then
                         head=true
@@ -1372,6 +1567,7 @@ function W:HighlightResult(row)
 end
 -- Reuse the actual widgets even when the result is in a different object.
 function W:Results(keep,offset,reveal)
+    self:PrepareHUD()
     local b=self.base
     if sample.shown and sample.kind=="Plate" then self.plateMode=sample.mode end
     local pos=offset or keep and b.scrollFrame:GetVerticalScroll() or 0

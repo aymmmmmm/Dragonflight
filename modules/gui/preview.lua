@@ -1,12 +1,12 @@
 -- The panel owns the sample viewport. A separate selection never changes a unit or action slot.
 local P,S,T=DFUI.gui.Samples,DFUI.gui.Settings,DFUI.tools
 P.units={"player","target","pet","party","buffBar","tot","focus","overflow","combat","resting","colors","overheal"}
-P.bars={"mainBar","multiBarOne","multiBarTwo","multiBarThree","multiBarFour","petbar","shapeshift","orbs","combo"}
+P.bars={"mainBar","multiBarOne","multiBarTwo","multiBarThree","multiBarFour","petbar","shapeshift","gryphon","combo"}
 local scenes={
     Raid={tab=5,title="团队",options={"单人","五人队","四十人团"}},
     Cast={tab=9,title="施法条",wide=true,options={"普通施法","引导","中断","目标施法"}},
     Unit={tab=14,title="单位框体",options={"玩家","目标","宠物","队伍","独立增益栏","目标的目标","焦点","满血护盾","战斗","休息","职业与资源","过量治疗"}},
-    Bars={tab=7,title="动作条",wide=true,options={"主动作条","左下动作条","右下动作条","右侧动作条 2","右侧动作条","宠物动作条","姿态条","血球与蓝球","连击点"}},
+    Bars={tab=7,title="动作条",wide=true,options={"主动作条","左下动作条","右下动作条","右侧动作条 2","右侧动作条","宠物动作条","姿态条","狮鹫","连击点"}},
     Plate={tab=9,title="姓名板",options={"敌对玩家","友方玩家","未选中","敌对生物","友方生物","中立生物","精英生物"}},
 }
 -- Session-only preferences, keyed by preview (two tabs contain multiple scenes).
@@ -119,11 +119,11 @@ local function route(m,k)
     if m=="PVPIcon" then return "Unit",9 end
     if m=="Bars" then
         local mode=prefixIndex(P.bars,k)
-        if not mode and (string.find(string.lower(k),"gryphoon") or string.find(k,"^paging")) then mode=1 end
+        if string.find(string.lower(k),"gryphoon") then mode=8 end
+        if string.find(k,"^paging") then mode=1 end
         if not mode and P.kind=="Bars" and P.mode<=5 then mode=P.mode end
         return "Bars",mode or 1
     end
-    if m=="Orbs" then return "Bars",8 end
     if m=="ComboPoints" then return "Bars",9 end
     if m=="Cooldowns" or m=="RangeIndicator" then
         local topic=S.topicPage and S.topicPage.current
@@ -406,7 +406,7 @@ local function jumpObject()
         local current=page and page.first and page.first[page.current]
         if current and current.m=="Auras" and P.mode<=4 then id="Auras."..keys[P.mode].."Buffs" end
     elseif P.kind=="Bars" then
-        id=({[6]="Bars.petbarScale",[7]="Bars.shapeshiftScale",[8]="Orbs.showOrbs",[9]="ComboPoints.scale"})[P.mode]
+        id=({[6]="Bars.petbarScale",[7]="Bars.shapeshiftScale",[8]="Bars.gryphoonScale",[9]="ComboPoints.scale"})[P.mode]
             or "Bars."..keys[P.mode]..(P.mode==1 and "BG" or "Show")
     elseif P.kind=="Plate" then id="Nameplates.renderMode"
     elseif P.kind=="Cast" then id=P.mode==4 and "TargetCast.showBar" or "Cast.barWidth"

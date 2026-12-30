@@ -68,7 +68,7 @@ DFUI:NewMod("Frames", 2, function()
                 for i,n in ipairs({0,8,16,32}) do add(_G["BuffButton"..n],DFUI.L("光环栏").." "..i) end
             end
             add(DFUI.PWB_Panel,"世界增益") add(DFUI.lootFrame,"拾取窗口")
-            add(DFUI_HealthOrb,"生命球") add(DFUI_ManaOrb,"法力球") add(DFUI_TrackBtn,"小地图追踪")
+            add(DFUI_TrackBtn,"小地图追踪")
             add(DFUIAssistAttackBar,"攻击计时条") add(DFUIRollAnchor,"掷骰窗口")
             add(DFUIFocusFrame,"焦点框体") add(DFUIRaidFrame,"团队框体") add(DFUIPartyGrid,"小队框体（团队样式）")
             return frames,labels
@@ -470,7 +470,11 @@ function I:ReturnSettings(interrupted)
     origin.base:OpenConfig()
     local w=origin.base.workspace
     if origin.panelPage and w and w.v2 then
-        w:Locate(DFUI.gui.Settings.entries[origin.panelPage])
+        local r=DFUI.gui.Settings.entries[origin.panelPage]
+        -- Returning to settings must not launch the same inspector again.
+        if w.HUDTarget and w:HUDTarget(r.id) then
+            w:Open(w.routes[r.id].object.name)
+        else w:Locate(r) end
         if origin.panelReview and w.draft then w:Review("draft") end
     elseif w and w.v2 then
         w:RestoreEditorOrigin(origin)
@@ -648,6 +652,7 @@ local function validMeta(m,positions)
     local function matches(id)
         return not positions or same(positions[id],DFUI_FRAMEPOS[id])
     end
+    t.parts=DFUI.hudParts:Validate(t.parts)
     if type(t.partyGrid)~="table" then t.partyGrid=nil end
     for _,key in ipairs({"links","locks","cols","group"}) do
         if type(t[key])~="table" then t[key]={} end
@@ -704,7 +709,7 @@ local function content(a)
         local arrow=a.f.toggle
         if arrow then r=r+arrow:GetWidth()*factor(a) end
         for _,row in pairs({DFUI_BuffBar_Debuffs,DFUI_BuffBar_Weapons}) do
-            if row:IsVisible() then
+            if row:IsVisible() and not row.hudDetached then
                 local x,x2,y,y2=E.bounds(row)
                 if x and x2>x and y>y2 then l,r,b=math.min(l,x),math.max(r,x2),math.min(b,y2) end
             end
@@ -756,7 +761,7 @@ end
 local function applyScale(f,value)
     f:SetScale(value)
     if f==DFUI_BuffBar_Buffs then
-        for _,row in pairs({DFUI_BuffBar_Debuffs,DFUI_BuffBar_Weapons}) do row:SetScale(value) end
+        for _,row in pairs({DFUI_BuffBar_Debuffs,DFUI_BuffBar_Weapons}) do row:SetScale(value*(row.hudScale or 1)) end
     end
 end
 local function resize(a,v)
@@ -1191,6 +1196,9 @@ function E:Page(k)
 end
 function E:Preview(on)
     self.clean=on
+    self:DrawPlateSample()
+    self:DrawGryphons()
+    DFUI.hudParts:Draw()
     if on then self.shade:Hide() else self.shade:Show() end
     self:OutlineParty()
     if on then
@@ -1484,6 +1492,7 @@ end
 function E:ReplayLayout()
     local lib=profile()
     if I.mode then return end
+    DFUI.hudParts:Replay(lib)
     local sizes=type(lib.hudScales)=="table" and lib.hudScales or {}
     -- Drop only scales we applied ourselves. A profile switch or a reset
     -- must not carry an old frame size into an unrelated position.
@@ -1760,7 +1769,7 @@ function E:ResumeMoves()
         for id,v in pairs(p.panelBase) do
             local _,_,mod,key=string.find(id,"^([^.]+)%.(.+)$")
             local now=self.panelBase[id]
-            if mod~="full" then now=DFUI:GetTempDB(mod,key) end
+            if mod~="full" and mod~="HUD" then now=DFUI:GetTempDB(mod,key) end
             if now~=v then I:Say("配置已变化，请取消后重新打开编辑器。") return end
         end
     end
@@ -1796,6 +1805,12 @@ function E:PlaceManager()
                 local dy=math.min(u+h,a.y+a.h)-math.max(u,a.y)
                 if dx>0 and dy>0 then cost=cost+10000+dx*dy*(E.selected==a and 100 or 1) end
             end
+        end
+        local sample=E.plateSample
+        if sample and E.platePreview and E.platePreview.panel:IsShown() then
+            local dx=math.min(l+w,sample.x+sample.w)-math.max(l,sample.x)
+            local dy=math.min(u+h,sample.y+sample.h+20)-math.max(u,sample.y-60)
+            if dx>0 and dy>0 then cost=cost+10000+dx*dy*100 end
         end
         if not best or cost<best then best,bx,by=cost,l,u end
     end
@@ -1966,13 +1981,13 @@ function E:BuildContext()
 end
 function E:Dock(p,target)
     local w,h=p:GetWidth(),p:GetHeight()
-    local a=target
+    local a=target.id=="DFUI_GryphonContainer" and self.byId.DFUI_MainBar or target
     if a.party and not self.single then a=self:PartyBounds()
     elseif a.f==PlayerFrame and PlayerFrame and DFUI_PlayerAuras then
         local x,y,width,height=self:PlayerRect(a)
         a={x=x,y=y,w=width,h=height}
     elseif a.id=="DFUI_MainBar" and self.prefs.Bars.showGryphoon and DFUI_LeftGryphon then
-        local pad=math.max(0,(DFUI_LeftGryphon:GetWidth() or 0)+(DFUI:GetTempDB("Bars","gryphoonX") or 0))
+        local pad=math.max(0,(DFUI_LeftGryphon:GetWidth() or 0)+(self.prefs.panel and self.prefs.panel["Bars.gryphoonX"] or DFUI:GetTempDB("Bars","gryphoonX") or 0))
         a={x=a.x-pad,y=a.y,w=a.w+2*pad,h=a.h}
     end
     local sw,sh=self.sw,self.sh
@@ -2871,6 +2886,7 @@ function E:Build()
             timer=timer+arg1
             if timer>=.5 then
                 timer=0 E:Viewport()
+                if not E.drag and not E.slide and not E.rangePreview then DFUI.hudParts:Draw() end
                 local p=E.byId and E.byId.PlayerFrame
                 if p and DFUI_PlayerAuras and p.box:IsShown() and not E.drag and not E.slide then
                     local x,y,w,h=E:PlayerRect(p)
@@ -3100,7 +3116,7 @@ function E:PlayerRect(a)
     if not l then return a.x,a.y,a.w,a.h end
     local left,right,top,bottom=l,r,t,b
     for _,icon in ipairs({DFUI_PlayerAuras:GetChildren()}) do
-        if icon:IsVisible() then
+        if icon:IsVisible() and not icon.hudDetached then
             local x,x2,y,y2=self.bounds(icon)
             if x and x2>x and y>y2 then
                 local pad=2/DFUI:UIParentToFrameScale(icon)
@@ -3148,7 +3164,12 @@ function E:Draw(a)
     b:SetFrameLevel(active and 100 or 80)
     local selected=active or self.selected and related(a,self.selected)
     local warning=outside(a)>.01
-    if warning or locked(a) or not self:SelectionArt(b,selected,hover or selected) then
+    -- Keep the outline, but let the player see the actual icons and text
+    -- through the selection while dragging an inspector slider.
+    if self.rangePreview and self.rangePreview.owner==a then
+        if b.selection then b.selection:Hide() end
+        I:Tint(b,warning and {1,.42,.21} or I.goldTint,0)
+    elseif warning or locked(a) or not self:SelectionArt(b,selected,hover or selected) then
         if b.selection then b.selection:Hide() end
         I:Tint(b,warning and {1,.42,.21} or selected and I.goldTint or locked(a) and {.6,.6,.6} or I.blueTint,
             hover and .19 or selected and .15 or .055)
@@ -3187,8 +3208,9 @@ function E:Filter()
     end
     -- These samples have no persistent HUD anchor. Keep them out of E.items.
     for _,a in ipairs(self.panelSamples or {}) do
-        if (self.categoryIndex==1 or self.categoryIndex==7) and self.onlyIndex==1
-            and string.find(a.name,q,1,true) then
+        if (self.categoryIndex==1 or self.categoryIndex==(a.category or 7) or self.categoryIndex==6 and a.icons)
+            and (self.onlyIndex==1 or self.onlyIndex==2 and a.part and self.meta.parts[a.id])
+            and string.find(string.lower(a.name..(a.alias or "")),string.lower(q),1,true) then
             count=count+1
             local b=self.rows[count-self.offset]
             if b then b.item=a self:OptionText(b,a.name) b:Show() end
@@ -3205,7 +3227,10 @@ function E:Select(a)
     if not a or self.trial then return end
     if a.panelOnly then
         if self.panelSample==a then self:Refresh() return end
+        -- A marker picked on a live target keeps that target as its anchor.
+        local fromPlate=self.plateSample and self.panelSample==self.plateSample and a.parent=="PlateSample"
         self:ClearSelection()
+        self.fromPlate=fromPlate
         self.panelSample=a
         self:Inspect(a)
         return
@@ -3245,6 +3270,8 @@ function E:Select(a)
     self:Filter() self:Refresh()
 end
 function E:Refresh()
+    if self.rangePreview then self.rangePreview.cancelRange() end
+    self:PreviewLayout()
     self:OutlineParty()
     local a=self.selected
     self.gridCheck:SetChecked(self.grid:IsShown())
@@ -3378,6 +3405,9 @@ function E:BeginDrag(a)
 end
 function E:Drag()
     local s=self.drag
+    if s.part then DFUI.hudParts:Drag(s) return end
+    if s.wing then self:DragGryphons(s) return end
+    if s.plate then self:DragPlate(s) return end
     local mx,my=GetCursorPosition()
     local alt=IsAltKeyDown()
     if mx==s.lastX and my==s.lastY and alt==s.alt then return end
@@ -3402,6 +3432,11 @@ function E:EndDrag(cancel)
     local s=self.drag
     if not s then return end
     self.drag=nil self.gx:Hide() self.gy:Hide()
+    if s.wing or s.part or s.plate then
+        if cancel then self:Apply(s.before) end
+        self:Complete(s.before)
+        return
+    end
     self.tools:SetAlpha(1) self.tools:Show()
     if s.moved then
         if cancel or unchanged(s,s.a.x,s.a.y) then self:Apply(s.before)
@@ -3412,6 +3447,11 @@ function E:EndDrag(cancel)
     end
 end
 function E:Key(key)
+    if key=="ESCAPE" and self.rangePreview then
+        self.rangePreview.cancelRange()
+        self:Refresh()
+        return
+    end
     if key=="ESCAPE" and self.raidSize.popup:IsShown() then DFUI.tools.CloseDropDown() return end
     if self.page=="exit" then
         if key=="ESCAPE" then self:Panel(nil) self:Refresh() end
@@ -3431,11 +3471,13 @@ function E:Key(key)
     end
     if self.drag or self.slide or self.clean or self.trial or I.editing then return end
     if IsControlKeyDown() and (key=="Z" or key=="Y") then self:Undo(key=="Y" or IsShiftKeyDown()) return end
-    if not self.selected or self.page=="exit" or self.list:IsShown() then return end
+    if self.page=="exit" or self.list:IsShown() then return end
     local dir=({LEFT={-1,0},RIGHT={1,0},UP={0,-1},DOWN={0,1}})[key]
     if dir then
         local d=(IsShiftKeyDown() and 10 or 1)*self.pixel
-        self:Change(self.selected.x+d*dir[1],self.selected.y+d*dir[2])
+        if self.panelSample and self.panelSample.part then
+            DFUI.hudParts:Nudge(self.panelSample,d*dir[1],-d*dir[2])
+        elseif self.selected then self:Change(self.selected.x+d*dir[1],self.selected.y+d*dir[2]) end
     end
 end
 -- 编辑器撤销必须保留完整的多点关系。只在进入编辑时读取已纳入的框体。
@@ -3560,6 +3602,18 @@ function E:Add(f,label,meter)
     table.insert(self.items,a)
     self:Draw(a)
 end
+function E:PanelFrames()
+    local frames,labels=self.collect()
+    local _,class=UnitClass("player")
+    if class~="HUNTER" and class~="WARLOCK" and not UnitExists("pet") then
+        if PetFrame then labels[PetFrame]=nil end
+        if DFUI.newPetBar then labels[DFUI.newPetBar]=nil end
+    end
+    if DFUI.newShapeshiftBar and GetNumShapeshiftForms and GetNumShapeshiftForms()==0 then
+        labels[DFUI.newShapeshiftBar]=nil
+    end
+    return frames,labels
+end
 function E:Start()
     DFUI.activeScripts.FrameControlScript=true
     self.kept,self.obstacle=nil,nil
@@ -3595,15 +3649,7 @@ function E:Start()
     self:Panel(nil)
     self:Raid(0)
     self.items={}
-    local frames,labels=self.collect()
-    local _,class=UnitClass("player")
-    if class~="HUNTER" and class~="WARLOCK" and not UnitExists("pet") then
-        if PetFrame then labels[PetFrame]=nil end
-        if DFUI.newPetBar then labels[DFUI.newPetBar]=nil end
-    end
-    if DFUI.newShapeshiftBar and GetNumShapeshiftForms and GetNumShapeshiftForms()==0 then
-        labels[DFUI.newShapeshiftBar]=nil
-    end
+    local frames,labels=self:PanelFrames()
     for _,f in ipairs(frames) do
         if labels[f] and (f~=DFUIRaidFrame or DFUI.ShowRaidPreview) then
             self:Add(f,labels[f])
@@ -3621,6 +3667,7 @@ function E:Start()
         if next(self.meta.group) then self.members[a.id]=self.meta.group[a.id]
         elseif a.id=="DFUICastbar" or a.id~="DFUI_XPBar" and a.id~="DFUI_RepBar" and bottom(a) and a.f:IsVisible() then self.members[a.id]=true end
     end
+    DFUI.hudParts:Begin()
     self:RestorePreviews()
     self:Filter() self:Refresh()
     if self.paused and self.paused.settings then self:ResumeMoves() end
@@ -3749,7 +3796,7 @@ local function commitRect(a)
     return {x=a.x+(a.w-w)*fx,y=a.y+(a.h-h)*fy,w=w,h=h}
 end
 function E:Commit()
-    if self.drag or self.slide or self.trial or self.clean or I:Busy() then return end
+    if self.drag or self.slide or self.rangePreview or self.trial or self.clean or I:Busy() then return end
     local n,bad,meta=self:Check()
     if bad then self:Select(bad) self:Page("limit") return end
     local conflict=self:BarConflict()
@@ -3879,6 +3926,11 @@ function E:Commit()
         return
     end
     self:SavePanelDraft(plate,edits)
+    -- Meter settings are character-local. Commit only after all ordinary
+    -- callbacks have succeeded, then resolve size at its saved top-right pin.
+    for _,v in ipairs(meters) do v.cfg.x,v.cfg.y,v.cfg.hudScale=v.x,v.y,v.scale end
+    DFUI.hudParts:SaveMeters()
+    if self.prefs.panel and self.prefs.panel["Assist.targetArrowStyle"] then DFUI.Assist.ApplyTargetArrowStyle() end
     -- Appearance-only edits must not replace the previous movable layout.
     if n==0 and not self.pending and same(self.meta,self.original) and self.prefs.panel
         and next(self.prefs.panel) and not next(self:OptionCopy(false,true)) then
@@ -3886,8 +3938,6 @@ function E:Commit()
         I:Close(true)
         return
     end
-    -- Only write character coordinates once all normal frame callbacks succeeded.
-    for _,v in ipairs(meters) do v.cfg.x,v.cfg.y,v.cfg.hudScale=v.x,v.y,v.scale end
     if n>0 or meta then self.lib.previous=backup end
     self.lib.meta=copy(self.meta)
     if party and (draft.DFUIPartyGrid or not same(self.original.partyGrid,self.meta.partyGrid)
@@ -3938,6 +3988,7 @@ function E:PauseEditPanels(p)
     end
 end
 function E:Pause()
+    if self.rangePreview then self.rangePreview.cancelRange() end
     if self.drag then self:EndDrag(true) end
     if self.slide then self:EndSlide(true) end
     if self.trial then self:EndTrial(false) end
@@ -3949,6 +4000,7 @@ function E:Pause()
     end
 end
 function E:Finish(saved)
+    if self.rangePreview then self.rangePreview.cancelRange() end
     DFUI.tools.CloseDropDown()
     DFUI.activeScripts.FrameControlScript=false
     if self.exitShade then self.exitShade:Hide() end
@@ -3975,6 +4027,7 @@ function E:Finish(saved)
     if self.selected and self.selected.f==DFUIFocusFrame and DFUI.HideFocusPreview then DFUI.HideFocusPreview() end
     if self.selected and self.selected.f==DFUIRollAnchor and DFUI.HideRollPreview then DFUI.HideRollPreview() end
     self:FinishEditPanels()
+    DFUI.hudParts:Finish()
     self.items,self.selected,self.hovered=nil,nil,nil
     if self.raid~=0 and DFUI.HideRaidPreview and not DFUI.Raid.raidRoot then DFUI.HideRaidPreview() end
     self.raid=0 self.clean=false self.history={} self.redo={}
@@ -3992,13 +4045,44 @@ local function geometryKey(a,r)
         end
     end
 end
+function E:PanelEntry(id)
+    return self.hudFields and self.hudFields[id] or DFUI.gui.Settings.entries[id]
+end
 function E:PanelValue(a,id)
-    local r=DFUI.gui.Settings.entries[id]
+    local range=self.rangePreview
+    if range and range.owner==a and range.id==id then return range.current end
+    local r=E:PanelEntry(id)
+    if r.colorID then
+        local color=self.prefs.panel[r.colorID] or self.panelBase[r.colorID]
+        return math.floor(color[r.channel]*255+.5)
+    end
+    if r.hud and not r.meter then
+        if r.switch and self:PanelValue(a,r.switch)==false then return 4 end
+        local v=self.meta.parts[a.id]
+        return v and v[r.k] or r.default()
+    end
     local key=geometryKey(a,r)
     if key then return a[key] end
     if self.prefs[r.m] and self.prefs[r.m][r.k]~=nil then return self.prefs[r.m][r.k] end
     if self.prefs.panel[id]~=nil then return self.prefs.panel[id] end
     return self.panelBase[id]
+end
+-- Scale live unit frames while the inspector owns the thumb. Release
+-- restores the checkpoint before StepPanel applies and validates one edit.
+function E:PreviewUnitScale(slider)
+    local a=slider.owner
+    local party=slider.id=="Mini.partyFrameScale"
+    if not party and slider.id~="Player.frameScale" and slider.id~="Target.frameScale"
+        and slider.id~="Mini.petFrameScale" then return end
+    if not party and geometryKey(a,slider.entry)~="value" then return end
+    if not slider.before then slider.before=capture() end
+    if party then self:PartyChange("partyScale",round(slider.current*100))
+    else
+        scaleBy(a,"value",slider.current)
+        if self.meta.mirror and (a.f==PlayerFrame or a.f==TargetFrame) then reflect() end
+    end
+    self:Resolve()
+    for _,item in ipairs(self.items) do self:Draw(item) end
 end
 function E:StepPanel(a,keys,direction)
     if I.mode~=self or a~=self.panelOwner or self.trial or self.multi or self.clean
@@ -4006,11 +4090,19 @@ function E:StepPanel(a,keys,direction)
     local before=capture()
     local resized
     for _,id in ipairs(keys) do
-        local r=DFUI.gui.Settings.entries[id]
+        local r=E:PanelEntry(id)
         local v=self:NextPanelValue(r,self:PanelValue(a,id),direction)
         if v~=nil then
             local key=geometryKey(a,r)
-            if key then
+            if r.colorID then
+                local base=self.panelBase[r.colorID]
+                local c={unpack(self.prefs.panel[r.colorID] or base)}
+                c[r.channel]=v==self.panelBase[id] and base[r.channel] or v/255
+                if c[1]==base[1] and c[2]==base[2] and c[3]==base[3] then c=nil end
+                self.prefs.panel[r.colorID]=c
+            elseif r.hud and not r.meter then
+                DFUI.hudParts:Set(a,r,v)
+            elseif key then
                 if key=="grid" then self:BarGrid(v) return end
                 scaleBy(a,key,v)
                 resized=true
@@ -4532,7 +4624,7 @@ local function auras(s,a)
     local n=cfg.buffBarPerRow or 8
     local size,gap=cfg.buffBarSize or 25,cfg.buffBarSpacing or 5
     for j,row in pairs({DFUI_BuffBar_Buffs,DFUI_BuffBar_Debuffs,DFUI_BuffBar_Weapons}) do
-        if row:IsVisible() then
+        if row:IsVisible() and not row.hudDetached then
             local l,r,t,b=E.bounds(row)
             if l and t and r>l and t>b then
                 local scale=1/DFUI:UIParentToFrameScale(row)
@@ -5024,7 +5116,7 @@ function E:BuildManager()
     slider:SetPoint("TOPLEFT",t,"TOPLEFT",168,-85)
     slider:SetMinMaxValues(1,3) slider:SetValueStep(1)
     skin.Slider(slider)
-    self.gridLess,self.gridMore=skin.Steppers(t,slider)
+    self.gridLess,self.gridMore=skin.Steppers(t,slider,true)
     self.gridValue=I:Text(t,"32",450,93,40,"value",nil,"CENTER")
     function slider:StepValue(delta)
         if E.grid:IsShown() then self:SetValue(math.max(1,math.min(3,self:GetValue()+delta))) end
@@ -5324,8 +5416,9 @@ function E:ApplyOptions(t)
 end
 function E:HasOptions(a)
     if not self.prefs then return end
+    if (a.part or a.hudRoot) and DFUI.hudParts:Changed(a) then return true end
     if self:ChangedPanel(a) then return true end
-    if a.id=="DFUI_MainBar" then return self.prefs.Bars.showGryphoon~=self.basePrefs.Bars.showGryphoon end
+    if a.id=="DFUI_MainBar" or a==self.gryphons then return self.prefs.Bars.showGryphoon~=self.basePrefs.Bars.showGryphoon end
     local raid,base=self.prefs.Raid,self.basePrefs.Raid
     local party=a.party or a.id=="DFUIPartyGrid"
     if party and (self.prefs.Mini.partyFrameScale~=self.basePrefs.Mini.partyFrameScale
@@ -5373,7 +5466,14 @@ function E:ResetOptions(a)
             end
             t.Raid[k]=self.basePrefs.Raid[k]
         end
-    elseif a.id=="DFUI_MainBar" then t.Bars=self.basePrefs.Bars end
+    elseif a.id=="DFUI_MainBar" or a==self.gryphons then t.Bars=self.basePrefs.Bars end
+    if a.part or a.hudRoot then self.meta.parts[a.id]=self.original.parts[a.id] end
+    if a.party and not self.single then
+        for i=1,4 do
+            local id="PartyMemberFrame"..i
+            self.meta.parts[id]=self.original.parts[id]
+        end
+    end
     self:ChangedPanel(a,t)
     self:ApplyOptions(t)
     self:RestoreMembers(a,party)
@@ -5434,6 +5534,9 @@ local function plateReady()
         and not g.Workspace.review and g.Settings:CanEditPlate(g.Settings.entries["full.nameplates.width"])
         and (not g.Workspace.draft or DFUI.Plates:SceneCurrent(g.Workspace.draft))
 end
+function E:CanEditPlateSample()
+    return plateReady()
+end
 function E:BeginEditPanels()
     if not self.inspector then return end
     self.panelBase,self.panelSamples,self.panelSpecs={},{},{}
@@ -5459,18 +5562,138 @@ function E:BeginEditPanels()
     end
     -- These objects have their own position rules. The list selects an
     -- inert sample, without registering a mover or querying native anchors.
-    local function sample(id,name,frame)
+    local function sample(id,name,frame,category)
         if not E.panelSpecs[id] then return end
-        table.insert(E.panelSamples,{id=id,name=L(name),panelOnly=true,f=frame,x=0,y=0,w=0,h=0})
+        local a={id=id,name=L(name),panelOnly=true,f=frame,x=0,y=0,w=0,h=0,category=category}
+        table.insert(E.panelSamples,a)
+        return a
     end
-    sample("DFUI_ComboPoints","连击点",DFUI_ComboPoints)
+    self.gryphons=sample("DFUI_GryphonContainer","狮鹫",DFUI_GryphonContainer,3)
+    self.comboSample=sample("DFUI_ComboPoints","连击点",DFUI_ComboPoints,3)
     sample("InventorySample","背包窗口")
     sample("TooltipSample","鼠标提示")
-    if plate then sample("PlateSample","姓名板样例",g.EditPanels.PlateSample) end
+    if plate then self.plateSample=sample("PlateSample","姓名板样例",g.EditPanels.PlateSample) end
+end
+-- Both wings edit the same offsets relative to the bar. Never register a
+-- second absolute anchor or create an independent frame-position record.
+local wingOffsets={"Bars.gryphoonX","Bars.gryphoonY"}
+local function wingBox(side)
+    local b=I:Box(E.view)
+    local function selectWing()
+        if not E.gryphons or E.clean or E.drag or E.slide or E.trial or I:Busy() then return end
+        E:Select(E.gryphons)
+        return E.panelOwner==E.gryphons
+    end
+    b:SetScript("OnMouseDown",function()
+        if arg1~="LeftButton" or not selectWing() then return end
+        local mx,my=GetCursorPosition()
+        E.drag={wing=side,before=E:Checkpoint(),mx=mx,my=my,
+            x=E:PanelValue(E.gryphons,wingOffsets[1]),y=E:PanelValue(E.gryphons,wingOffsets[2])}
+    end)
+    b:SetScript("OnMouseUp",function()
+        if arg1=="LeftButton" and E.drag and E.drag.wing==side then E:Drag() E:EndDrag(false) end
+    end)
+    b:EnableMouseWheel(true)
+    b:SetScript("OnMouseWheel",function()
+        local delta=arg1
+        if selectWing() then E:StepPanel(E.gryphons,{"Bars.gryphoonScale"},delta) end
+    end)
+    return b
+end
+function E:DragGryphons(s)
+    local mx,my=GetCursorPosition()
+    if s.lastX==mx and s.lastY==my then return end
+    s.lastX,s.lastY=mx,my
+    local dx,dy=(mx-s.mx)*self.cursor*s.wing,(my-s.my)*self.cursor
+    if not s.moved and dx*dx+dy*dy<9*self.pixel*self.pixel then return end
+    s.moved=true
+    for i,id in ipairs(wingOffsets) do
+        local old=i==1 and s.x or s.y
+        local delta=math.floor((i==1 and dx or dy)+.5)
+        local v=self:NextPanelValue(E:PanelEntry(id),old,delta) or old
+        if v==self.panelBase[id] then self.prefs.panel[id]=nil else self.prefs.panel[id]=v end
+    end
+    self.quick:Hide()
+    self:DrawGryphons()
+end
+function E:DrawGryphons()
+    local a=self.gryphons
+    if not a or not DFUI.actionBarFrame or not DFUI_LeftGryphon or not DFUI_RightGryphon then
+        if self.wingBoxes then for _,b in ipairs(self.wingBoxes) do b:Hide() end end
+        if self.wingDraft then
+            local d=DFUI.tempDB.Bars
+            DFUI:LayoutGryphons(d.gryphoonScale,d.gryphoonX,d.gryphoonY,d.gryphoonAlpha)
+            self.wingDraft=nil
+        end
+        return
+    end
+    local scale=self:PanelValue(a,"Bars.gryphoonScale")
+    local x,y=self:PanelValue(a,wingOffsets[1]),self:PanelValue(a,wingOffsets[2])
+    local alpha=self:PanelValue(a,"Bars.gryphoonAlpha")
+    local draft=self:ChangedPanel(a) or self.rangePreview and self.rangePreview.owner==a
+    if self.wingDraft or draft then
+        DFUI:LayoutGryphons(scale,x,y,alpha)
+        self.wingDraft=draft
+    end
+    if not self.wingBoxes then self.wingBoxes={wingBox(-1),wingBox(1)} end
+    local size=180*scale
+    for i,b in ipairs(self.wingBoxes) do
+        if self.clean or not self.prefs.Bars.showGryphoon or not DFUI_LeftGryphon:IsShown()
+            or DFUI.hudBars and DFUI.hudBars.main.hidden then b:Hide()
+        else
+            local active=self.panelSample==a
+            b:SetWidth(.64*size) b:SetHeight(.77*size)
+            b:ClearAllPoints()
+            b:SetPoint("CENTER",DFUI.actionBarFrame,i==1 and "LEFT" or "RIGHT",(i==1 and -1 or 1)*(x+size/2),y+.055*size)
+            b:SetFrameLevel(active and 81 or 79)
+            I:Tint(b,active and I.goldTint or I.blueTint,active and .15 or .055)
+            b:Show()
+        end
+    end
+end
+function E:PreviewLayout(restore)
+    if not restore and self.meta and self.panelBase then DFUI.hudParts:RefreshOptions(self.meta.parts) end
+    self:DrawGryphons()
+    if not self.panelBase then DFUI.hudParts:Draw() return end
+    local auras,text
+    local function include(id,v)
+        local r=E:PanelEntry(id)
+        if not r then return end
+        if r.m=="Auras" and not string.find(r.k,"^buffBar") then
+            auras=auras or {}
+            auras[r.k]=v
+        elseif DFUI.PreviewUnitText and DFUI.PreviewUnitText[r.m] and DFUI.PreviewUnitText[r.m][r.k] then
+            text=text or {}
+            text[id]=v
+        end
+    end
+    if not restore then
+        for id,v in pairs(self.prefs.panel) do include(id,v) end
+        if self.rangePreview then include(self.rangePreview.id,self.rangePreview.current) end
+    end
+    if DFUI.PreviewAuraLayout then DFUI:PreviewAuraLayout(auras) end
+    local function paint(id,value)
+        local r=E:PanelEntry(id)
+        DFUI.PreviewUnitText[r.m][r.k](value or DFUI:GetTempDB(r.m,r.k))
+    end
+    if self.textDraft then
+        for id in pairs(self.textDraft) do if not text or not text[id] then paint(id) end end
+    end
+    if text then
+        for id,value in pairs(text) do
+            if not self.textDraft or self.textDraft[id]~=value then paint(id,value) end
+        end
+    end
+    self.textDraft=text
+    self:DrawPlateSample(restore)
+    if not restore then DFUI.hudParts:Draw() end
 end
 function E:FinishEditPanels()
+    self.rangePreview,self.gryphons,self.comboSample,self.childOrigin=nil,nil,nil,nil
+    self:PreviewLayout(true)
     self.panelSamples,self.panelSample,self.panelOwner=nil,nil,nil
-    self.panelBase,self.panelSpecs,self.plateOrigin=nil,nil,nil
+    self.plateSample,self.fromPlate=nil,nil
+    self.panelBase,self.panelSpecs,self.plateOrigin,self.hudFields=nil,nil,nil,nil
     if self.inspector then
         self.inspector.scene.canvas:SetScript("OnUpdate",nil)
         self.inspector.scene.profile,self.inspector.scene.styleOverride=nil,nil
@@ -5484,9 +5707,10 @@ function E:ChangedPanel(a,reset)
     if not spec then return end
     for _,row in ipairs(spec.rows) do
         for _,id in ipairs(row.keys) do
-            if self.prefs.panel[id]~=nil then
+            local key=self:PanelEntry(id).colorID or id
+            if self.prefs.panel[key]~=nil then
                 if not reset then return true end
-                reset.panel[id]=nil
+                reset.panel[key]=nil
             end
         end
     end
@@ -5495,6 +5719,9 @@ function E:OpenPanelPage(page)
     local a=self.panelOwner
     local base=DFUI.gui.Base
     if not a or not base or not base.OpenConfig or I:Busy() or self.slide or self.drag then return end
+    local w=base.workspace
+    local target=page and w and w.HUDTarget and w:HUDTarget(page)
+    if target and self:FocusSetting(target,page) then return end
     if self.paused then I:Say(L("请先继续或放弃上次调整。")) return end
     self:Pause()
     if self.paused then self.paused.settings=true end
@@ -5507,12 +5734,19 @@ function E:OpenPanelPage(page)
 end
 
 local function fieldSpec(r)
+    if r.colorID then return "slider",r.range end
+    if r.hud then return r.choices and "dropdown" or "slider",r.choices or r.range end
     if r.field then
         local d=r.field.def
         return d.kind,d.spec
     end
+    if r.id=="Assist.targetArrowStyle" then
+        local names={}
+        for _,v in ipairs(DFUI.Assist.TargetArrowStyles) do table.insert(names,v.name) end
+        return "dropdown",names
+    end
     local d=DFUI.defaults[r.m][r.k]
-    return d[2],d[3]
+    return d[2] or (type(d[1])=="boolean" and "checkbox"),d[3]
 end
 function E:NextPanelValue(r,v,dir)
     if v==nil or r.widget and r.widget.dfExternal or DFUI.gui.Settings:Conflict(r) then return end
@@ -5536,8 +5770,13 @@ function E:NextPanelValue(r,v,dir)
 end
 function E:PanelEdits(edits)
     for id,v in pairs(self.prefs.panel or {}) do
-        local r=DFUI.gui.Settings.entries[id]
-        if not r.field then
+        local r=E:PanelEntry(id)
+        if not r then return end
+        if r.meter then
+            local w=r.meter
+            if DFUI.Meter.windows[w.id]~=w or w.cfg~=r.cfg or w.cfg[r.k]~=self.panelBase[id]
+                or type(v)~="number" or v<r.range[1] or v>r.range[2] or v~=math.floor(v) then return end
+        elseif not r.field then
             local old=self.panelBase[id]
             if DFUI:GetTempDB(r.m,r.k)~=old or not DFUI.Tweaks:CheckValue(r.m,r.k,v)
                 or r.widget and r.widget.dfExternal or DFUI.gui.Settings:Conflict(r) then return end
@@ -5566,7 +5805,7 @@ end
 function E:PanelPlateDraft()
     local plan
     for id,v in pairs(self.prefs.panel or {}) do
-        local r=DFUI.gui.Settings.entries[id]
+        local r=E:PanelEntry(id)
         if r.field then
             if not plateReady() or DFUI.gui.Workspace.draft~=self.plateOrigin
                 or (self.plateOrigin or DFUI.Plates.active).config[r.field.def.key]~=self.panelBase[id] then return end
@@ -5690,20 +5929,130 @@ local function barDetail(scene,mode,grid,scale,fraction)
     d.box(-57,49,1,98,.5,.5,.5,.5)
     d.text("局部放大",-48,10,70,20,12,nil,"LEFT",""):SetTextColor(unpack(DFUI.Typography.gold))
 end
-local function preview(scene,a,spec)
-    DFUI.gui.PresetView:Clear(scene)
+local function panelProfile(a,spec)
     local db=setmetatable({},{__index=DFUI.tempDB})
     for _,row in ipairs(spec.rows) do
         for _,id in ipairs(row.keys) do
-            local r=DFUI.gui.Settings.entries[id]
+            local r=E:PanelEntry(id)
             if not rawget(db,r.m) then
                 local src=DFUI.tempDB[r.m]
                 if r.field then src=(E.plateOrigin or DFUI.Plates.active).config end
                 db[r.m]=setmetatable({},{__index=src})
             end
-            db[r.m][r.field and r.field.def.key or r.k]=E:PanelValue(a,id)
+            if r.colorID then
+                if not rawget(db[r.m],r.k) then db[r.m][r.k]={} end
+                db[r.m][r.k][r.channel]=E:PanelValue(a,id)/255
+            else
+                db[r.m][r.field and r.field.def.key or r.k]=E:PanelValue(a,id)
+            end
         end
     end
+    if rawget(db,"Bars") then
+        local count="HUD."..a.id..".buttons"
+        if E.hudFields[count] then db.Bars.hudButtons=E:PanelValue(a,count) end
+    end
+    if spec.kind=="Unit" and a.id~="PetFrame" then
+        db.hudPortrait=DFUI.hudParts:ClassIcon(a.id,a.id~="DFUIFocusFrame" and DFUI.tempDB.Player.classPortrait)
+    end
+    if a.combo then db.ComboPoints.hudGap=E:PanelValue(a,"HUD."..a.id..".gap") end
+    return db
+end
+
+-- Nameplates follow their units horizontally. A drag adjusts the native
+-- vertical offset, and the wheel steps the existing plate width.
+local plateY="full.nameplates.vertical_offset"
+local function plateBox(scene)
+    local b=I:Box(scene.panel)
+    b:SetFrameLevel(100)
+    b.label=I:Text(b,E.plateSample.name,0,0,176,"note",nil,"CENTER")
+    b.label:ClearAllPoints()
+    b.label:SetPoint("TOP",b,"BOTTOM",0,-2)
+    local function selectPlate()
+        if not E.plateSample or E.clean or E.drag or E.slide or E.rangePreview or E.trial or I:Busy() then return end
+        if E.panelOwner~=E.plateSample then E:Select(E.plateSample) end
+        return E.panelOwner==E.plateSample
+    end
+    b:SetScript("OnMouseDown",function()
+        if arg1~="LeftButton" or not selectPlate() then return end
+        local _,my=GetCursorPosition()
+        E.drag={plate=true,before=E:Checkpoint(),my=my,y=E:PanelValue(E.plateSample,plateY)}
+    end)
+    b:SetScript("OnMouseUp",function()
+        if arg1=="LeftButton" and E.drag and E.drag.plate then E:Drag() E:EndDrag(false) end
+    end)
+    b:EnableMouseWheel(true)
+    b:SetScript("OnMouseWheel",function()
+        local delta=arg1
+        if selectPlate() then E:StepPanel(E.plateSample,{"full.nameplates.width"},delta) end
+    end)
+    return b
+end
+function E:DragPlate(s)
+    local _,my=GetCursorPosition()
+    local host=self.platePreview.panel
+    local dy=(my-s.my)*self.cursor
+    if not s.moved and math.abs(dy)<3*self.pixel then return end
+    s.moved=true
+    local delta=math.floor(dy/host:GetScale()+.5)
+    if delta==s.delta then return end
+    s.delta=delta
+    local v=self:NextPanelValue(self:PanelEntry(plateY),s.y,delta) or s.y
+    if v==self.panelBase[plateY] then self.prefs.panel[plateY]=nil else self.prefs.panel[plateY]=v end
+    self.panelKey="verticalOffset"
+    self.quick:Hide()
+    host:ClearAllPoints()
+    host:SetPoint("CENTER",UIParent,"CENTER",0,v)
+end
+
+-- The scene and the inspector read the same uncommitted plate fields.
+-- Keep this sample out of the live unit scan and the frame position registry.
+function E:DrawPlateSample(restore)
+    local a,owner,scene=self.plateSample,self.panelSample,self.platePreview
+    if scene and scene.profile then DFUI.gui.PresetView:Clear(scene) end
+    if restore or self.clean or self.trial or not a or not owner or
+        (owner~=a and (owner.id~="TargetArrow" or not self.fromPlate and owner.live and owner.live())) then
+        if scene then scene.panel:Hide() end
+        return
+    end
+    if not scene then
+        local host=CreateFrame("Frame",nil,self.view)
+        host:SetFrameLevel(95)
+        host:SetWidth(1) host:SetHeight(1)
+        scene=DFUI.gui.Samples:NewComposition(host)
+        scene.canvas:SetAllPoints(host)
+        scene.hudPlate=true
+        scene.box=plateBox(scene)
+        self.platePreview=scene
+    end
+    local spec=self.panelSpecs[a.id]
+    local db=panelProfile(a,spec)
+    local mode=self.panelKey=="inactiveAlpha" and 3 or spec.mode
+    scene.profile,scene.styleOverride,scene.editKey,scene.mode=db,db.full,self.panelKey,mode
+    samplePrerequisite(scene,db,"Plate",mode)
+    local k=db.Nameplates.matchScale and 1 or 1/UIParent:GetScale()
+    local y=db.full.verticalOffset
+    scene.panel:SetScale(k)
+    scene.panel:ClearAllPoints()
+    scene.panel:SetPoint("CENTER",UIParent,"CENTER",0,y)
+    scene.panel:Show()
+    scene.canvas:SetAlpha(1)
+    scene:Plate(mode)
+    local w,h,x,cy=scene.draw.bounds(0,0)
+    local top=cy+h/2
+    scene.arrowY=(scene.classicGeometry and scene.classicGeometry.highest or top)*k
+    a.x,a.y=self.sw/2+(x-w/2)*k,self.sh/2-(y+top)*k
+    a.w,a.h=w*k,h*k
+    local b=scene.box
+    b:ClearAllPoints()
+    b:SetWidth(w+6) b:SetHeight(h+6)
+    b:SetPoint("CENTER",scene.canvas,"CENTER",x,cy)
+    I:Tint(b,owner==a and I.goldTint or I.blueTint,.08)
+end
+
+local function preview(scene,a,spec)
+    DFUI.gui.PresetView:Clear(scene)
+    if spec.kind=="HUD" then DFUI.hudParts:Preview(scene,a) return end
+    local db=panelProfile(a,spec)
     local kind,mode=spec.kind,spec.mode
     local _,class=UnitClass("player")
     scene.actorClass=class
@@ -5714,7 +6063,7 @@ local function preview(scene,a,spec)
     if kind=="Raid" and a.virtual then
         db.Raid=E:TeamDB(a)
         for id,v in pairs(E.prefs.panel) do
-            local r=DFUI.gui.Settings.entries[id]
+            local r=E:PanelEntry(id)
             if r.m=="Raid" then db.Raid[r.k]=v end
         end
     end
@@ -5741,8 +6090,17 @@ local function preview(scene,a,spec)
         if kind=="Plate" then
             scene.styleOverride=db.full
             if E.panelKey=="inactiveAlpha" then mode=3 end
+        elseif kind=="Bars" and mode==8 then
+            db.Bars.showGryphoon=true
+            if not E.prefs.Bars.showGryphoon then prerequisite="Bars.showGryphoon" end
         elseif kind=="Bars" and mode<=7 then
             db.Bars.showGryphoon=E.prefs.Bars.showGryphoon
+            if mode==1 and E.gryphons then
+                for _,line in ipairs(E.panelSpecs.DFUI_GryphonContainer.rows) do
+                    local id=line.keys[1]
+                    if not E:PanelEntry(id).hud then db.Bars[E:PanelEntry(id).k]=E:PanelValue(E.gryphons,id) end
+                end
+            end
             -- Pet and stance buttons are only 30 units tall. Keep their
             -- key labels visible instead of layering sample cooldowns on top.
             if mode==6 or mode==7 then db.Cooldowns={enabled=false} end
@@ -5794,7 +6152,72 @@ local function preview(scene,a,spec)
     return prerequisite
 end
 
+-- Keep the full descriptions in settings and in the row tooltips.
+local shortLabels={
+    ["减益图标大小与位置"]="减益图标",
+    ["团队标记大小与位置"]="团队标记",
+    ["目标放大与非目标透明度"]="放大与淡化",
+    ["HealPredict.showPlayer"]="玩家治疗预读",
+    ["HealPredict.showTarget"]="目标治疗预读",
+    ["HealPredict.showParty"]="小队治疗预读",
+    ["HealPredict.showFocus"]="焦点治疗预读",
+}
 local visible=7
+-- Resolve after Start has collected live frames and built the child panels.
+-- Only a missing component requests a fallback. Busy/locked states never
+-- bypass the editor guard or change a saved lock.
+function E:FocusSetting(panel,key)
+    local a=E.byId[panel]
+    if not a then
+        for _,v in ipairs(E.panelSamples or {}) do if v.id==panel then a=v break end end
+    end
+    local spec=a and E.panelSpecs and E.panelSpecs[panel]
+    local line,index,entry
+    if spec and key then
+        for i,row in ipairs(spec.rows) do
+            for j,id in ipairs(row.keys) do
+                local r=E:PanelEntry(id)
+                if id==key or r.colorID==key then
+                    line,index,entry=row,i+(row.keys[2] and j or 0),r
+                    break
+                end
+            end
+            if line then break end
+        end
+    end
+    if not spec or key and not line and key~="Bars.showGryphoon" then return false end
+    E:Select(a)
+    if not a.panelOnly then
+        if E.selected~=a then return false end
+        if E.meta.locks[a.id] then return a end
+        E:Inspect(a)
+    end
+    if line and E.panelOwner==a then
+        local p=E.inspector
+        p.open=line.keys[2] and line or nil
+        p.offset=math.max(0,index-visible)
+        E.panelKey=entry.field and entry.field.def.key or entry.k
+        E:Refresh()
+    end
+    return a
+end
+function I:OpenSetting(panel,key)
+    if self.mode then self:Say("请先保存或取消当前更改。") return end
+    self:Open("editor")
+    if self.mode~=E then return end
+    local a=E:FocusSetting(panel,key)
+    if not a then
+        -- Start may have resumed a draft parked by "Open settings".
+        if not E.paused then
+            E:Pause()
+            if E.paused then E.paused.settings=true end
+        end
+        self:Close()
+        return false
+    end
+    if self.settingsOrigin then self.settingsOrigin.frameID=a.id end
+    return a
+end
 local function scroll(delta)
     local p=E.inspector
     local offset=math.max(0,math.min(p.offset+delta,table.getn(p.lines)-visible))
@@ -5803,6 +6226,10 @@ local function scroll(delta)
     E:Context()
 end
 local function caption(r,v)
+    if r.colorID then return tostring(v) end
+    if r.choices then return L(r.labels[v]) end
+    if r.k=="rangeAlpha" then return v.."%" end
+    if r.meter then return tostring(v)..(r.k=="alpha" and "%" or "") end
     if v==nil then return "-" end
     if type(v)=="boolean" then return L(v and "开" or "关") end
     local key=r.field and r.field.def.key or r.k
@@ -5816,12 +6243,15 @@ end
 local function values(a,line)
     local texts,dirty={},false
     for _,id in ipairs(line.keys) do
-        local r=DFUI.gui.Settings.entries[id]
+        local r=E:PanelEntry(id)
         local v=E:PanelValue(a,id)
         if v~=E.panelBase[id] then dirty=true end
         table.insert(texts,caption(r,v))
     end
     if not texts[2] then return texts[1],dirty end
+    if E:PanelEntry(line.keys[1]).colorID then
+        return string.format("#%02X%02X%02X",tonumber(texts[1]),tonumber(texts[2]),tonumber(texts[3])),dirty
+    end
     local name=line.data.name
     if name=="成员宽高" or name=="宽度与高度" then
         local n=table.getn(texts)
@@ -5850,20 +6280,14 @@ local function values(a,line)
         return texts[2].." / "..texts[3],dirty
     end
     if name=="目标放大与非目标透明度" then return texts[2].." / "..texts[1],dirty end
-    if name=="位置" and line.keys[1]=="Orbs.frameLX" then
-        local i=a.id=="DFUI_ManaOrb" and 3 or 1
-        return "X "..texts[i].."  Y "..texts[i+1],dirty
-    end
     if name=="文字大小与位置" then return texts[1].." / Y "..texts[2],dirty end
     if name=="翻页按钮大小与位置" then
         return L(E:PanelValue(a,line.keys[2]) and "左侧" or "右侧").." "..texts[1],dirty
     end
-    if name=="装饰大小与位置" then return texts[2].." / "..texts[1],dirty end
     if name=="按钮文字大小与位置" then return texts[1].." / "..texts[4],dirty end
     if name=="大小、间距与不透明度" then return texts[2].." / "..texts[3],dirty end
     if name=="大小与不透明度" or name=="缩放按钮大小与位置" then
-        local i=line.keys[1]=="Orbs.frameScale" and 3 or 2
-        return texts[i].." / "..texts[i-1],dirty
+        return texts[2].." / "..texts[1],dirty
     end
     if not texts[3] then return table.concat(texts," / "),dirty end
     return texts[1].." …",dirty
@@ -5874,7 +6298,7 @@ local function describe(line,owner)
     GameTooltip:SetOwner(owner,side and "ANCHOR_LEFT" or "ANCHOR_RIGHT")
     if line.keys[2] then GameTooltip:AddLine(L(line.data.name),1,.85,.5) end
     for _,id in ipairs(line.keys) do
-        local r=DFUI.gui.Settings.entries[id]
+        local r=E:PanelEntry(id)
         local old,v=E.panelBase[id],E:PanelValue(E.panelOwner,id)
         local detail=caption(r,v)
         if old~=v then detail=caption(r,old).." → "..detail end
@@ -5892,14 +6316,18 @@ end
 local function hideTip()
     if GameTooltip and GameTooltip.IsOwned and GameTooltip:IsOwned(this) then GameTooltip:Hide() end
 end
+-- Every inspector row shares the same two arrow columns. A slider and its
+-- number share the space that a choice or group uses for a single value.
+local labelWidth,stepWidth,numberWidth=110,24,54
 -- Native thumb movement can precede the mouse-down script. Remember the
 -- draft value, not the thumb value. One release goes through the exact
 -- same bounds, ownership, collision checks and undo path as a step.
 local function makeRange(row)
     local slider=CreateFrame("Slider",nil,row)
     slider:SetOrientation("HORIZONTAL")
-    slider:SetPoint("TOPLEFT",row,"TOPLEFT",134,0)
-    slider:SetWidth(92) slider:SetHeight(26)
+    slider:SetPoint("TOPLEFT",row,"TOPLEFT",labelWidth+stepWidth,0)
+    slider:SetWidth(row:GetWidth()-labelWidth-2*stepWidth-numberWidth)
+    slider:SetHeight(row:GetHeight())
     DFUI.gui.SettingsSkin.Slider(slider)
     local function read()
         local spec=slider.spec
@@ -5908,30 +6336,55 @@ local function makeRange(row)
         return math.floor(v*100000+.5)/100000,n
     end
     local function feedback()
-        if slider.owner then fit(row.value,caption(slider.entry,read()),54) end
+        if not slider.owner or E.panelOwner~=slider.owner or not slider.spec or I:Busy() then return end
+        local v=read()
+        if E.rangePreview==slider and slider.current==v then return end
+        slider.id,slider.current=row.keys[1],v
+        E.rangePreview=slider
+        E.panelKey=slider.entry.field and slider.entry.field.def.key or slider.entry.k
+        fit(row.value,caption(slider.entry,v),numberWidth-2)
+        E:PreviewUnitScale(slider)
+        preview(E.inspector.scene,slider.owner,E.panelSpecs[slider.owner.id])
+        E:PreviewLayout()
+        if slider.owner.box then E:Draw(slider.owner) end
     end
+    local function release(commit)
+        local owner=slider.owner
+        slider.owner=nil
+        if E.rangePreview==slider then
+            E.rangePreview=nil
+            if slider.before then E:Apply(slider.before) slider.before=nil end
+            if not commit then E:PreviewLayout() end
+            if owner and owner.box and E.items and I.mode==E then E:Draw(owner) end
+        end
+    end
+    slider.cancelRange=release
     slider:SetScript("OnValueChanged",feedback)
     slider:SetScript("OnMouseDown",function()
         if arg1~="LeftButton" or row.readOnly or not slider.spec or I:Busy() then return end
         slider.owner=E.panelOwner
         feedback()
     end)
-    slider:SetScript("OnHide",function() slider.owner=nil hideTip() end)
+    slider:SetScript("OnHide",function() release() hideTip() end)
     slider:SetScript("OnMouseUp",function()
         if arg1~="LeftButton" or not slider.owner then return end
         local owner=slider.owner
-        slider.owner=nil
-        if E.panelOwner~=owner or not E.inspector:IsShown() then return end
+        if E.panelOwner~=owner or not E.inspector:IsShown() then release() return end
+        release(true)
         local spec=slider.spec
         local v=E:PanelValue(owner,row.keys[1])
         local _,n=read()
         local delta=n-math.floor((v-spec[1])/(spec[3] or 1)+.5)
         if delta~=0 and not row.readOnly then E:StepPanel(owner,row.keys,delta) end
+        if E.panelOwner==owner and not E.rangePreview and E:PanelValue(owner,row.keys[1])~=slider.current then
+            E:PreviewLayout()
+            preview(E.inspector.scene,owner,E.panelSpecs[owner.id])
+        end
         -- A stale event or newly acquired external owner may reject the step.
         if E.panelOwner==owner and slider:IsShown() and slider.spec==spec then
             local current=E:PanelValue(owner,row.keys[1])
             slider:SetValue(current)
-            fit(row.value,caption(slider.entry,current),54)
+            fit(row.value,caption(slider.entry,current),numberWidth-2)
         end
     end)
     return slider
@@ -5940,7 +6393,8 @@ local function arrangeRow(row,r,v)
     local kind,spec=fieldSpec(r)
     local range=not row.keys[2] and (kind=="slider" or kind=="number") and type(v)=="number"
     local slider=row.slider
-    slider.owner,slider.entry,slider.spec=nil,nil,nil
+    if slider.owner then slider.cancelRange() end
+    slider.entry,slider.spec=nil,nil
     if range then
         slider.entry,slider.spec=r,spec
         slider:SetMinMaxValues(spec[1],spec[2])
@@ -5954,11 +6408,13 @@ local function arrangeRow(row,r,v)
         b:SetPoint("LEFT",row,"LEFT",x,0)
     end
     local indent=row.data and 0 or 12
-    align(row.label,indent,(range and 110 or 160)-indent)
-    align(row.less,range and 110 or 160,24)
-    align(row.more,range and 226 or 280,24)
-    align(row.readout,range and 250 or 184,range and 54 or 96)
-    align(row.value,range and 250 or 184,range and 54 or 96)
+    local right=row:GetWidth()-stepWidth
+    local start=range and right-numberWidth or labelWidth+stepWidth
+    align(row.label,indent,labelWidth-indent)
+    align(row.less,labelWidth,stepWidth)
+    align(row.more,right,stepWidth)
+    align(row.readout,start,right-start)
+    align(row.value,start,right-start)
     row.value:SetJustifyH(range and "RIGHT" or "CENTER")
 end
 function E:BuildEditPanel(parent)
@@ -6000,8 +6456,9 @@ function E:BuildEditPanel(parent)
                 if p.open==row.data then p.open=nil else p.open=row.data end
                 p.offset=row.index-1
             else
-                local r=g.Settings.entries[row.keys[1]]
+                local r=E:PanelEntry(row.keys[1])
                 E.panelKey=r.field and r.field.def.key or r.k
+                if E.panelOwner==E.plateSample then E:PreviewLayout() end
             end
             E:Context()
         end
@@ -6011,14 +6468,10 @@ function E:BuildEditPanel(parent)
         row.label.text:SetPoint("LEFT",row.label,"LEFT",4,0)
         row.label.text:SetJustifyH("LEFT")
         row.slider=makeRange(row)
-        row.less,row.more=g.SettingsSkin.Steppers(row,row.slider)
-        -- Preserve the inspector's commit and undo path for both row types.
-        for _,b in ipairs({row.less,row.more}) do
-            b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square")
-        end
+        row.less,row.more=g.SettingsSkin.Steppers(row,row.slider,true)
         row.less:SetScript("OnClick",function() E:StepPanel(E.panelOwner,row.keys,-1) end)
         row.more:SetScript("OnClick",function() E:StepPanel(E.panelOwner,row.keys,1) end)
-        row.value=I:Text(row,"",184,4,96,"value",nil,"CENTER")
+        row.value=I:Text(row,"",labelWidth+stepWidth,4,row:GetWidth()-labelWidth-2*stepWidth,"value",nil,"CENTER")
         row.slider:SetScript("OnEnter",function() describe(row,this) end)
         row.slider:SetScript("OnLeave",hideTip)
         row.readout=CreateFrame("Button",nil,row)
@@ -6034,8 +6487,14 @@ function E:BuildEditPanel(parent)
     p.next=I:Button(p,"下一页",212,0,108,function() scroll(visible) end)
     p.count=I:Text(p,"",124,0,88,"note",nil,"CENTER")
     p.summary=I:Text(p,"",16,0,304,"note")
+    p.links={}
     p.back=I:Button(p,"返回",16,0,68,function()
-        if E.panelSample then E:ClearSelection() E:Panel("list")
+        local back=E.childOrigin
+        if back and back.child==E.panelSample then
+            E.childOrigin=nil
+            E:Select(back.owner)
+            if E.selected==back.owner then E:Inspect(back.owner) end
+        elseif E.panelSample then E:ClearSelection() E:Panel("list")
         else E.panelOwner=nil E:Refresh() end
     end)
     p.reset=I:Button(p,L("恢复此框体"),89,0,106,function()
@@ -6052,9 +6511,10 @@ function E:BuildEditPanel(parent)
     self:OptionText(p.settings,L("打开设置页"))
 end
 function E:Inspect(a)
-    if not a or not self.panelSpecs[a.id] then return end
+    if not a or not self.panelSpecs or not self.panelSpecs[a.id] then return end
     I:Blur()
     self.panelOwner,self.panelKey=a,nil
+    self.childOrigin=nil
     self.inspector.offset,self.inspector.open=0,nil
     self:Refresh()
 end
@@ -6070,6 +6530,11 @@ function E:ShowEditPanel(a)
     q.dfHeading:SetText(title)
     DFUI.tools.FitCaption(q.dfHeading,260,DFUI.tools.GUIFont(),DFUI.tools.ScaledSize(15),"")
     local top=178
+    if a==self.gryphons then
+        self.decor:SetChecked(self.prefs.Bars.showGryphoon and true or false)
+        place(self.decor,16,top)
+        top=top+30
+    end
     if a.panelOnly then p.location:Hide() p.lock:Hide()
     else
         local x,y=math.floor(a.x/self.pixel+.5),math.floor(a.y/self.pixel+.5)
@@ -6091,8 +6556,9 @@ function E:ShowEditPanel(a)
         local line=p.lines[p.offset+i]
         if not line then row:Hide() else
             row.keys,row.data,row.index=line.keys,line.data,line.index
-            local r=DFUI.gui.Settings.entries[row.keys[1]]
-            local label=line.data and L(line.data.name) or DFUI.gui.Settings:Title(r)
+            local r=E:PanelEntry(row.keys[1])
+            local name=line.data and line.data.name
+            local label=name and L(shortLabels[row.keys[1]] or shortLabels[name] or name) or DFUI.gui.Settings:Title(r)
             local text,dirty=values(a,line)
             if row.keys[2] then
                 label=(line.data==p.open and "- " or "> ")..label
@@ -6110,7 +6576,7 @@ function E:ShowEditPanel(a)
             for _,b in ipairs({row.less,row.more}) do
                 local enabled
                 for _,id in ipairs(row.keys) do
-                    if self:NextPanelValue(DFUI.gui.Settings.entries[id],self:PanelValue(a,id),b==row.more and 1 or -1)~=nil then enabled=true end
+                    if self:NextPanelValue(E:PanelEntry(id),self:PanelValue(a,id),b==row.more and 1 or -1)~=nil then enabled=true end
                 end
                 if enabled then b:Enable() row.readOnly=false canAdjust=true else b:Disable() end
                 b:SetAlpha(enabled and 1 or .32)
@@ -6144,31 +6610,615 @@ function E:ShowEditPanel(a)
             y=y+26
         end
     end
+    local children={}
+    for _,child in ipairs(DFUI.hudParts.parts) do
+        if child.parent and (child.parent==a.id or a.party and child.parent=="PartyMemberFrame1") and self.panelSpecs[child.id] then
+            table.insert(children,child)
+        end
+    end
+    for _,button in ipairs(p.links) do button:Hide() end
+    if children[1] then
+        local width=math.floor(308/table.getn(children))
+        for i,child in ipairs(children) do
+            local button=p.links[i]
+            if not button then
+                button=I:Button(p,"",16,0,width-4,function()
+                    if I:Busy() or E.drag or E.slide then return end
+                    local owner,part=E.panelOwner,button.part
+                    E:Select(part)
+                    E.childOrigin={owner=owner,child=part}
+                end)
+                DFUI.gui.SettingsSkin.Button(button,true)
+                p.links[i]=button
+            end
+            button.part=child
+            button:SetWidth(width-4)
+            self:OptionText(button,child.short and L(child.short) or child.name)
+            place(button,16+(i-1)*width,y)
+        end
+        y=y+32
+    end
     y=y+6
     place(p.back,16,y)
     place(p.reset,89,y)
     if a.dirty or self:HasOptions(a) then p.reset:Enable() else p.reset:Disable() end
     local base=DFUI.gui.Base
-    if base and base.OpenConfig and (base.enableWorkspace or base.workspace and base.workspace.v2) then
+    if spec.page and base and base.OpenConfig and (base.enableWorkspace or base.workspace and base.workspace.v2) then
         self:OptionText(p.settings,L(I.settingsOrigin and I.settingsOrigin.frameID==a.id and "返回原设置" or "打开设置页"))
         place(p.settings,200,y)
     else p.settings:Hide() end
     local hint="仅预览，尚未应用"
     for _,row in ipairs(p.rows) do if row.keys[2] then hint="点行名展开，左右箭头调整整组" break end end
     if spec.kind=="Plate" then hint="保存后请在设置页确认姓名板改动" end
+    if a.part then hint="拖动调整位置，滚轮缩放" end
+    if a.enhanced and self.prefs.panel["Auras.partyEnhanced"] then hint="自定义排列将启用增强小队光环" end
     local page=preview(p.scene,a,spec)
     if not canAdjust and external then hint="外部插件控制 · 只读" page=nil end
     p.guide.page=page
     if page and p.settings:IsShown() and DFUI.gui.Settings.entries[page] then
-        self:OptionText(p.guide,L("仅为样例，前往设置").." · "..DFUI.gui.Settings:Title(DFUI.gui.Settings.entries[page]))
+        local w=DFUI.gui.Base.workspace
+        local label=w and w.HUDTarget and w:HUDTarget(page) and DFUI.Presets.L("在 HUD 编辑") or L("仅为样例，前往设置")
+        self:OptionText(p.guide,label.." · "..DFUI.gui.Settings:Title(DFUI.gui.Settings.entries[page]))
         p.note:Hide() p.guide:Show()
     else
-        fit(p.note,L(hint),300)
+        local label=L(hint)
+        if a.part and not a.enhanced then label=label.."  X "..math.floor(a.value.x+.5).."  Y "..math.floor(a.value.y+.5) end
+        fit(p.note,label,300)
         p.note:Show() p.guide:Hide()
     end
     q:SetHeight(y+42)
     q.owner=nil
     self:Dock(q,a)
     p:Show() q:Show()
+end
+end
+
+-- Child regions keep their native anchors and lifetimes. Only relative
+-- offsets (UIParent units) and a scale multiplier travel with the HUD layout.
+do
+local I=DFUI.Interaction
+local E=I.editor
+local H={parts={},roots={}}
+DFUI.hudParts=H
+local origin={x=0,y=0,scale=1}
+local function bounded(n,min,max)
+    return type(n)=="number" and n>=min and n<=max
+end
+local ranges={gap={0,32},per={1,64},limit={1,64},width={50,400},height={6,60},
+    icon={8,64},font={6,32},alpha={.05,1},direction={1,4},
+    portrait={1,3},visibility={1,4},empty={1,3},buttons={1,12}}
+function H:Copy(v)
+    local t={x=v.x,y=v.y,scale=v.scale}
+    for k,r in pairs(ranges) do
+        local n=v[k]
+        if bounded(n,r[1],r[2]) and (k=="alpha" or n==math.floor(n)) then t[k]=n end
+    end
+    return t
+end
+local function equal(a,b)
+    if a.x~=b.x or a.y~=b.y or a.scale~=b.scale then return false end
+    for k in pairs(ranges) do if a[k]~=b[k] then return false end end
+    return true
+end
+function H:Changed(a)
+    if a.party and not E.single then
+        for i=1,4 do
+            local id="PartyMemberFrame"..i
+            if not equal(E.meta.parts[id] or origin,E.original.parts[id] or origin) then return true end
+        end
+    end
+    return not equal(E.meta.parts[a.id] or origin,E.original.parts[a.id] or origin)
+end
+function H:Validate(parts)
+    local t={}
+    if type(parts)=="table" then
+        for id,v in pairs(parts) do
+            if type(id)=="string" and type(v)=="table" and bounded(v.x,-32768,32768)
+                and bounded(v.y,-32768,32768) and bounded(v.scale,.5,2) then
+                t[id]=self:Copy(v)
+            end
+        end
+    end
+    return t
+end
+local function apply(a,v,editing)
+    local x,y,z=v.x,v.y,v.scale
+    if a.combo then
+        local d=DFUI.tempDB.ComboPoints
+        y,z=d.yOffset,d.scale
+        if editing and E.comboSample then
+            y=E:PanelValue(E.comboSample,"ComboPoints.yOffset")
+            z=E:PanelValue(E.comboSample,"ComboPoints.scale")
+        end
+    end
+    if not a.combo and a.value and equal(a.value,v) then return end
+    local t=H:Copy(v)
+    t.x,t.y,t.scale=x,y,z
+    for _,field in ipairs(a.fields or {}) do
+        local n=t[field[1]]
+        if n and not bounded(n,field[4],field[5]) then t[field[1]]=nil end
+    end
+    if a.value and equal(a.value,t) then return end
+    a.value=t
+    a.apply(x,y,z,t)
+end
+
+-- Only explicit per-frame choices override the inherited settings.
+local unitFrames={PlayerFrame=true,TargetFrame=true,TargetofTargetFrame=true,DFUIFocusFrame=true}
+for i=1,4 do unitFrames["PartyMemberFrame"..i]=true end
+local barFrames={DFUI_MainBar=true,MultiBarBottomLeft="Bars.multiBarOneShow",
+    MultiBarBottomRight="Bars.multiBarTwoShow",MultiBarLeft="Bars.multiBarThreeShow",
+    MultiBarRight="Bars.multiBarFourShow",DFUI_PetBar=true,DFUI_ShapeshiftBar=true}
+function H:Option(id,key,default)
+    if not self.options then
+        local lib=E:CurrentLibrary()
+        self.options=self:Validate(type(lib.meta)=="table" and lib.meta.parts)
+    end
+    local row=self.options[id]
+    return row and row[key] or default or 1
+end
+function H:ClassIcon(id,default)
+    local n=self:Option(id,"portrait")
+    if n==1 then return default end
+    return n==3
+end
+function H:RefreshOptions(parts,force)
+    local last=self.options or {}
+    local portraits,bars
+    for id in pairs(unitFrames) do
+        if (last[id] or origin).portrait~=(parts[id] or origin).portrait then portraits=true end
+        last[id]=parts[id]
+    end
+    for id in pairs(barFrames) do
+        local before,after=last[id] or origin,parts[id] or origin
+        if before.visibility~=after.visibility or before.empty~=after.empty or before.buttons~=after.buttons then bars=true end
+        last[id]=parts[id]
+    end
+    self.options=last
+    if portraits or force then
+        if DFUI.refreshHudPortraits then DFUI.refreshHudPortraits() end
+        if DFUI.refreshHudFocus then DFUI.refreshHudFocus() end
+    end
+    if DFUI.hudBars then DFUI.hudBars:Refresh(bars or force,self.active and E.prefs.panel,self.active and E.rangePreview) end
+end
+function H:Replay(lib)
+    local saved=self:Validate(type(lib.meta)=="table" and lib.meta.parts)
+    self:RefreshOptions(saved,true)
+    for _,a in ipairs(self.parts) do apply(a,saved[a.id] or origin) end
+end
+function H:Bind(a)
+    self.revision=(self.revision or 0)+1
+    for i,prev in ipairs(self.parts) do
+        if prev.id==a.id then
+            if prev.hit then prev.hit:Hide() end
+            table.remove(self.parts,i)
+            break
+        end
+    end
+    if a.root then self.roots[a.id]=a end
+    a.panelOnly,a.part=true,true
+    a.name=a.title or DFUI.L(a.label)
+    a.alias=string.lower(a.id).." "..(a.icons and "光环" or "")
+    a.x,a.y,a.w,a.h=0,0,0,0
+    table.insert(self.parts,a)
+    local lib=E:CurrentLibrary()
+    local saved=self:Validate(type(lib.meta)=="table" and lib.meta.parts)
+    a.value=origin
+    apply(a,saved[a.id] or origin)
+end
+
+-- Keep the inspector's normal slider, stepper, tooltip and paging paths.
+-- Geometry is layout-local. Existing preferences still use PanelEdits.
+local heal=" HealPredict.predictAlpha HealPredict.showPlayer HealPredict.showTarget HealPredict.showParty HealPredict.showFocus"
+local portrait=" Shield.shieldAlpha Shield.shieldGlowWidth Shield.shieldGlowOffset"..heal
+local hotkeys=" Bars.hotkeyShow Bars.macroShow Cooldowns.showText Cooldowns.fontSize Bars.hotkeyFont Bars.hotkeyColour Bars.macroColour Bars.macroIcons Bars.reagentCount Bars.barsDarkMode Bars.barsColor Bars.highlightColor"
+local extra={
+    PlayerFrame="Player.textShow Player.textMaxShow Player.noPercent Player.combatGlow"..portrait,
+    TargetFrame="Target.textShow Target.textMaxShow Target.noPercent"..portrait,
+    PetFrame="Mini.miniTextShow Mini.noPetPercent Mini.miniPetTextMaxShow",
+    TargetofTargetFrame="Mini.miniTextShow Mini.noTotPercent Mini.miniTotTextMaxShow",
+    DFUIFocusFrame="Focus.focusShowDebuffs"..heal,
+    DFUI_BuffBar_Buffs="Auras.buffBarShowBuffs Auras.buffBarShowDebuffs Auras.buffBarShowWeapons Auras.buffBarTimerFontSize Auras.buffBarShowSpiral",
+    DFUI_MainBar="Bars.mainBarBG Bars.pagingShow Bars.multiBarOneShow Bars.multiBarTwoShow Bars.multiBarThreeShow Bars.multiBarFourShow"..hotkeys,
+    MultiBarBottomLeft="Bars.multiBarOneShow"..hotkeys,MultiBarBottomRight="Bars.multiBarTwoShow"..hotkeys,
+    MultiBarLeft="Bars.multiBarThreeShow"..hotkeys,MultiBarRight="Bars.multiBarFourShow"..hotkeys,
+    DFUI_PetBar=hotkeys,DFUI_ShapeshiftBar=hotkeys,
+    DFUI_GryphonContainer="Bars.altGryphoon Bars.flipGryphoon",
+    DFUICastbar="Cast.showIcon Cast.showSpell Cast.showTime Cast.setFillDirection",
+    DFUIRaidFrame="Raid.rangeAlpha Raid.buffLayout Raid.hidePower Raid.prediction Raid.buffs Raid.debuffs",
+    Minimap="Map.mapSquare Map.alphaShadow Map.headerBelow",MinimapTopPanel="Map.headerBelow Map.showTopPanel",
+    DFUI_XPBar="Xprep.showXpText Xprep.hoverXP",DFUI_RepBar="Xprep.showRepText Xprep.hoverRep",
+    ChatFrame1="Chat.showButtons Chat.dockStyle Chat.fadeChat",
+    MainMenuBarBackpackButton="Bags.showBags Bags.hoverShow"
+}
+for i=1,4 do extra["PartyMemberFrame"..i]="Mini.miniTextShow Mini.noPartyPercent Mini.miniPartyTextMaxShow Auras.partyEnhanced"..heal end
+-- Only divert keys actually represented by a loaded component. Shared
+-- defaults, behavior switches and combat scope stay on the settings page.
+local sharedSettings={
+    ["Auras.partyEnhanced"]=true,["Raid.prediction"]=true,
+    ["Mini.miniTextShow"]=true,
+}
+function H:SettingsTargets()
+    local panels=DFUI.gui.EditPanels
+    local names,targets={},{}
+    local frames,labels=E:PanelFrames()
+    for _,f in ipairs(frames) do
+        local id=f:GetName()
+        if id and panels[id] and labels[f] and (f~=DFUIRaidFrame or DFUI.ShowRaidPreview)
+            and (not string.find(id,"^PartyMemberFrame") or id=="PartyMemberFrame1") then
+            names[id]=DFUI.L(id=="PartyMemberFrame1" and "小队框体" or labels[f])
+        end
+    end
+    if ChatFrame1 and DFUI.ChatDock then names.ChatFrame1=DFUI.L("聊天窗口") end
+    for id,title in pairs({DFUI_GryphonContainer="狮鹫",DFUI_ComboPoints="连击点",
+        InventorySample="背包窗口",TooltipSample="鼠标提示",PlateSample="姓名板样例"}) do
+        if panels[id] then names[id]=DFUI.gui.EditPanelText(title) end
+    end
+    local function add(id,keys,prefer)
+        for key in string.gfind(keys or "","%S+") do
+            local r=DFUI.gui.Settings.entries[key]
+            if r and not sharedSettings[key] and r.m~="Shield" and r.m~="HealPredict"
+                and (prefer or not targets[key]) and DFUI:GetTempDB(r.m,r.k)~=nil then
+                targets[key]=id
+            end
+        end
+    end
+    for id,title in pairs(names) do
+        for _,row in ipairs(panels[id].rows) do
+            for _,key in ipairs(row.keys) do targets[key]=id end
+        end
+        add(id,extra[id])
+    end
+    -- Shared action text belongs to the main bar. Each visibility switch
+    -- should instead open its own bar, even when that bar is currently hidden.
+    if names.DFUI_MainBar then add("DFUI_MainBar",hotkeys,true) end
+    for id,switch in pairs(barFrames) do
+        if names[id] and type(switch)=="string" then add(id,switch,true) end
+    end
+    if names.MinimapTopPanel then add("MinimapTopPanel","Map.headerBelow",true) end
+    if names.DFUI_GryphonContainer then targets["Bars.showGryphoon"]="DFUI_GryphonContainer" end
+    for _,part in ipairs(self.parts) do
+        if not part.root and part.settings then
+            names[part.id]=part.name
+            add(part.id,part.settings)
+            if part.id=="WeaponEnchants" then add(part.id,"Auras.buffBarShowWeapons",true)
+            elseif part.id=="BuffBarDebuffs" then add(part.id,part.settings,true)
+            elseif string.find(part.id,"Debuffs$") then
+                for key in string.gfind(part.settings,"%S+") do
+                    if string.find(key,"ShowSpiral$") then add(part.id,key,true) end
+                end
+            end
+        end
+    end
+    return targets,names
+end
+
+local meterFields={{"width","窗口宽度",0,140,600},{"height","窗口高度",0,52,460},
+    {"bar","条形高度",0,14,40},{"gap","条形间距",0,0,10},{"font","文字大小",0,10,20},{"alpha","不透明度",0,20,100}}
+local function panel(a)
+    local base=E.panelSpecs[a.id]
+    if not base and not a.meter and not a.part then return end
+    local spec={rows={},kind="HUD",page=a.page}
+    if base then
+        spec.kind,spec.mode,spec.page=base.kind,base.mode,base.page
+        for _,row in ipairs(base.rows) do table.insert(spec.rows,row) end
+    end
+    local function field(def)
+        local k,title,init=unpack(def)
+        local id="HUD."..a.id.."."..k
+        local function default()
+            if a.meter then return a.meter.cfg[k] end
+            if type(init)=="function" then return init() end
+            return init
+        end
+        if not default() then return end
+        local r={id=id,m="HUD",k=k,hud=true,title=title,default=default,range={def[4],def[5],def[6] or 1},
+            meter=a.meter,cfg=a.meterConfig,choices=def.choices,labels=def.labels,switch=def.switch}
+        E.hudFields[id]=r
+        E.panelBase[id]=(a.part or a.hudRoot) and E.original.parts[a.id] and E.original.parts[a.id][k] or default()
+        table.insert(spec.rows,{keys={id},name=title})
+    end
+    if unitFrames[a.id] then
+        a.hudRoot=true
+        field({"portrait","职业头像",1,1,3,choices={1,2,3},labels={"沿用默认","角色头像","职业图标"}})
+    end
+    if barFrames[a.id] then
+        a.hudRoot=true
+        local link=barFrames[a.id]
+        field({"visibility","显示条件",1,1,4,choices={1,2,3,4},labels={"始终显示","仅战斗中","仅脱战时","隐藏"},
+            switch=type(link)=="string" and link or nil})
+        local slots=(a.id=="DFUI_PetBar" or a.id=="DFUI_ShapeshiftBar") and 10 or 12
+        field({"buttons","显示按钮数",slots,1,slots})
+        field({"empty","空按钮",1,1,3,choices={1,2,3},labels={"沿用默认","始终显示","隐藏"}})
+    end
+    if a.part and not a.combo then field({"scale","大小",1,.5,2,.05}) end
+    for _,def in ipairs(a.meter and meterFields or a.fields or {}) do field(def) end
+    for id in string.gfind(extra[a.id] or a.settings or "","%S+") do
+        local r=DFUI.gui.Settings.entries[id]
+        if r and DFUI:GetTempDB(r.m,r.k)~=nil then
+            E.panelBase[id]=DFUI:GetTempDB(r.m,r.k)
+            local row={keys={id},name=id=="Bars.mainBarBG" and "单排底板" or r.title}
+            if DFUI.defaults[r.m][r.k][2]=="colour" then
+                row.keys={}
+                for i,ch in ipairs({"R","G","B"}) do
+                    local key=id.."."..ch
+                    E.hudFields[key]={m=r.m,k=r.k,id=key,title=DFUI.L(r.title).." · "..ch,
+                        colorID=id,channel=i,range={0,255,1}}
+                    E.panelBase[key]=math.floor(E.panelBase[id][i]*255+.5)
+                    table.insert(row.keys,key)
+                end
+            end
+            table.insert(spec.rows,row)
+        end
+    end
+    if spec.rows[1] then E.panelSpecs[a.id]=spec end
+end
+function H:Panels()
+    if not E.panelSpecs then return end
+    E.hudFields={}
+    for _,a in ipairs(E.items) do
+        if self.roots[a.id] then
+            a.hudRoot=true
+            a.fields=self.roots[a.id].fields
+        end
+        panel(a)
+    end
+    if E.gryphons then panel(E.gryphons) end
+    for _,a in ipairs(self.parts) do panel(a) end
+end
+function H:SaveMeters()
+    local dirty={}
+    for id,v in pairs(E.prefs.panel or {}) do
+        local r=E.hudFields[id]
+        if r and r.meter then r.cfg[r.k]=v dirty[r.meter]=true end
+    end
+    for w in pairs(dirty) do DFUI.Meter:Place(w) DFUI.Meter:Draw(w) end
+end
+function H:Preview(scene,a)
+    local d=scene.draw
+    local function value(key) return E:PanelValue(a,"HUD."..a.id.."."..key) end
+    if a.meter then
+        local w,h,bar,gap=value("width"),value("height"),value("bar"),value("gap")
+        d.box(0,0,w,h,.1,.12,.14,value("alpha")/100)
+        for i=1,math.min(5,math.floor(h/(bar+gap))) do
+            local y=-(i-1)*(bar+gap)
+            d.box(0,y,w*(1-i*.12),bar,.15,.43,.65,.9)
+            d.text(i..".  "..UnitName("player"),4,y,w-8,bar,value("font"),nil,"LEFT","")
+        end
+        d.fitBlock(0,0,0,0,292,104,.7)
+        return
+    end
+    local z=value("scale")
+    if a.preview then a.preview(d,value,z)
+    elseif a.icons then
+        local n,per,sz,gap=a.icons(a,value,z)
+        local path=a.texture
+        for i=0,n-1 do
+            d.tile(math.mod(i,per)*(sz+gap),-math.floor(i/per)*(sz+gap),sz,sz,path)
+        end
+    else
+        d.box(0,0,130*z,22*z,.35,.24,.1,.8)
+        d.text(a.name,0,0,130*z,22*z,12*z)
+    end
+    d.fitBlock(0,0,0,0,292,99,1)
+end
+function H:Begin()
+    if not E.inspector or not E.panelSpecs then return end
+    self.active=true
+    self:Panels()
+    E.panelSamples=E.panelSamples or {}
+    for _,a in ipairs(self.parts) do
+        if a.combo and E.comboSample then
+            for i,item in ipairs(E.panelSamples) do
+                if item==E.comboSample then E.panelSamples[i]=a end
+            end
+            E.comboSample=a
+        elseif not a.combo and not a.root then table.insert(E.panelSamples,a) end
+    end
+end
+function H:Finish()
+    self.active=nil
+    for _,a in ipairs(self.parts) do if a.hit then a.hit:Hide() end end
+    self:Replay(E:CurrentLibrary())
+end
+local function ready(a)
+    if I.mode~=E or E.clean or E.trial or E.drag or E.slide or E.rangePreview or I:Busy() then return end
+    if E.panelSample~=a then
+        H.choosing=a
+        E:Panel(nil) E:Select(a)
+        H.choosing=nil
+    end
+    return E.panelSample==a
+end
+local function store(a,x,y,z)
+    local t=H:Copy(E.meta.parts[a.id] or origin)
+    t.x,t.y,t.scale=x,y,z
+    if equal(t,origin) then t=nil end
+    E.meta.parts[a.id]=t
+end
+-- Custom party rows use the existing enhanced layout. Stage the switch in
+-- the same undo record as the gesture that first needs those rows.
+local function enableParty(a)
+    if a.enhanced and E.panelBase["Auras.partyEnhanced"]==false and not E.prefs.panel["Auras.partyEnhanced"] then
+        E.prefs.panel["Auras.partyEnhanced"]=true
+        if E.drag then E:PreviewLayout() end
+    end
+end
+function H:Set(a,r,v)
+    enableParty(a)
+    if r.switch then
+        local show=v~=4
+        if show==E.panelBase[r.switch] then E.prefs.panel[r.switch]=nil else E.prefs.panel[r.switch]=show end
+        if not show then v=1 end
+    end
+    local t=self:Copy(E.meta.parts[a.id] or origin)
+    t[r.k]=v
+    if v==r.default() and r.k~="scale" then t[r.k]=nil end
+    if equal(t,origin) then t=nil end
+    E.meta.parts[a.id]=t
+    if a.party and not E.single and r.k=="portrait" then
+        for i=1,4 do
+            local id="PartyMemberFrame"..i
+            if id~=a.id then self:Set({id=id},r,v) end
+        end
+    end
+end
+local function clamp(n,lo,hi) return math.min(hi,math.max(lo,n)) end
+local function round(v) return math.floor(v+.5) end
+function H:BeginDrag(a)
+    if not ready(a) then return end
+    local mx,my=GetCursorPosition()
+    E.drag={part=a,mx=mx,my=my,before=E:Checkpoint(),initial=a.value,left=a.x,top=a.y,baseY=a.baseline and a.baseline(a.value) or 0}
+end
+function H:Drag(s)
+    local mx,my=GetCursorPosition()
+    if mx==s.lastX and my==s.lastY then return end
+    s.lastX,s.lastY=mx,my
+    local dx,dy=(mx-s.mx)*E.cursor,(my-s.my)*E.cursor
+    if not s.moved and dx*dx+dy*dy<9*E.pixel*E.pixel then return end
+    s.moved=true
+    self:Move(s,dx,dy)
+    E.quick:Hide()
+    self:Draw()
+end
+function H:Nudge(a,dx,dy)
+    if not ready(a) then return end
+    local before=E:Checkpoint()
+    self:Move({part=a,initial=a.value,left=a.x,top=a.y,baseY=a.baseline and a.baseline(a.value) or 0},dx,dy,true)
+    E:Complete(before)
+end
+function H:Move(s,dx,dy,precise)
+    local a,v=s.part,s.initial
+    if a.placed then
+        dx=clamp(dx,-s.left,E.sw-s.left-a.w)
+        dy=clamp(dy,s.top+a.h-E.sh,s.top)
+    end
+    local x,y=v.x+dx,v.y+dy+s.baseY
+    if not precise then x,y=round(x),round(y) end
+    enableParty(a)
+    if a.combo then
+        local id="ComboPoints.yOffset"
+        local range=DFUI.defaults.ComboPoints.yOffset[3]
+        y=clamp(round(v.y+dy/v.scale),range[1],range[2])
+        if E.comboSample then
+            if y==E.panelBase[id] then E.prefs.panel[id]=nil else E.prefs.panel[id]=y end
+        end
+        store(a,x,0,1)
+    else store(a,x,y,v.scale) end
+end
+function H:Wheel(a,delta)
+    if not ready(a) or not delta or delta==0 then return end
+    if a.combo then
+        E:StepPanel(a,{"ComboPoints.scale"},delta)
+        return
+    end
+    local v=a.value
+    local z=clamp(round(v.scale*20+delta)/20,.5,2)
+    if z==v.scale then return end
+    local s=E:Checkpoint()
+    enableParty(a)
+    store(a,v.x,v.y,z)
+    E:Complete(s)
+end
+local function handle(a)
+    local b=I:Box(E.view)
+    b:EnableMouseWheel(true)
+    b:SetScript("OnMouseDown",function() if arg1=="LeftButton" then H:BeginDrag(a) end end)
+    b:SetScript("OnMouseUp",function()
+        if arg1=="LeftButton" and E.drag and E.drag.part==a then E:Drag() E:EndDrag(false) end
+    end)
+    b:SetScript("OnMouseWheel",function() H:Wheel(a,arg1) end)
+    b.label=I:Text(b,a.name,0,0,176,"note",nil,"CENTER")
+    b.label:ClearAllPoints()
+    b.label:SetPoint("BOTTOM",b,"TOP",0,2)
+    b:SetScript("OnEnter",function() b.hover=true b.label:Show() end)
+    b:SetScript("OnLeave",function() b.hover=nil if E.panelSample~=a then b.label:Hide() end end)
+    return b
+end
+local function draw(a)
+    local active=E.panelSample==a
+    local selected=E.selected or E.panelSample
+    local related=selected and (selected.id==a.parent or selected.party and a.parent=="PartyMemberFrame1")
+    if E.clean or E.trial or a.combo and not E.comboSample or not (active or related or H.choosing==a or a.live and a.live()) then
+        if a.hit then a.hit:Hide() end
+        return
+    end
+    local anchor,point,at,x,y,w,h=a.rect(a.value,selected,a)
+    if not anchor then
+        if a.hit then a.hit:Hide() end
+        return
+    end
+    if not a.hit then a.hit=handle(a) end
+    local b=a.hit
+    b:SetWidth(math.max(w,12)) b:SetHeight(math.max(h,12))
+    b:ClearAllPoints()
+    b:SetPoint(point,anchor,at,x,y)
+    b:SetFrameLevel(active and 136 or related and 106 or 85)
+    I:Tint(b,active and I.goldTint or I.blueTint,active and .14 or .08)
+    if active or b.hover then b.label:Show() else b.label:Hide() end
+    if a.paint then a.paint(b,a.value) end
+    if a.icons then H:Grid(b,a) end
+    b:Show()
+    local l,r,t,bottom=E.bounds(b)
+    a.placed=l and r and t and bottom and r>l and t>bottom
+    if a.placed then a.x,a.y,a.w,a.h=l,E.sh-t,r-l,t-bottom end
+end
+-- A detached illustration for rows without any live icons. It never
+-- populates the unit buttons or changes their mouse or tooltip scripts.
+function H:Icons(box,paths,size,gap,visible)
+    box.icons=box.icons or {}
+    for i,path in ipairs(paths) do
+        local t=box.icons[i]
+        if not t then t=box:CreateTexture(nil,"ARTWORK") box.icons[i]=t end
+        if visible then t:Hide() else
+            t:SetTexture(path)
+            t:SetWidth(size) t:SetHeight(size)
+            t:ClearAllPoints()
+            t:SetPoint("LEFT",box,"LEFT",(i-1)*(size+gap),0)
+            t:Show()
+        end
+    end
+    for i=table.getn(paths)+1,table.getn(box.icons) do box.icons[i]:Hide() end
+end
+-- Empty units use a detached grid. Live icons keep their exact hit order.
+function H:Grid(b,a)
+    local visible=a.live and a.live()
+    local n,per,size,gap=a.grid(a.value)
+    b.icons=b.icons or {}
+    local point=a.reverse and "TOPRIGHT" or "TOPLEFT"
+    for i=1,math.max(n,table.getn(b.icons)) do
+        local t=b.icons[i]
+        if not visible and i<=n then
+            if not t then t=b:CreateTexture(nil,"ARTWORK") b.icons[i]=t end
+            t:SetTexture(a.texture) t:SetAlpha(.78)
+            t:SetWidth(size) t:SetHeight(size)
+            t:ClearAllPoints()
+            local x=math.mod(i-1,per)*(size+gap)
+            t:SetPoint(point,b,point,a.reverse and -x or x,-math.floor((i-1)/per)*(size+gap))
+            t:Show()
+        elseif t then t:Hide() end
+    end
+end
+function H:GridRect(a,v,anchor,point,at,x,y)
+    local n,per,size,gap,reverse=a.grid(v)
+    a.reverse=reverse
+    local width=math.min(n,per)*(size+gap)-gap
+    local height=math.ceil(n/per)*(size+gap)-gap
+    if point=="TOPRIGHT" and not reverse then x=x+width-size
+    elseif point=="TOPLEFT" and reverse then x=x-width+size end
+    return anchor,point,at,x,y,width,height
+end
+function H:Draw()
+    if not self.active or not E.meta then return end
+    for _,a in ipairs(self.parts) do
+        local v=E.meta.parts[a.id] or origin
+        local range=E.rangePreview
+        if range and range.owner.id==a.id and range.entry.hud then
+            v=self:Copy(v)
+            v[range.entry.k]=range.current
+        end
+        apply(a,v,true)
+    end
+    for _,a in ipairs(self.parts) do if not a.root then draw(a) end end
 end
 end

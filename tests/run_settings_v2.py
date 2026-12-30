@@ -47,37 +47,40 @@ def main():
         shutil.copyfile(ROOT / 'docs/native-acceptance.md', addon / 'docs/native-acceptance.md')
         for src in (ROOT / 'tests').glob('*.lua'):
             shutil.copyfile(src, addon / 'tests' / src.name)
-        cases = [('ui_settings_v2', lang, font, 'orbs')
+        cases = [('ui_settings_v2', lang, font, 'all')
                  for lang, font in (itertools.product(LANGS, FONTS) if args.matrix else [('zhCN', '1.0')])]
-        cases.extend(('ui_v2_journey', lang, font, 'orbs')
+        cases.extend(('ui_v2_journey', lang, font, 'all')
                      for lang, font in (itertools.product(LANGS, FONTS) if args.matrix else [('zhCN', '1.0')]))
         if args.regression:
-            cases.append(('ui_settings_v2','zhCN','1.0','orbs','fix'))
-            cases.extend(('ui_settings_sequences','zhCN','1.0','orbs',toc) for toc in ('main','fix'))
-            cases.extend(('ui_v2_reload', 'zhCN', '1.0', 'orbs', toc) for toc in ('main', 'fix'))
+            cases.append(('ui_settings_v2','zhCN','1.0','all','fix'))
+            cases.extend(('ui_settings_sequences','zhCN','1.0','all',toc) for toc in ('main','fix'))
+            cases.extend(('ui_v2_reload', 'zhCN', '1.0', 'all', toc) for toc in ('main', 'fix'))
             for lang in ('zhCN','enUS'):
                 cases.extend([('plate_integration', lang, 'fixture'), ('plate_native', lang),
                               ('plate_native', lang, 'super'), ('plate_render', lang),
                               ('plate_combat', lang, 'retention'), ('plate_combat', lang, 'finisher'),
                               ('plate_combat', lang, 'judgement'), ('plate_combat', lang, 'logs')])
-            cases.extend((test, 'zhCN', '1.0', 'orbs') for test in
+            cases.extend((test, 'zhCN', '1.0', 'all') for test in
                          ('ui_settings', 'ui_edit_modes', 'ui_roster', 'ui_interaction', 'native', 'ui_tiers', 'ui_delivery'))
 
-            cases.extend((test, lang, font, 'orbs', toc)
+            cases.extend((test, lang, font, 'all', toc)
                          for test in ('ui_delivery_guards','ui_task_paths','ui_view_modes')
                          for lang in LANGS for font, toc in (('0.7','main'),('1.5','fix')))
-            cases.extend(('ui_combos', lang, '1.0', 'orbs') for lang in LANGS)
-            cases.extend(('ui_plate_tiers', lang, '1.0', 'orbs') for lang in LANGS)
-            cases.append(('ui_edit_panels','zhCN','1.0','orbs'))
-            cases.extend(('ui_installer_cards', lang, '1.0', 'orbs') for lang in LANGS)
-            cases.extend(('ui_home_search', lang, '1.0', 'orbs') for lang in LANGS)
+            cases.extend(('ui_combos', lang, '1.0', 'all') for lang in LANGS)
+            cases.extend(('ui_plate_tiers', lang, '1.0', 'all') for lang in LANGS)
+            cases.append(('ui_edit_panels','zhCN','1.0','all'))
+            for test in ('ui_hud_parts','ui_hud_settings'):
+                cases.extend((test,lang,font,'all') for lang,font in
+                             (itertools.product(LANGS,FONTS) if args.matrix else [('zhCN','1.0')]))
+            cases.extend(('ui_installer_cards', lang, '1.0', 'all') for lang in LANGS)
+            cases.extend(('ui_home_search', lang, '1.0', 'all') for lang in LANGS)
             for name in ('ui_control_polish','ui_page_polish'):
-                cases.extend((name, lang, '1.0', 'orbs') for lang in LANGS)
-            cases.extend(('ui_setting_hints', lang, font, 'orbs')
+                cases.extend((name, lang, '1.0', 'all') for lang in LANGS)
+            cases.extend(('ui_setting_hints', lang, font, 'all')
                          for lang in LANGS for font in (FONTS if args.matrix else ('1.0',)))
-            cases.extend(('ui_live_fixes', lang, font, 'orbs')
+            cases.extend(('ui_live_fixes', lang, font, 'all')
                          for lang in LANGS for font in (FONTS if args.matrix else ('1.0',)))
-            cases.extend(('ui_global_look', lang, '1.0', 'orbs') for lang in LANGS)
+            cases.extend(('ui_global_look', lang, '1.0', 'all') for lang in LANGS)
             cases.append(('ui_layout','zhCN'))
             # Other feature suites may be present in the integrated workspace.
             for name in ('raid_indicators', 'ui_recipetracker'):

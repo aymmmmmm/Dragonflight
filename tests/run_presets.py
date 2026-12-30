@@ -62,12 +62,12 @@ def main():
                     cases.append(("p0_storage", lang, toc))
             for font in (FONTS if args.matrix else ["1.0"]):
                 cases.extend(("raid_settings",lang,font,toc) for toc in manifests)
-                cases.append(("ui_presets",lang,font,"orbs"))
-                cases.append(("ui_locales",lang,font,"orbs"))
+                cases.append(("ui_presets",lang,font,"all"))
+                cases.append(("ui_locales",lang,font,"all"))
                 if args.matrix:
-                    cases.append(("ui_presets",lang,font,"orbs","fix"))
+                    cases.append(("ui_presets",lang,font,"all","fix"))
         if not args.matrix:
-            cases.append(("ui_presets","enUS","1.5","orbs","fix"))
+            cases.append(("ui_presets","enUS","1.5","all","fix"))
         cases.extend([("fix_core","zhCN"),("fix_core","enUS")])
         if args.suite:
             cases = [c for c in cases if c[0] in args.suite]

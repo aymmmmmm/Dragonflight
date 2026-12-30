@@ -178,7 +178,7 @@ assert(W.routes["Chat.enabled"].object.name=="地图与聊天")
 assert(W.routes["Assist.masterOn"].object==W.objects["辅助功能"])
 do
     for mod,key in pairs({TargetCast="showBar",ItemCompare="enableItemCompare",Cooldowns="showText",
-        MacroTools="commands",Orbs="showOrbs"}) do
+        MacroTools="commands"}) do
         local id=mod..".enabled"
         local child=assert(S.entries[mod.."."..key])
         local old=W.pending[id]
@@ -293,14 +293,14 @@ do
         return set
     end
     for query,child in pairs({["目标施法条"]="TargetCast.showBar",["装备对比"]="ItemCompare.enableItemCompare",
-        ["宏命令"]="MacroTools.commands",["血球与蓝球"]="Orbs.showOrbs",["冷却数字"]="Cooldowns.showText"}) do
+        ["宏命令"]="MacroTools.commands",["冷却数字"]="Cooldowns.showText"}) do
         local daily=results(DFUI.L(query))
         local id=S.entries[child].m..".enabled"
         assert(daily[child] and not daily[id],child)
         assert(results(id)[id],id)
     end
     local alerts=results(DFUI.L("低血量"))
-    assert(alerts["Ui.lowHpWarn"] and alerts["Ui.lowHpThreshold"] and alerts["Assist.safeHealth"] and alerts["Orbs.lowHealthAlert"])
+    assert(alerts["Ui.lowHpWarn"] and alerts["Ui.lowHpThreshold"] and alerts["Assist.safeHealth"])
 end
 row.slide:SetValue(135)
 assert(W.draft.config.width==135 and P.active.config.width==112)
@@ -556,7 +556,7 @@ if arg[1]=="zhCN" and arg[2]=="1.0" then
     local count=0
     for id in pairs(S.entries) do assert(routed[id] and W.routes[id] and W.rows[id],id) count=count+1 end
     log("PASS routes",count)
-    for _,id in ipairs({"Ui.lowHpWarn","Assist.safeHealth","Orbs.lowHealthAlert"}) do
+    for _,id in ipairs({"Ui.lowHpWarn","Assist.safeHealth"}) do
         local page=W.routes[id].object.name
         W:Open(page)
         local link=W.visible[1]

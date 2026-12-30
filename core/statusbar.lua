@@ -163,6 +163,7 @@ local function commitPoint(region,point,old,restore,borderFrame)
     if multiple or (count~=0 and pointCount(region)~=1) then place(region,point) end
 end
 
+DFUI.PreviewUnitText={}
 function DFUI:InitUnitBars(mod,setup,callbacks,driver,...)
     local regions=arg
     local undo,positions,restore={},{},{}
@@ -189,7 +190,13 @@ function DFUI:InitUnitBars(mod,setup,callbacks,driver,...)
         end
     end)
     setup.pendingPoints=nil
-    if ok then return true end
+    if ok then
+        -- HUD drafts repaint only the live text, without notifying settings
+        -- listeners or publishing a changed value to the active profile.
+        self.PreviewUnitText[mod]={healthSize=callbacks.healthSize,manaSize=callbacks.manaSize,
+            nameSize=callbacks.nameSize,levelSize=callbacks.levelSize}
+        return true
+    end
     if rollback then rollback() end
     -- None of these controls are shared with the stock unit frame.
     local function stop(f)
@@ -205,7 +212,7 @@ function DFUI:InitUnitBars(mod,setup,callbacks,driver,...)
     pcall(stop,setup.texts.healthTextFrame)
     pcall(stop,setup.texts.manaTextFrame)
     if setup.seam then pcall(setup.seam.Hide,setup.seam) end
-    if callbacks.classPortrait and self.portraitEvents then pcall(callbacks.classPortrait,false) end
+    if callbacks.classPortrait and self.portraitEvents then pcall(callbacks.classPortrait,false,true) end
     for i=table.getn(undo),1,-1 do pcall(undo[i]) end
     for i=table.getn(restore),1,-1 do pcall(restore[i]) end
     return nil,err

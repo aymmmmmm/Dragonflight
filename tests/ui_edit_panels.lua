@@ -40,7 +40,7 @@ local function frame(id,w,h)
     function f:IsVisible() return self:IsShown() end
     return f
 end
-local samples={DFUI_ComboPoints=true,InventorySample=true,TooltipSample=true,PlateSample=true}
+local samples={DFUI_GryphonContainer=true,DFUI_ComboPoints=true,InventorySample=true,TooltipSample=true,PlateSample=true}
 local bars={DFUI_MainBar="mainBar",MultiBarBottomLeft="multiBarOne",MultiBarBottomRight="multiBarTwo",
     MultiBarLeft="multiBarThree",MultiBarRight="multiBarFour",DFUI_PetBar="petbar",DFUI_ShapeshiftBar="shapeshift"}
 DFUI.PreviewBarLayout={}
@@ -79,6 +79,34 @@ DFUI.ChatDock.HUDMetrics=function() return {scale=1,left=2,top=3,bottom=6,extraW
 local start=table.getn(frames)
 run("Frames")
 event="PLAYER_ENTERING_WORLD" fire(frames[start+1],"OnEvent") event=nil
+-- A client with the addon already loaded may not discover new media
+-- until restart. Keep the original small arrows as a fallback.
+do
+    local bind=DFUI.TrySetTexture
+    DFUI.TrySetTexture=function() return false end
+    local left,right=DFUI.gui.SettingsSkin.Steppers(frame(nil),frame(nil),true)
+    DFUI.TrySetTexture=bind
+    assert(string.find(left.normal.path,"less$") and string.find(right.normal.path,"more$"))
+    assert(left.normal.h==19 and right.normal.h==18)
+end
+local function checkColumns(row,id)
+    local left,right,label=row.less,row.more,row.label
+    assert(label.x+label.w==left.x and left.x==110 and right.x==280,id)
+    assert(left.w==24 and right.w==24 and right.x+right.w==row.w,id)
+    local start=left.x+left.w
+    if row.slider:IsShown() then
+        assert(row.slider.x==start and row.slider.w==92,id)
+        start=start+row.slider.w
+    end
+    assert(row.value.x==start and row.value.x+row.value.w==right.x,id)
+    assert(row.readout.x==row.value.x and row.readout.w==row.value.w,id)
+    assert(row.value.justification==(row.slider:IsShown() and "RIGHT" or "CENTER"),id)
+    for i,step in ipairs({left,right}) do
+        local t=step.normal
+        assert(string.find(t.path,"hud-chevron.tga",1,true) and t.w==20 and t.h==20,id)
+        assert(t.uv[1]==i-1 and t.uv[2]==2-i and t.uv[3]==0 and t.uv[4]==1,id)
+    end
+end
 local function open(id)
     I:Open("editor")
     local a=E.byId[id]
@@ -99,7 +127,7 @@ local function open(id)
     end
     local p=E.inspector
     assert(E.panelOwner==a and p:IsShown() and E.quick:IsShown(),id)
-    assert(table.getn(p.rows)==table.getn(panels[id].rows),id)
+    for i,row in ipairs(panels[id].rows) do assert(p.rows[i]==row,id) end
     assert(p.scene.nt>0,id)
     if a.party then
         local title=E.quick.dfHeading
@@ -107,7 +135,7 @@ local function open(id)
     end
     for _,line in ipairs(p.controls) do
         if line:IsShown() then
-            assert(line.label.x+line.label.w<=line.less.x and line.more.x+line.more.w<=line.w,id)
+            checkColumns(line,id)
             for _,step in ipairs({line.less,line.more}) do
                 assert(step.normal and step:GetAlpha()==(step.disabled and .32 or 1),id)
             end
@@ -130,7 +158,7 @@ local function stored(id)
     return DFUI:GetTempDB(r.m,r.k)
 end
 local function find(p,key,child)
-    for page=1,3 do
+    for page=1,table.getn(p.lines) do
         for _,line in ipairs(p.controls) do
             if line:IsShown() and line.keys[1]==key and (not line.data)==child then return line end
         end
@@ -138,6 +166,9 @@ local function find(p,key,child)
         click(p.next)
     end
     error("missing control "..key)
+end
+if DFUI_TEST_PARTS then
+    return E,I,open,find,run,fire,click,frame,frames,function(w,h,s) width,height,scale=w,h,s end,checkColumns
 end
 local function checkGeometry(a,p)
     local q=E.quick
@@ -147,6 +178,7 @@ local function checkGeometry(a,p)
     local bottom=170
     for _,b in ipairs(p.controls) do
         if b:IsShown() then
+            checkColumns(b,a.id)
             assert(-b.y>=bottom and b.x+b.w<=q.w)
             bottom=-b.y+b.h
         end
@@ -323,28 +355,105 @@ for _,id in ipairs(ids) do
     else exercise(id,spec.rows[1]) end
 end
 for id,t in pairs(DFUI.gui.SettingTiers) do if t=="edit" then assert(seen[id] and previews[id],id) end end
-assert(objects==29 and rows==84 and keys==162)
+assert(objects==29 and rows==85 and keys==152)
 print("PASS individual inspector previews",keys)
--- The orbs share a six-field group. Its collapsed readout must track the
--- selected side even when the opposite frame has a different offset.
-for _,id in ipairs({"DFUI_HealthOrb","DFUI_ManaOrb"}) do
-    local a,p=open(id)
-    local lead="Orbs.frameLX"
-    local key=id=="DFUI_HealthOrb" and lead or "Orbs.frameRX"
-    click(find(p,lead,false).label)
-    local prior=E:PanelValue(a,key)
-    change(find(p,key,true))
-    local value=E:PanelValue(a,key)
-    assert(prior~=value and stored(key)==prior)
-    local group=find(p,lead,false)
-    click(group.label)
-    group=find(p,lead,false)
-    assert(string.find(group.value.dfFullCaption or group.value:GetText(),"X "..value.."  Y ",1,true),id)
+assert(not panels.DFUI_HealthOrb and not panels.DFUI_ManaOrb)
+assert(seen["Bars.gryphoonX"].id=="DFUI_GryphonContainer")
+do
+    local cursor=GetCursorPosition
+    local d=DFUI.tempDB.Bars
+    local x,y,z,show=d.gryphoonX,d.gryphoonY,d.gryphoonScale,d.showGryphoon
+    local state=DFUI.Presets:State()
+    local plain=state.plainBar
+    state.plainBar=nil
+    d.showGryphoon=true
+    DFUI.actionBarFrame=frame("DFUI_ActionBar")
+    DFUI_GryphonContainer=frame("DFUI_GryphonContainer")
+    DFUI_LeftGryphon,DFUI_RightGryphon=frame("DFUI_LeftGryphon"),frame("DFUI_RightGryphon")
+    DFUI:LayoutGryphons(z,x,y,d.gryphoonAlpha)
+    local a,p=open("DFUI_GryphonContainer")
+    local l,r=E.wingBoxes[1],E.wingBoxes[2]
+    assert(l:IsShown() and r:IsShown() and E.decor:IsShown() and a.category==3)
+    click(E.decor)
+    assert(not l:IsShown() and not DFUI_LeftGryphon:IsShown() and d.showGryphoon)
     E:Undo()
-    assert(E:PanelValue(a,key)==prior)
+    assert(l:IsShown() and r:IsShown() and DFUI_RightGryphon:IsShown())
+    E:ClearSelection()
+    local mx,my=100,100
+    GetCursorPosition=function() return mx,my end
+    arg1="LeftButton"
+    fire(l,"OnMouseDown")
+    assert(E.panelOwner==a and E.drag.wing==-1)
+    mx,my=90,108 E:Drag()
+    assert(DFUI_LeftGryphon.x==-x-10 and DFUI_RightGryphon.x==x+10 and DFUI_RightGryphon.y==y+8)
+    assert(d.gryphoonX==x and d.gryphoonY==y)
+    E:Key("ESCAPE")
+    assert(DFUI_LeftGryphon.x==-x and DFUI_RightGryphon.y==y)
+    fire(r,"OnMouseDown")
+    mx,my=103,95 fire(r,"OnMouseUp")
+    assert(DFUI_RightGryphon.x==x+13 and DFUI_LeftGryphon.y==y-13)
+    E:Undo()
+    assert(DFUI_RightGryphon.x==x and DFUI_LeftGryphon.y==y)
+    arg1=1 fire(l,"OnMouseWheel")
+    assert(math.abs(DFUI_LeftGryphon:GetWidth()-180*(z+.1))<.001 and d.gryphoonScale==z)
+    E:Preview(true) assert(not l:IsShown()) E:Preview(false)
     I:Close()
+    assert(not r:IsShown() and DFUI_LeftGryphon:GetWidth()==180*z)
+    assert(I:OpenAt(DFUI_GryphonContainer)==E.gryphons)
+    arg1=-1 fire(r,"OnMouseWheel")
+    click(E.saveButton)
+    assert(not I.mode and math.abs(d.gryphoonScale-z+.1)<.001 and not DFUI_FRAMEPOS.DFUI_GryphonContainer)
+    GetCursorPosition=cursor
+    DFUI.actionBarFrame,DFUI_GryphonContainer,DFUI_LeftGryphon,DFUI_RightGryphon=nil,nil,nil,nil
+    d.gryphoonScale,d.showGryphoon,state.plainBar=z,show,plain
 end
-print("PASS separate orb offsets and shared editor actions")
+print("PASS paired gryphon handles, mirror drag, undo, wheel, preview, cancel and save")
+do
+    local layout,text
+    local function hold(s,v)
+        arg1="LeftButton"
+        fire(s,"OnMouseDown")
+        s:SetValue(v)
+    end
+    DFUI.PreviewAuraLayout=function(_,v) layout=v end
+    DFUI.PreviewUnitText={Player={healthSize=function(v) text=v end}}
+    for _,pair in ipairs({{"PlayerFrame","player"},{"TargetFrame","target"},{"PetFrame","pet"},{"PartyMemberFrame1","party"}}) do
+        local a,p=open(pair[1])
+        local key=pair[2].."AuraSize"
+        local id="Auras."..key
+        local s=find(p,id,false).slider
+        local old,before=stored(id),drawing(p.scene)
+        hold(s,old+1)
+        assert(layout[key]==old+1 and drawing(p.scene)~=before and stored(id)==old)
+        s:SetValue(old+2)
+        assert(layout[key]==old+2 and table.getn(E.history)==0)
+        fire(s,"OnMouseUp")
+        assert(layout[key]==old+2 and table.getn(E.history)==1 and stored(id)==old)
+        E:Undo()
+        assert(not layout and stored(id)==old)
+        hold(s,old+3)
+        E:Key("ESCAPE")
+        assert(not layout and not E.rangePreview and table.getn(E.history)==0)
+        hold(s,old+1)
+        I:Close()
+        assert(not layout and not E.rangePreview and stored(id)==old)
+    end
+    local a,p=open("PlayerFrame")
+    local size=stored("Player.frameScale")
+    local s=find(p,"Player.frameScale",false).slider
+    hold(s,size-.1)
+    assert(PlayerFrame:GetScale()==size-.1 and stored("Player.frameScale")==size)
+    E:Key("ESCAPE")
+    assert(PlayerFrame:GetScale()==size)
+    local hp="Player.healthSize"
+    click(find(p,hp,false).label)
+    hold(find(p,hp,true).slider,stored(hp)+1)
+    assert(text==stored(hp)+1)
+    I:Close()
+    assert(text==stored(hp) and not E.rangePreview)
+    DFUI.PreviewAuraLayout,DFUI.PreviewUnitText=nil,{}
+end
+print("PASS slider repaints live layout and sample before mouse-up, cancel and single undo")
 -- A group can contain members already at the upper bound. Exercise their
 -- opposite step separately and verify exactly one callback for each key.
 for k,location in pairs(seen) do
@@ -364,7 +473,7 @@ for k,location in pairs(seen) do
 end
 local count=0
 for k in pairs(delivered) do count=count+1 end
-assert(count==144,count)
+assert(count==134,count)
 print("PASS delivered all ordinary keys",count)
 print("PASS panels",GetLocale(),table.getn(ids),objects,rows,keys,"groups",groups,"children",individuals,"commits",commits,"callbacks",heard)
 
@@ -394,7 +503,7 @@ do
     local id="Player.healthSize"
     local a,p=open("PlayerFrame")
     local group=find(p,id,false)
-    assert(p.summary:IsShown() and not group.slider:IsShown())
+    assert(p.next:IsShown() and not group.slider:IsShown())
     click(group.label)
     local row=find(p,id,true)
     local slider=row.slider
@@ -474,7 +583,8 @@ do
     assert(E:PanelValue(a,size)==zoom)
     click(p.settings)
     assert(not I.mode and E.paused and E.paused.settings)
-    assert(W.current==W.routes[size].object and W.rows[size]:IsShown())
+    assert(W.current==W.routes[size].object and W.hudLinks:IsShown() and W:HUDTarget(size)==player)
+    assert(not W.rows[size] or not W.rows[size]:IsShown())
     assert(stored(hp)==initial and stored(size)==beforeScale)
     a=I:OpenAt(PlayerFrame)
     assert(not E.paused and a.value==zoom and E:PanelValue(a,hp)==new)
@@ -484,7 +594,14 @@ do
     assert(a.value==beforeScale and E:PanelValue(a,hp)==initial)
     E:Undo()
     assert(a.value==zoom and E:PanelValue(a,hp)==new)
+    E:Inspect(a)
+    local thumb=find(p,size,false).slider
+    arg1="LeftButton"
+    fire(thumb,"OnMouseDown")
+    thumb:SetValue(.8)
+    assert(E.rangePreview==thumb and a.value==.8 and stored(size)==beforeScale)
     event="PLAYER_REGEN_DISABLED" fire(I.root,"OnEvent") event=nil
+    assert(not E.rangePreview and PlayerFrame:GetScale()==beforeScale)
     assert(E.paused and not I.mode and stored(hp)==initial)
     I:Open("editor")
     click(E.resumeMoves)
@@ -500,7 +617,7 @@ do
     local a=I:OpenAt(PlayerFrame)
     assert(E.panelOwner==a and I.settingsOrigin.frameID==player)
     click(E.inspector.settings)
-    assert(not I.mode and W.searching and S.edit:GetText()=="Player.healthSize" and W.rows[hp]:IsShown())
+    assert(not I.mode and W.searching and S.edit:GetText()=="Player.healthSize" and W.hudRows[hp]:IsShown())
     W:Open("概览")
 end
 print("PASS direct frame link opens the inspector and returns to the originating search")
@@ -550,13 +667,63 @@ do
     assert(not p:IsShown() and E.position:IsShown())
     I:Close()
     a,p=open("PlateSample")
+    local sample=E.platePreview
+    assert(a==E.plateSample and sample.panel:IsShown() and sample.nt>0 and sample.nf>0)
+    assert(a.w>0 and a.h>0 and sample~=p.scene and sample.profile~=DFUI.tempDB)
+    if GetLocale()=="zhCN" then
+        for i,label in pairs({[1]="减益图标",[2]="团队标记",[5]="放大与淡化"}) do
+            assert(p.controls[i].label.text:GetText()=="> "..label,label)
+        end
+    end
+    local alpha="full.nameplates.notargalpha"
+    click(find(p,alpha,false).label)
+    click(find(p,alpha,true).label)
+    assert(sample.mode==3 and sample.canvas:GetAlpha()==E:PanelValue(a,alpha))
+    click(find(p,"full.nameplates.targetzoomval",true).label)
+    assert(sample.mode==4)
+    click(find(p,alpha,false).label)
+    local width="full.nameplates.width"
+    local old,initial=E:PanelValue(a,width),drawing(sample)
+    click(find(p,"full.nameplates.heightcast",false).label)
+    local slider=find(p,width,true).slider
+    arg1="LeftButton" fire(slider,"OnMouseDown")
+    slider:SetValue(old+3)
+    assert(sample.styleOverride.width~=old and sample.styleOverride.width==E:PanelValue(a,width))
+    assert(stored(width)==old and drawing(sample)~=initial)
+    E:Key("ESCAPE")
+    assert(sample.styleOverride.width==old and not E.rangePreview)
+    click(find(p,"full.nameplates.heightcast",false).label)
+    E:Preview(true) assert(not sample.panel:IsShown())
+    E:Preview(false) assert(sample.panel:IsShown())
+    local cursor,y=GetCursorPosition,0
+    GetCursorPosition=function() return 0,y end
+    local y0=sample.panel.y
+    arg1="LeftButton" fire(sample.box,"OnMouseDown")
+    y=12*sample.panel:GetScale()/E.cursor
+    E:Drag()
+    assert(sample.panel.y==y0+12 and stored("full.nameplates.vertical_offset")==y0)
+    E:Key("ESCAPE")
+    assert(sample.panel.y==y0 and not E.drag)
+    arg1="LeftButton" fire(sample.box,"OnMouseDown")
+    y=0
+    arg1="LeftButton" fire(sample.box,"OnMouseUp")
+    assert(sample.panel.y==y0-12 and not W.draft)
+    E:Undo()
+    assert(sample.panel.y==y0)
+    arg1=1 fire(sample.box,"OnMouseWheel")
+    assert(sample.styleOverride.width>old and stored(width)==old)
+    E:Undo()
+    GetCursorPosition=cursor
     assert(not p.location:IsShown() and not p.lock:IsShown())
     local id="full.nameplates.heightcast"
     local value=E:PanelValue(a,id)
     change(find(p,id,false))
     click(p.reset)
     assert(E:PanelValue(a,id)==value and not W.draft and p.reset.disabled)
+    E:Select(E.byId.PlayerFrame)
+    assert(not sample.panel:IsShown())
     I:Close()
+    assert(not sample.profile and not sample.styleOverride and not E.plateSample)
 end
 print("PASS inspector positions, locks, grouped values, hover, single-frame revert and undo")
 do
@@ -658,12 +825,35 @@ for _,resolution in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440}}) do
     width,height=resolution[1],resolution[2]
     for _,ui in ipairs({1,.8}) do
         scale=ui
-        local a,p=open("DFUI_MainBar")
+        local a,p=open("PlateSample")
+        checkGeometry(a,p)
+        assert(E.platePreview.panel:IsShown() and a.w>0 and a.h>0)
+        assert(string.find(E.gridLess.normal.path,"hud-chevron.tga",1,true))
+        assert(E.gridLess.normal.uv[1]==0 and E.gridMore.normal.uv[1]==1)
+        local tool=E.toolRect
+        assert(tool.x>=a.x+a.w or tool.x+tool.w<=a.x or tool.y>=a.y+a.h or tool.y+tool.h<=a.y,"tools cover plate")
+        I:Close()
+        a,p=open("DFUI_MainBar")
         checkGeometry(a,p)
         click(find(p,"Bars.hotkeyScale",false).label)
         checkGeometry(a,p)
         click(p.next)
         checkGeometry(a,p)
+        I:Close()
+        a,p=open("DFUI_GryphonContainer")
+        checkGeometry(a,p)
+        assert(E.decor:IsShown() and -E.decor.y+E.decor:GetHeight()<=-p.controls[1].y)
+        I:Close()
+        a,p=open("PlayerFrame")
+        checkGeometry(a,p)
+        local row=find(p,"Auras.playerAuraSpacing",false)
+        local old,before=stored(row.keys[1]),drawing(p.scene)
+        arg1="LeftButton"
+        fire(row.slider,"OnMouseDown")
+        row.slider:SetValue(old==0 and 1 or 0)
+        assert(drawing(p.scene)~=before and stored(row.keys[1])==old and E.rangePreview==row.slider)
+        E:Key("ESCAPE")
+        assert(not E.rangePreview and E:PanelValue(a,row.keys[1])==old)
         I:Close()
         count=count+1
     end
@@ -676,7 +866,12 @@ for _,id in ipairs(ids) do
     click(p.settings)
     local key=panels[id].page
     assert(not I.mode and not E.paused,id)
-    assert(W.current==W.routes[key].object and W.rows[key] and W.rows[key]:IsShown(),id.." "..key)
+    local name=W.routes[key].object.name
+    assert(W.current.name==(W.hudParent[name] or name),id.." "..key)
+    if W:HUDTarget(key) then
+        assert(W.hudLinks:IsShown() and W.hudPages[W.current.name][W:HUDTarget(key)],key)
+        assert(not W.rows[key] or not W.rows[key]:IsShown(),key)
+    else assert(W.rows[key] and W.rows[key]:IsShown(),key) end
 end
 print("PASS all settings destinations",table.getn(ids))
 do
@@ -722,6 +917,11 @@ do
             original[id]=stored(id)
             change(find(p,id,true))
             expected[id]=E:PanelValue(a,id)
+            local sample=E.platePreview
+            local key=S.entries[id].field.def.key
+            assert(sample.panel:IsShown() and sample.styleOverride[key]==expected[id],id)
+            if key=="verticalOffset" then assert(sample.panel.y==expected[id]) end
+            if key=="inactiveAlpha" then assert(sample.mode==3 and sample.canvas:GetAlpha()==expected[id]) end
             assert(expected[id]~=original[id] and stored(id)==original[id],id)
             n=n+1
         end

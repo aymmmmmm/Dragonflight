@@ -42,7 +42,7 @@ for id,tier in pairs(tiers) do
     total=total+1
 end
 for id in pairs(W.routes) do assert(tiers[id],"setting without tier "..id) end
-assert(count.main==206 and count.edit==162 and count.more==197 and count.global==52 and count.keep==81,
+assert(count.main==203 and count.edit==152 and count.more==194 and count.global==52 and count.keep==80,
     count.main.." "..count.edit.." "..count.more.." "..count.global.." "..count.keep)
 print("PASS tiers cover every route",total)
 
@@ -220,7 +220,7 @@ do
             end
         end
     end
-    assert(found==5,found)
+    assert(found==4,found)
     print("PASS paired rows",found)
 end
 assert(groups>30 and hiddenRows>60,groups.." "..hiddenRows)

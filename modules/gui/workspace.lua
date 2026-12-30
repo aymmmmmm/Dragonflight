@@ -51,7 +51,7 @@ local scenes={
     ["小型框体共用"]={"Unit",3},["护盾"]={"Unit",8},["共用配色"]={"Unit",11},
     ["治疗预读"]={"Unit",12},["团队"]={"Raid",3},["团队工具"]={"Raid",3},["施法条"]={"Cast",1},
     ["姓名板"]={"Plate",1},["完整姓名板"]={"Plate",1},["动作条"]={"Bars",1},
-    ["战斗提示"]={"Bars",1},["血球与蓝球"]={"Bars",8},
+    ["战斗提示"]={"Bars",1},
     ["背包"]={"Bags",1},["小地图"]={"Map",1},["聊天"]={"Chat",1},
     ["经验与声望"]={"Xprep",1},["微型菜单"]={"Micro",1},["辅助功能"]={"Assist",1},
     ["拾取与投骰"]={"Loot",1},["鼠标提示"]={"Tooltip",1},["装备"]={"Tooltip",3},
@@ -60,7 +60,7 @@ local scenes={
 -- automatic quest and merchant options must never inherit a combat demo.
 local pageScenes={
     ["下方动作条"]={"Bars",2},["侧边动作条"]={"Bars",4},["宠物与姿态"]={"Bars",6},
-    ["快捷键与宏"]={"Bars",1},["装饰与翻页"]={"Bars",1},["连击点"]={"Bars",9},
+    ["快捷键与宏"]={"Bars",1},["装饰与翻页"]={"Bars",8},["连击点"]={"Bars",9},
     ["战斗提示"]={"Cooldown",1},["距离提示"]={"Cooldown",2},["物品提示"]={"Tips",1},
     ["背包按钮"]={"Bags",1},["物品与商人"]={"Bags",1},
     ["时间戳"]={"Chat",1},["网址与链接"]={"Chat",1},["输入与交互"]={"Chat",1},
@@ -1102,8 +1102,8 @@ local pageFrames={["玩家"]="PlayerFrame",["玩家光环"]="PlayerFrame",["战�
     ["目标"]="TargetFrame",["目标光环"]="TargetFrame",["目标的目标"]="TargetofTargetFrame",
     ["队伍"]="PartyMemberFrame1",["小队光环"]="PartyMemberFrame1",["宠物"]="PetFrame",["宠物光环"]="PetFrame",
     ["焦点"]="DFUIFocusFrame",["独立增益栏"]="DFUI_BuffBar_Buffs",["团队"]="DFUIRaidFrame",["布局"]="DFUIRaidFrame",
-    ["施法条"]="@castbar",["动作条"]="@mainBar",["装饰与翻页"]="@mainBar",["下方动作条"]="MultiBarBottomLeft",
-    ["侧边动作条"]="MultiBarRight",["宠物与姿态"]="@newPetBar",["血球与蓝球"]="DFUI_HealthOrb",
+    ["施法条"]="@castbar",["动作条"]="@mainBar",["装饰与翻页"]="DFUI_GryphonContainer",["下方动作条"]="MultiBarBottomLeft",
+    ["侧边动作条"]="MultiBarRight",["宠物与姿态"]="@newPetBar",
     ["微型菜单"]="@microMenuContainer",["经验与声望"]="@xpBar",["声望条"]="@repBar",["小地图"]="Minimap",
     ["地区与时间"]="@topPanel",["聊天"]="ChatFrame1",["背包按钮"]="MainMenuBarBackpackButton",["拾取与投骰"]="@lootFrame"}
 function W:PageFrame(name)
@@ -1188,7 +1188,7 @@ function W:Heading(g,y)
         end
         if g.name=="文字" and S.elements and S.elements.sizeButtons then
             local owner=g.object.name=="玩家" and "Player" or g.object.name=="目标" and "Target"
-            local preset=owner and S.elements.sizeButtons[owner]
+            local preset=owner and not (self.hudTargets and self.hudTargets[owner..".healthSize"]) and S.elements.sizeButtons[owner]
             if preset then
                 preset:ClearAllPoints() preset:SetParent(g.header)
                 preset:SetPoint("RIGHT",g.header,"RIGHT",-12,0)
@@ -1227,6 +1227,7 @@ function W:ChoiceSteps(row,w)
     row.stepForward:SetPoint("LEFT",w,"RIGHT",4,0)
 end
 function W:Row(r,y,combo,cell)
+    if self.v2 and self:HUDTarget(r.id) then return self:HUDEntry(r,y,cell) end
     local full=r.m=="full"
     local row=self.rows[r.id]
     if not row then
@@ -1527,6 +1528,11 @@ function W:Go(g,id)
     if row and row:IsShown() then S:Flash(row.input or row) end
 end
 function W:Locate(r)
+    if self.v2 then
+        self:PrepareHUD()
+        local panel=self:HUDTarget(r.id)
+        if panel then return self:EditHUD(panel,r.id) end
+    end
     local g=self.routes[r.id]
     if not g then
         self.locating=true
@@ -1603,6 +1609,8 @@ function W:Refresh()
 end
 function W:Open(name,id,plan)
     if self.v2 then
+        self:PrepareHUD()
+        if self.hudParent then name=self.hudParent[name] or name end
         if sample.shown and sample.kind=="Plate" then self.plateMode=sample.mode end
         if self.review and name~="完整姓名板" then self:LeaveReview() end
         if name=="姓名板" and S:CanEditPlate(S.entries["full.nameplates.width"]) then name="完整姓名板" end
@@ -1698,7 +1706,8 @@ function W:Open(name,id,plan)
     if self.v2 and (full or name=="概览" or name=="我的收藏") then
         return self:ShowRows(name,id)
     end
-    if self.v2 and (name=="错误与警报" or name=="危险警报" or name=="血球与蓝球") then
+    if self.v2 then y=self:HUDLinks(name,y) end
+    if self.v2 and (name=="错误与警报" or name=="危险警报") then
         y=self:Line(y,"低生命值警报","相关设置",function() W:Search(DFUI.L("低血量")) end)
     end
     -- A direct jump opens the same full list as the expand action. Keep

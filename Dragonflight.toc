@@ -61,7 +61,6 @@ modules\bars\talentswitch.lua
 modules\bars\profilepanel.lua
 modules\bars\macrotools.lua
 modules\bars\range.lua
-modules\bars\orbs.lua
 modules\cast\cast.lua
 modules\cast\targetcast.lua
 modules\plates\host.lua

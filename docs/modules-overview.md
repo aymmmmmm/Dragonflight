@@ -230,7 +230,7 @@
 
 ### 核心实现（函数名 + 文件:行）
 
-- `framesToMakeMovable` 表 frames.lua:11 — 列举可移动目标（PlayerFrame/TargetFrame/动作条/`DFUI.xpBar`/`DFUI.repBar`/`DFUI.castbar`/`DFUI.microMenuContainer`/Minimap/`DFUI.topPanel`/Buff 按钮等），运行期再 `table.insert` 血球/追踪按钮/`BuffButton32`（frames.lua:51-59）。
+- `framesToMakeMovable` 表 frames.lua:11 — 列举可移动目标（PlayerFrame/TargetFrame/动作条/`DFUI.xpBar`/`DFUI.repBar`/`DFUI.castbar`/`DFUI.microMenuContainer`/Minimap/`DFUI.topPanel`/Buff 按钮等），运行时再加入追踪按钮和增益栏。狮鹫作为成对装饰跟随主动作条。
 - `SaveFramePosition(frame)` frames.lua:62 / `RestoreFramePositions()` frames.lua:70 — 读写 `DFUI_FRAMEPOS`；恢复时跳过 `DFUI_AuraAnchor_*`（由 auras.lua 控制）。
 - `DFUI:RestoreFramePositions()` frames.lua:87 — 暴露给档案切换调用。
 - 网格 frames.lua:92-133 — 64 等分线，中线金色。

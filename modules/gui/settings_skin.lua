@@ -512,16 +512,36 @@ end
 
 -- The step buttons stay with their page when a widget is borrowed. Both
 -- layouts call the same handlers as Shift-wheel and the drop-down menu.
-function skin.Steppers(row,input)
+function skin.Steppers(row,input,hud)
     input=input or row.input
     local function step(name,delta,point,relative)
         local b=CreateFrame("Button",nil,row)
         b:SetWidth(18) b:SetHeight(26)
         b:SetPoint(point,input,relative,0,0)
-        local t=texture(b,name)
-        t:SetPoint("CENTER",b,"CENTER",0,0)
-        t:SetWidth(delta<0 and 11 or 9) t:SetHeight(19)
+        local t=b:CreateTexture(nil,"ARTWORK")
+        -- One high-resolution glyph, mirrored inside identical hit areas.
+        local face=art.."hud-chevron.tga"
+        local hd=hud and DFUI.TrySetTexture(t,face)
+        if not hd then t:SetTexture(art..name) end
         b:SetNormalTexture(t)
+        t:ClearAllPoints()
+        t:SetPoint("CENTER",b,"CENTER",0,0)
+        if hd then
+            local u=delta>0 and 1 or 0
+            t:SetWidth(20) t:SetHeight(20)
+            t:SetTexCoord(u,1-u,0,1)
+            local hi=b:CreateTexture(nil,"HIGHLIGHT")
+            hi:SetTexture(face)
+            b:SetHighlightTexture(hi,"ADD")
+            hi:ClearAllPoints()
+            hi:SetAllPoints(t)
+            hi:SetTexCoord(u,1-u,0,1)
+            hi:SetAlpha(.36)
+        else
+            t:SetWidth(delta<0 and 11 or 9)
+            t:SetHeight(hud and delta>0 and 18 or 19)
+            if hud then b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square") end
+        end
         b:SetScript("OnClick",function() if not b.dfBlocked then input:StepValue(delta) end end)
         return b
     end

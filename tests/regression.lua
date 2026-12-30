@@ -469,6 +469,25 @@ do
         UnitName=function() return "Hunter" end
         UnitClass=function() return "Hunter","HUNTER" end
         UnitIsPlayer=function() return true end
+        local hud=DFUI.hudParts
+        local actual=PartyMemberFrame1
+        PartyMemberFrame1={unit="party1",portrait=track(CreateFrame())}
+        local defaults={x=0,y=0,scale=1,portrait=2}
+        local icon={x=0,y=0,scale=1,portrait=3}
+        hud:RefreshOptions({TargetFrame=defaults,PartyMemberFrame1=icon})
+        assert(PlayerFrame.dfuiClassPortrait and not TargetFrame.dfuiClassPortrait and PartyMemberFrame1.dfuiClassPortrait)
+        set("Player","classPortrait",false)
+        assert(not PlayerFrame.dfuiClassPortrait and not TargetFrame.dfuiClassPortrait and PartyMemberFrame1.dfuiClassPortrait)
+        hud:RefreshOptions({PlayerFrame=defaults,TargetFrame=icon,TargetofTargetFrame=icon})
+        assert(TargetFrame.dfuiClassPortrait and not PlayerFrame.dfuiClassPortrait and not PartyMemberFrame1.dfuiClassPortrait)
+        UnitIsPlayer=noop
+        DFUI.UpdatePortraits(TargetFrame)
+        assert(not TargetFrame.dfuiClassPortrait and TargetFrame.portrait.tex[1]=="target")
+        UnitIsPlayer=function() return true end
+        PartyMemberFrame1=actual
+        hud:RefreshOptions({})
+        set("Player","classPortrait",true)
+        log("PASS: independent player, target, ToT, party overrides and target NPC fallback")
         this=tot
         TargetofTarget_OnUpdate(.01)
         assert(strfind(tot.portrait.tex[1],"Classes") and tot.portrait.uv[3]==.25)
@@ -1684,6 +1703,64 @@ do
     assert(PetActionButton1Icon.uv[1]==0)
     token=false PetActionBar_Update()
     assert(PetActionButton1Icon.uv[1]==4/64)
+    do
+        local hud,ctl=DFUI.hudParts,DFUI.hudBars
+        local prevBonus,prevHas,prevMulti=GetBonusBarOffset,HasAction,db.Bars.multiBarOneShow
+        local offset=0
+        GetBonusBarOffset=function() return offset end
+        HasAction=function(id) return id==1 end
+        local watch=find("Bars","PLAYER_REGEN_DISABLED")
+        local a,b=ActionButton1,BonusActionButton1
+        local function observe(button)
+            function button:SetAlpha(v) self.opacity=v end
+            function button:EnableMouse(v) self.mouse=v end
+            function button:IsMouseEnabled() return true end
+        end
+        observe(a) observe(b) observe(ActionButton12)
+        -- Previously saved styles must not override Dragonflight or discard layout controls.
+        local parts={DFUI_MainBar={x=0,y=0,scale=1,skin=2,buttons=8,visibility=2,empty=3},
+            MultiBarBottomLeft={x=0,y=0,scale=1,visibility=3,empty=2},
+            DFUI_ShapeshiftBar={x=0,y=0,scale=1,visibility=4},
+            DFUI_PetBar={x=0,y=0,scale=1,visibility=2}}
+        set("Bars","multiBarOneShow",true)
+        fire(watch,"PLAYER_REGEN_ENABLED")
+        local saved=hud:Validate(parts)
+        assert(saved.DFUI_MainBar.skin==nil and parts.DFUI_MainBar.skin==2)
+        hud:RefreshOptions(saved)
+        assert(strfind(DFUI_LeftGryphon.tex[1],"GryphonNew") and strfind(DFUI_RightGryphon.tex[1],"GryphonNew"))
+        assert(DFUI_LeftGryphon:GetHeight()==180*db.Bars.gryphoonScale)
+        assert(strfind(DFUI_ActionButtonBg1.tex[1],"HDActionBarBtn.tga",1,true))
+        for _,rim in ipairs({a.DFUI_BorderOverlay,b.DFUI_BorderOverlay,MultiBarBottomLeftButton1.DFUI_BorderOverlay,
+            PetActionButton1.DFUI_BorderOverlay,ShapeshiftButton1.DFUI_BorderOverlay,ctl.buttons[MultiBarBottomLeftButton1].rim}) do
+            assert(strfind(rim.tex[1],"border.blp",1,true))
+        end
+        assert(not DFUI_PetBar:IsShown() and not DFUI_ShapeshiftBar:IsShown() and MultiBarBottomLeft:IsShown())
+        assert(a.opacity==0 and b.opacity==0 and not a.mouse and not b.mouse and not DFUI_GryphonContainer:IsShown())
+        assert(ctl.buttons[MultiBarBottomLeftButton1].back:IsShown())
+        offset=1
+        fire(find("Bars","UPDATE_BONUS_ACTIONBAR"),"UPDATE_BONUS_ACTIONBAR")
+        assert(not a.mouse and not b.mouse)
+        fire(watch,"PLAYER_REGEN_DISABLED")
+        assert(not a.mouse and b.mouse and DFUI_GryphonContainer:IsShown() and DFUI_PetBar:IsShown())
+        assert(not MultiBarBottomLeft:IsShown() and not DFUI_ShapeshiftBar:IsShown())
+        assert(not ActionButton12.mouse and not DFUI_ActionButtonBg12:IsShown())
+        offset=0
+        fire(find("Bars","UPDATE_BONUS_ACTIONBAR"),"UPDATE_BONUS_ACTIONBAR")
+        assert(a.mouse and a.opacity==db.Bars.mainBarAlpha and not ActionButton12.mouse)
+        this=a page=2 ActionButton_Update()
+        assert(not DFUI_ActionButtonBg1:IsShown() and not a.DFUI_BorderOverlay:IsShown())
+        page=1 ActionButton_Update()
+        assert(DFUI_ActionButtonBg1:IsShown() and a.DFUI_BorderOverlay:IsShown())
+        fire(watch,"PLAYER_REGEN_ENABLED")
+        assert(not a.mouse and not b.mouse and MultiBarBottomLeft:IsShown())
+        hud:RefreshOptions({})
+        assert(a.mouse and b.mouse and ActionButton12.mouse and DFUI_ActionButtonBg12:IsShown())
+        assert(not ctl.buttons[MultiBarBottomLeftButton1].back:IsShown() and DFUI_ShapeshiftBar:IsShown())
+        assert(strfind(DFUI_LeftGryphon.tex[1],"GryphonNew"))
+        set("Bars","multiBarOneShow",prevMulti)
+        GetBonusBarOffset,HasAction=prevBonus,prevHas
+        log("PASS: Dragonflight fallback for old layouts, empty/paged slots, limits, combat, form switch and mouse restore")
+    end
     GetActionText,GetPetActionInfo,ActionButton_GetPagedID=oldText,oldPet,oldSlot
     ActionButton_Update,ShapeshiftBar_UpdateState,PetActionBar_Update=oldAction,oldShape,oldUpdate
     log("PASS: eight icon families, paged macro, empty, external art, forms and pet tokens")
@@ -2157,6 +2234,15 @@ do
                 local shift=n==0 and 0 or rows*(size+gap)+math.max(0,5-gap)
                 assert(icon.point[5]==firstY-shift,"party debuff group gap")
             end
+            UnitBuff=function(u,i) if u=="party2" and i<=4 then return "buff"..i end end
+            local base=DFUI.tempDB.Auras
+            local x=base.partyAuraX
+            DFUI:PreviewAuraLayout({partyAuraX=42,partyAuraSize=25,partyAuraSpacing=3,partyAurasPerRow=3})
+            assert(DFUI_AuraAnchor_Party2.point[4]==42 and icon.point[5]==firstY-58)
+            fire(scanner,"UNIT_AURA","party2")
+            assert(icon.point[5]==firstY-58 and icon:GetWidth()==25 and base.partyAuraSize==size and base.partyAuraX==x)
+            DFUI:PreviewAuraLayout(nil)
+            assert(icon:GetWidth()==size and icon.point[5]==firstY-(size+gap)-math.max(0,5-gap))
             UnitBuff=buff
             UnitDebuff=debuff
             fire(scanner,"UNIT_AURA","party2")
@@ -2457,75 +2543,5 @@ do
     set("Auras","buffBarSize",25)
     DFUI_Libs.libtipscan.GetScanner=scan
     log("PASS: buff collapse, 90s boundary, auto reveal, ordering, cancellation, extra slots and debuffs")
-end
-do
-    local orig,oldHp,oldHpMax,oldMp,oldMpMax,oldType=CreateFrame,UnitHealth,UnitHealthMax,UnitMana,UnitManaMax,UnitPowerType
-    local colors=DFUI.powerColors
-    function CreateFrame(kind,name,...)
-        local f=orig(kind,name,unpack(arg))
-        function f:CreateTexture(_,layer)
-            local t=track(orig("Texture"))
-            t.layer=layer
-            function t:SetTexCoord(...) self.uv=arg end
-            return t
-        end
-        return f
-    end
-    local hp,mp,cap,pt=80,60,100,0
-    UnitHealth=function() return hp end
-    UnitHealthMax=function() return 100 end
-    UnitMana=function() return mp end
-    UnitManaMax=function() return cap end
-    UnitPowerType=function() return pt end
-    db.Orbs.enabled=true
-    runModule("Orbs")
-    local f=find("Orbs","UNIT_MANA")
-    local h,m=DFUI_HealthOrb,DFUI_ManaOrb
-    fire(f,"PLAYER_ENTERING_WORLD")
-    assert(h.gloss.alpha==.35 and h.lowGlow.layer=="BACKGROUND")
-    for _,ev in ipairs({"UNIT_MAXMANA","UNIT_MAXENERGY","UNIT_MAXRAGE"}) do
-        assert(rawget(f,ev))
-        cap=cap+100
-        fire(f,ev,"player")
-        assert(m.text:GetText()==math.floor(mp/cap*100).."%")
-    end
-    cap=200 fire(f,"UNIT_MAXMANA","player")
-    assert(m.text:GetText()=="30%")
-    set("Orbs","showText",false)
-    hp,mp=15,100
-    fire(f,"UNIT_HEALTH","player") fire(f,"UNIT_MANA","player")
-    set("Orbs","showText",true)
-    assert(h.text:GetText()=="15%" and m.text:GetText()=="50%" and f:GetScript("OnUpdate"))
-    set("Orbs","showOrbs",false)
-    hp=80 fire(f,"UNIT_HEALTH","player")
-    hp=5 fire(f,"UNIT_HEALTH","player")
-    assert(not h.lowGlow:IsShown() and not f:GetScript("OnUpdate"))
-    set("Orbs","showOrbs",true)
-    assert(h.lowGlow:IsShown() and f:GetScript("OnUpdate"))
-    for pct=0,100 do
-        hp=pct fire(f,"UNIT_HEALTH","player")
-        assert(h.fill:IsShown()==(pct>0))
-        if pct>0 then
-            local height=(15+226*pct/100)/256
-            assert(math.abs(h.fill.h-150*height)<.0001 and math.abs(h.fill.uv[3]-(1-height))<.0001)
-        end
-    end
-    DFUI.powerColors={[0]={.1,.5,.9},[3]={.9,.8,.2}}
-    DFUI:TriggerCallback("Colors_colorRefresh_changed",true)
-    assert(m.fill.tint[1]==.1)
-    -- All 101 values above arrived before a single draw. The low point
-    -- must survive the first draw, then release its animation after recovery.
-    local clock=GetTime
-    local later=clock()+.3
-    GetTime=function() return later end
-    this,arg1=f,.3
-    assert(h.lowGlow:IsShown() and f:GetScript("OnUpdate"))()
-    GetTime=clock
-    assert(not h.lowGlow:IsShown())
-    pt=3 fire(f,"UNIT_DISPLAYPOWER","player")
-    assert(m.fill.tint[1]==.9 and not f:GetScript("OnUpdate"))
-    DFUI.powerColors=colors
-    CreateFrame,UnitHealth,UnitHealthMax,UnitMana,UnitManaMax,UnitPowerType=orig,oldHp,oldHpMax,oldMp,oldMpMax,oldType
-    log("PASS: orb 0-100 fill, power caps, tint, restored text and hidden glow")
 end
 end

@@ -701,7 +701,7 @@ end
 if auraFault then
     verify(injections==1,"missing or repeated aura failure")
     if key~="button" then
-        verify(not rawget(DFUI,"RefreshTargetAuras") and not rawget(DFUI,"RefreshPartyAuras") and not after.Auras.update
+        verify(not rawget(DFUI,"PreviewAuraLayout") and not rawget(DFUI,"RefreshTargetAuras") and not rawget(DFUI,"RefreshPartyAuras") and not after.Auras.update
             and not after.Auras.UNIT_AURA and not DFUI_Libs.libdebuff.started,"retained failed unit aura state")
         verify(not DFUI_AuraAnchor_Target and not DFUI_PlayerAuras,"failed aura anchor still published")
         verify(not DFUI_Libs.libdebuff.onCastReverted and not DFUI_Libs.libdebuff.onExactAura and not DFUI_Libs.libdebuff.onAuraUpdate

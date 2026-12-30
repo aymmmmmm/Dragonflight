@@ -25,7 +25,6 @@ return function(sw,log,emit,tick,frames,verify,units,hero,tank,healer,a,b,on,sel
         DFUI:SetTempDB("Assist","masterOn",true)
         DFUI:SetTempDB("Assist","safeHealth",true)
     end
-    if on.Orbs then DFUI:SetTempDB("Orbs","showOrbs",true) end
     if on.TargetCast then DFUI:SetTempDB("TargetCast","showBar",true) end
     if on.Auras then DFUI:SetTempDB("Auras","playerDebuffs",true) end
     local spell="Test100"
@@ -62,7 +61,6 @@ return function(sw,log,emit,tick,frames,verify,units,hero,tank,healer,a,b,on,sel
             local cell=R.units.raid1
             verify(cell and R:Valid(cell) and cell.hp.val==n and (not not cell.status)==(n==0),stage.." raid")
         end
-        if on.Orbs then verify(string.find(DFUI_HealthOrb.tipValue,"^"..n.." / 1000 "),stage.." orb") end
     end
     local function alert(want)
         if on.Ui then verify((not not DFUI.lowHpWarnFrame:IsShown())==want,"UI low health") end

@@ -583,7 +583,6 @@ DFUI:NewMod("Gui-elem", 3, function()
             ["Bars"]    = {7, 1},
             ["RangeIndicator"]    = {7, 2},
             ["Cooldowns"] = {7, 3},
-            ["Orbs"]    = {7, 4},
             ["ComboPoints"] = {7, 5},
             ["Bags"]    = {8, 1},
             ["Cast"]    = {9, 1},
@@ -809,7 +808,6 @@ DFUI:NewMod("Gui-elem", 3, function()
             ["Bars"]    = "动作条",
             ["RangeIndicator"] = "距离指示器",
             ["Cooldowns"] = "冷却数字",
-            ["Orbs"]    = "血球/蓝球",
         }
 
         local barHeadings={

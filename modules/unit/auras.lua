@@ -147,15 +147,23 @@ local function buildAuras(roots)
         Curse   = {0.6, 0.0, 1.0},
     }
 
+    -- Only the six layout fields per unit have an edit-mode override.
+    -- Live aura events continue to resolve their own units, icons and timers.
+    local draft
+    local function layout(key)
+        if draft and draft[key]~=nil then return draft[key] end
+        return DFUI:GetTempDB("Auras",key)
+    end
+
     -- Per-unit appearance getters
     local function GetAuraSize(prefix)
-        return DFUI:GetTempDB("Auras", prefix .. "AuraSize") or 20
+        return layout(prefix .. "AuraSize") or 20
     end
     local function GetAuraSpacing(prefix)
-        return DFUI:GetTempDB("Auras", prefix .. "AuraSpacing") or 2
+        return layout(prefix .. "AuraSpacing") or 2
     end
     local function GetAurasPerRow(prefix)
-        return DFUI:GetTempDB("Auras", prefix .. "AurasPerRow") or 5
+        return layout(prefix .. "AurasPerRow") or 5
     end
 
     -- reference to libdebuff (loaded via libs/libdebuff.lua)
@@ -657,7 +665,7 @@ local function buildAuras(roots)
     end
 
     local function GetTimerFontSize(prefix)
-        return DFUI:GetTempDB("Auras", prefix .. "TimerFontSize") or 8
+        return layout(prefix .. "TimerFontSize") or 8
     end
 
     local ApplyTimerColor = DFUI.Typography.AuraColor
@@ -1229,8 +1237,8 @@ local function buildAuras(roots)
     end
     local partyAnchors = {}
     local function PositionPartyAnchors()
-        local x=DFUI:GetTempDB("Auras","partyAuraX") or 30
-        local y=DFUI:GetTempDB("Auras","partyAuraY") or -2
+        local x=layout("partyAuraX") or 30
+        local y=layout("partyAuraY") or -2
         local follow
         if DFUI.PartyArt.active then x,y,follow=DFUI.PartyArt.AuraPoint(x,y) end
         for i=1,4 do
@@ -1313,15 +1321,19 @@ local function buildAuras(roots)
     -- Layout helpers (compact - no gaps between visible icons)
     -------------------------------------------------------------------
 
-    local function LayoutAuras(buttons, anchor, anchorPoint, relPoint, xOff, yOff, growRight, iconSize, iconSpacing, perRow, extraRowOffset)
+    local function LayoutAuras(buttons, anchor, anchorPoint, relPoint, xOff, yOff, growRight, iconSize, iconSpacing, perRow, extraRowOffset, hud)
+        local limit=hud and hud.limit
+        local detached=hud and (hud.x~=0 or hud.y~=0)
         local step = iconSize + iconSpacing
         local visCount = 0
         for i = 1, 16 do
-            if buttons[i]:IsShown() then
+            if limit and visCount>=limit then buttons[i]:Hide()
+            elseif buttons[i]:IsShown() then
                 local row = math.floor(visCount / perRow) + (extraRowOffset or 0)
                 local col = math.mod(visCount, perRow)
                 local colOff = growRight and (col * step) or (-col * step)
                 buttons[i]:ClearAllPoints()
+                buttons[i].hudDetached=detached
                 buttons[i]:SetPoint(anchorPoint, anchor, relPoint, colOff + xOff, -row * step + yOff)
                 visCount = visCount + 1
             end
@@ -1334,6 +1346,11 @@ local function buildAuras(roots)
     -------------------------------------------------------------------
 
     local function UpdateBuffs(data, anchor, anchorPoint, relPoint, xOff, yOff, growRight, showTimer, iconSize, iconSpacing, perRow, timerStyle, timerFontSize)
+        local hud=data.buffHUD
+        if hud then
+            iconSize,iconSpacing,perRow=iconSize*hud.scale,hud.gap or iconSpacing,hud.per or perRow
+            xOff,yOff=xOff+hud.x,yOff+hud.y
+        end
         local visible = 0
         local guid = nil
         local texToSpell = {}
@@ -1489,12 +1506,17 @@ local function buildAuras(roots)
             end
         end
         if visible > 0 then
-            LayoutAuras(data.buffs, anchor, anchorPoint, relPoint, xOff, yOff, growRight, iconSize, iconSpacing, perRow)
+            LayoutAuras(data.buffs, anchor, anchorPoint, relPoint, xOff, yOff, growRight, iconSize, iconSpacing, perRow, nil, hud)
         end
         return visible
     end
 
     local function UpdateDebuffs(data, anchor, anchorPoint, relPoint, xOff, yOff, growRight, extraRowOffset, showTimer, iconSize, iconSpacing, perRow, timerStyle, timerFontSize, showSpiral)
+        local hud=data.debuffHUD
+        if hud then
+            iconSize,iconSpacing,perRow=iconSize*hud.scale,hud.gap or iconSpacing,hud.per or perRow
+            xOff,yOff=xOff+hud.x,yOff+hud.y
+        end
         if showTimer == nil then showTimer = true end
         extraRowOffset = extraRowOffset or 0
         timerStyle = timerStyle or "White + Red"
@@ -1646,16 +1668,21 @@ local function buildAuras(roots)
                 btn.debuffName,btn.timerStart,btn.timerDuration=nil,nil,nil
             end
         end
-        LayoutAuras(data.debuffs, anchor, anchorPoint, relPoint, xOff, yOff, growRight, iconSize, iconSpacing, perRow, extraRowOffset)
+        LayoutAuras(data.debuffs, anchor, anchorPoint, relPoint, xOff, yOff, growRight, iconSize, iconSpacing, perRow, extraRowOffset, hud)
     end
 
     -- Only separate populated groups. Keep the first debuff at the anchor when no buffs are visible.
-    local function DebuffOffset(rows, size, spacing)
+    local function DebuffOffset(rows, size, spacing, data)
+        local buff=data.buffHUD
+        local debuff=data.debuffHUD
+        if debuff and (debuff.x~=0 or debuff.y~=0) then return 0 end
+        if buff then size,spacing=size*buff.scale,buff.gap or spacing end
         if rows == 0 then return 0 end
         return rows * (size + spacing) + math.max(0, 5 - spacing)
     end
 
     local function CountVisibleBuffRows(data, perRow)
+        if data.buffHUD then perRow=data.buffHUD.per or perRow end
         if not data.buffs then return 0 end
         local count = 0
         for i = 1, 16 do
@@ -1698,13 +1725,13 @@ local function buildAuras(roots)
     -------------------------------------------------------------------
 
     local function UpdatePlayerAuras()
-        local showBuffs = DFUI:GetTempDB("Auras", "playerBuffs")
-        local showDebuffs = DFUI:GetTempDB("Auras", "playerDebuffs")
-        local showBuffTimer = DFUI:GetTempDB("Auras", "playerShowBuffTimer")
-        local showDebuffTimer = DFUI:GetTempDB("Auras", "playerShowDebuffTimer")
-        local growRight = DFUI:GetTempDB("Auras", "playerGrowRight")
+        local showBuffs = layout("playerBuffs")
+        local showDebuffs = layout("playerDebuffs")
+        local showBuffTimer = layout("playerShowBuffTimer")
+        local showDebuffTimer = layout("playerShowDebuffTimer")
+        local growRight = layout("playerGrowRight")
         if growRight == nil then growRight = true end
-        local showSpiral = DFUI:GetTempDB("Auras", "playerShowSpiral")
+        local showSpiral = layout("playerShowSpiral")
         if showSpiral == nil then showSpiral = true end
         local sz = GetAuraSize("player")
         local sp = GetAuraSpacing("player")
@@ -1721,7 +1748,7 @@ local function buildAuras(roots)
         local buffRows = showBuffs and CountVisibleBuffRows(unitData.player, pr) or 0
 
         if showDebuffs then
-            UpdateDebuffs(unitData.player, playerAnchor, "TOPLEFT", "TOPLEFT", 0, -DebuffOffset(buffRows, sz, sp), growRight, 0, showDebuffTimer, sz, sp, pr, tStyle, tSize, showSpiral)
+            UpdateDebuffs(unitData.player, playerAnchor, "TOPLEFT", "TOPLEFT", 0, -DebuffOffset(buffRows, sz, sp, unitData.player), growRight, 0, showDebuffTimer, sz, sp, pr, tStyle, tSize, showSpiral)
         else
             for i = 1, 16 do unitData.player.debuffs[i]:Hide() end
         end
@@ -1745,13 +1772,13 @@ local function buildAuras(roots)
             if exists then libdebuff:Snapshot("target",guid,true,true) end
         elseif rosterOnly then return end
         libdebuff.targetTimerChanged=nil
-        local showBuffs = DFUI:GetTempDB("Auras", "targetBuffs")
-        local showDebuffs = DFUI:GetTempDB("Auras", "targetDebuffs")
-        local showBuffTimer = DFUI:GetTempDB("Auras", "targetShowBuffTimer")
-        local showDebuffTimer = DFUI:GetTempDB("Auras", "targetShowDebuffTimer")
-        local growRight = DFUI:GetTempDB("Auras", "targetGrowRight")
+        local showBuffs = layout("targetBuffs")
+        local showDebuffs = layout("targetDebuffs")
+        local showBuffTimer = layout("targetShowBuffTimer")
+        local showDebuffTimer = layout("targetShowDebuffTimer")
+        local growRight = layout("targetGrowRight")
         if growRight == nil then growRight = false end
-        local showSpiral = DFUI:GetTempDB("Auras", "targetShowSpiral")
+        local showSpiral = layout("targetShowSpiral")
         if showSpiral == nil then showSpiral = true end
         local sz = GetAuraSize("target")
         local sp = GetAuraSpacing("target")
@@ -1768,7 +1795,7 @@ local function buildAuras(roots)
         local buffRows = showBuffs and CountVisibleBuffRows(unitData.target, pr) or 0
 
         if showDebuffs then
-            UpdateDebuffs(unitData.target, targetAnchor, "TOPRIGHT", "TOPRIGHT", 0, -(DFUI.targetCastSpace or 0) - DebuffOffset(buffRows, sz, sp), growRight, 0, showDebuffTimer, sz, sp, pr, tStyle, tSize, showSpiral)
+            UpdateDebuffs(unitData.target, targetAnchor, "TOPRIGHT", "TOPRIGHT", 0, -(DFUI.targetCastSpace or 0) - DebuffOffset(buffRows, sz, sp, unitData.target), growRight, 0, showDebuffTimer, sz, sp, pr, tStyle, tSize, showSpiral)
         else
             for i = 1, 16 do unitData.target.debuffs[i]:Hide() end
         end
@@ -1796,13 +1823,13 @@ local function buildAuras(roots)
     end
 
     local function UpdatePetAuras()
-        local showBuffs = DFUI:GetTempDB("Auras", "petBuffs")
-        local showDebuffs = DFUI:GetTempDB("Auras", "petDebuffs")
-        local showBuffTimer = DFUI:GetTempDB("Auras", "petShowBuffTimer")
-        local showDebuffTimer = DFUI:GetTempDB("Auras", "petShowDebuffTimer")
-        local growRight = DFUI:GetTempDB("Auras", "petGrowRight")
+        local showBuffs = layout("petBuffs")
+        local showDebuffs = layout("petDebuffs")
+        local showBuffTimer = layout("petShowBuffTimer")
+        local showDebuffTimer = layout("petShowDebuffTimer")
+        local growRight = layout("petGrowRight")
         if growRight == nil then growRight = true end
-        local showSpiral = DFUI:GetTempDB("Auras", "petShowSpiral")
+        local showSpiral = layout("petShowSpiral")
         if showSpiral == nil then showSpiral = true end
         local sz = GetAuraSize("pet")
         local sp = GetAuraSpacing("pet")
@@ -1819,7 +1846,7 @@ local function buildAuras(roots)
         local buffRows = showBuffs and CountVisibleBuffRows(unitData.pet, pr) or 0
 
         if showDebuffs and UnitExists("pet") then
-            UpdateDebuffs(unitData.pet, petAnchor, "TOPLEFT", "TOPLEFT", 0, -DebuffOffset(buffRows, sz, sp), growRight, 0, showDebuffTimer, sz, sp, pr, tStyle, tSize, showSpiral)
+            UpdateDebuffs(unitData.pet, petAnchor, "TOPLEFT", "TOPLEFT", 0, -DebuffOffset(buffRows, sz, sp, unitData.pet), growRight, 0, showDebuffTimer, sz, sp, pr, tStyle, tSize, showSpiral)
         else
             for i = 1, 16 do unitData.pet.debuffs[i]:Hide() end
         end
@@ -1832,7 +1859,7 @@ local function buildAuras(roots)
     do
         local _,class=UnitClass("player")
         local function enabled()
-            return DFUI.PartyArt and DFUI.PartyArt.active and not DFUI.tempDB.Auras.partyEnhanced
+            return DFUI.PartyArt and DFUI.PartyArt.active and not layout("partyEnhanced")
         end
         stock.enabled=enabled
 
@@ -2107,13 +2134,13 @@ local function buildAuras(roots)
             return
         end
 
-        local showBuffs = DFUI:GetTempDB("Auras", "partyBuffs")
-        local showDebuffs = DFUI:GetTempDB("Auras", "partyDebuffs")
-        local showBuffTimer = DFUI:GetTempDB("Auras", "partyShowBuffTimer")
-        local showDebuffTimer = DFUI:GetTempDB("Auras", "partyShowDebuffTimer")
-        local growRight = DFUI:GetTempDB("Auras", "partyGrowRight")
+        local showBuffs = layout("partyBuffs")
+        local showDebuffs = layout("partyDebuffs")
+        local showBuffTimer = layout("partyShowBuffTimer")
+        local showDebuffTimer = layout("partyShowDebuffTimer")
+        local growRight = layout("partyGrowRight")
         if growRight == nil then growRight = true end
-        local showSpiral = DFUI:GetTempDB("Auras", "partyShowSpiral")
+        local showSpiral = layout("partyShowSpiral")
         if showSpiral == nil then showSpiral = true end
         local sz = GetAuraSize("party")
         local sp = GetAuraSpacing("party")
@@ -2150,7 +2177,7 @@ local function buildAuras(roots)
             local buffRows = showBuffs and CountVisibleBuffRows(partyData[idx], pr) or 0
 
             if showDebuffs and exists then
-                UpdateDebuffs(partyData[idx], partyAnchors[idx], "TOPLEFT", "TOPLEFT", 0, -DebuffOffset(buffRows, sz, sp), growRight, 0, showDebuffTimer, sz, sp, pr, tStyle, tSize, showSpiral)
+                UpdateDebuffs(partyData[idx], partyAnchors[idx], "TOPLEFT", "TOPLEFT", 0, -DebuffOffset(buffRows, sz, sp, partyData[idx]), growRight, 0, showDebuffTimer, sz, sp, pr, tStyle, tSize, showSpiral)
             else
                 for i = 1, 16 do
                     if partyData[idx].debuffs[i] and partyData[idx].debuffs[i]:IsShown() then partyData[idx].debuffs[i]:Hide() end
@@ -2258,22 +2285,22 @@ local function buildAuras(roots)
         partyDebuffTimer = false, partyDebuffs = false,
     }
     local function RefreshTimerSettings()
-        timerSettings.playerBuffTimer = DFUI:GetTempDB("Auras", "playerShowBuffTimer")
-        timerSettings.playerBuffs = DFUI:GetTempDB("Auras", "playerBuffs")
-        timerSettings.playerDebuffTimer = DFUI:GetTempDB("Auras", "playerShowDebuffTimer")
-        timerSettings.playerDebuffs = DFUI:GetTempDB("Auras", "playerDebuffs")
-        timerSettings.targetBuffTimer = DFUI:GetTempDB("Auras", "targetShowBuffTimer")
-        timerSettings.targetBuffs = DFUI:GetTempDB("Auras", "targetBuffs")
-        timerSettings.targetDebuffTimer = DFUI:GetTempDB("Auras", "targetShowDebuffTimer")
-        timerSettings.targetDebuffs = DFUI:GetTempDB("Auras", "targetDebuffs")
-        timerSettings.petBuffTimer = DFUI:GetTempDB("Auras", "petShowBuffTimer")
-        timerSettings.petBuffs = DFUI:GetTempDB("Auras", "petBuffs")
-        timerSettings.petDebuffTimer = DFUI:GetTempDB("Auras", "petShowDebuffTimer")
-        timerSettings.petDebuffs = DFUI:GetTempDB("Auras", "petDebuffs")
-        timerSettings.partyBuffTimer = DFUI:GetTempDB("Auras", "partyShowBuffTimer")
-        timerSettings.partyBuffs = DFUI:GetTempDB("Auras", "partyBuffs")
-        timerSettings.partyDebuffTimer = DFUI:GetTempDB("Auras", "partyShowDebuffTimer")
-        timerSettings.partyDebuffs = DFUI:GetTempDB("Auras", "partyDebuffs")
+        timerSettings.playerBuffTimer = layout("playerShowBuffTimer")
+        timerSettings.playerBuffs = layout("playerBuffs")
+        timerSettings.playerDebuffTimer = layout("playerShowDebuffTimer")
+        timerSettings.playerDebuffs = layout("playerDebuffs")
+        timerSettings.targetBuffTimer = layout("targetShowBuffTimer")
+        timerSettings.targetBuffs = layout("targetBuffs")
+        timerSettings.targetDebuffTimer = layout("targetShowDebuffTimer")
+        timerSettings.targetDebuffs = layout("targetDebuffs")
+        timerSettings.petBuffTimer = layout("petShowBuffTimer")
+        timerSettings.petBuffs = layout("petBuffs")
+        timerSettings.petDebuffTimer = layout("petShowDebuffTimer")
+        timerSettings.petDebuffs = layout("petDebuffs")
+        timerSettings.partyBuffTimer = layout("partyShowBuffTimer")
+        timerSettings.partyBuffs = layout("partyBuffs")
+        timerSettings.partyDebuffTimer = layout("partyShowDebuffTimer")
+        timerSettings.partyDebuffs = layout("partyDebuffs")
     end
     RefreshTimerSettings()
 
@@ -2762,8 +2789,8 @@ local function buildAuras(roots)
         local total = table.getn(buttons)
         local cols = perRow
         local rows = math.ceil(total / cols)
-        local size = BB_GetSetting("buffBarSize") or 25
-        local gap = BB_GetSetting("buffBarSpacing") or 5
+        local size = frame.hudIcon or BB_GetSetting("buffBarSize") or 25
+        local gap = frame.hudGap or BB_GetSetting("buffBarSpacing") or 5
 
         local slotIndex = 1
         for row = 0, rows - 1 do
@@ -2820,12 +2847,13 @@ local function buildAuras(roots)
     local function BB_UpdateBuffFrame(frame, perRow)
         local count, hideable = BB_CollectAuras(frame)
         local slots = math.max(frame.baseSlots, count)
+        if frame.hudLimit then slots=math.min(slots,frame.hudLimit) end
         if perRow or slots ~= frame.layoutSlots then
             BB_EnsureButtons(frame, slots)
             frame.layoutSlots = slots
-            BB_UpdateLayout(frame, frame.buttons, perRow or BB_GetSetting("buffBarPerRow") or 8)
+            BB_UpdateLayout(frame, frame.buttons, frame.hudPer or perRow or BB_GetSetting("buffBarPerRow") or 8)
         end
-        for i, btn in ipairs(frame.buttons) do BB_UpdateButton(btn, frame.visibleAuras[i]) end
+        for i, btn in ipairs(frame.buttons) do BB_UpdateButton(btn, i<=slots and frame.visibleAuras[i] or nil) end
         if frame.toggle then
             if hideable > 0 or frame.collapsed then frame.toggle:Show() else frame.toggle:Hide() end
         end
@@ -2983,6 +3011,20 @@ local function buildAuras(roots)
         buffBar.active = true
     end
 
+    local function placeDebuffs(spacing)
+        local f=buffBar.debuffFrame
+        local k=DFUI:UIParentToFrameScale(f)
+        spacing=spacing or BB_GetSetting("buffBarFrameSpacing") or 15
+        f:ClearAllPoints()
+        f:SetPoint("TOPRIGHT",buffBar.buffFrame,"BOTTOMRIGHT",(f.hudX or 0)*k,(f.hudY or 0)*k-spacing/(f.hudScale or 1))
+    end
+    local function placeWeapons(spacing)
+        local f=buffBar.weaponFrame
+        local k=DFUI:UIParentToFrameScale(f)
+        spacing=spacing or BB_GetSetting("buffBarFrameSpacing") or 15
+        f:ClearAllPoints()
+        f:SetPoint("TOPRIGHT",buffBar.debuffFrame,"BOTTOMRIGHT",(f.hudX or 0)*k,(f.hudY or 0)*k-spacing/(f.hudScale or 1))
+    end
     local function BB_Refresh()
         if not buffBar.active then return end
         local perRow = BB_GetSetting("buffBarPerRow") or 8
@@ -2999,15 +3041,9 @@ local function buildAuras(roots)
         end
 
         -- Update section spacing
-        local frameSpacing = BB_GetSetting("buffBarFrameSpacing") or 15
-        if buffBar.debuffFrame then
-            buffBar.debuffFrame:ClearAllPoints()
-            buffBar.debuffFrame:SetPoint("TOPRIGHT", buffBar.buffFrame, "BOTTOMRIGHT", 0, -frameSpacing)
-        end
-        if buffBar.weaponFrame then
-            buffBar.weaponFrame:ClearAllPoints()
-            buffBar.weaponFrame:SetPoint("TOPRIGHT", buffBar.debuffFrame, "BOTTOMRIGHT", 0, -frameSpacing)
-        end
+        local spacing=BB_GetSetting("buffBarFrameSpacing") or 15
+        if buffBar.debuffFrame then placeDebuffs(spacing) end
+        if buffBar.weaponFrame then placeWeapons(spacing) end
     end
 
     -------------------------------------------------------------------
@@ -3075,12 +3111,19 @@ local function buildAuras(roots)
     callbacks.buffBarShowSpiral = refreshBar
 
     -- 光环位置偏移 callbacks
-    callbacks.playerAuraX = function(v) RepositionAnchor(playerAnchor, PlayerFrame, "TOPLEFT", "TOPLEFT", v, DFUI:GetTempDB("Auras", "playerAuraY") or -68) end
-    callbacks.playerAuraY = function(v) RepositionAnchor(playerAnchor, PlayerFrame, "TOPLEFT", "TOPLEFT", DFUI:GetTempDB("Auras", "playerAuraX") or 100, v) end
-    callbacks.targetAuraX = function(v) RepositionAnchor(targetAnchor, TargetFrame, "TOPRIGHT", "TOPRIGHT", v, DFUI:GetTempDB("Auras", "targetAuraY") or -68) end
-    callbacks.targetAuraY = function(v) RepositionAnchor(targetAnchor, TargetFrame, "TOPRIGHT", "TOPRIGHT", DFUI:GetTempDB("Auras", "targetAuraX") or -100, v) end
-    callbacks.petAuraX = function(v) RepositionAnchor(petAnchor, PetFrame, "TOPLEFT", "BOTTOMLEFT", v, DFUI:GetTempDB("Auras", "petAuraY") or -2) end
-    callbacks.petAuraY = function(v) RepositionAnchor(petAnchor, PetFrame, "TOPLEFT", "BOTTOMLEFT", DFUI:GetTempDB("Auras", "petAuraX") or 30, v) end
+    local function positionUnit(prefix)
+        local x,y=layout(prefix.."AuraX"),layout(prefix.."AuraY")
+        if prefix=="player" then RepositionAnchor(playerAnchor,PlayerFrame,"TOPLEFT","TOPLEFT",x,y)
+        elseif prefix=="target" then RepositionAnchor(targetAnchor,TargetFrame,"TOPRIGHT","TOPRIGHT",x,y)
+        elseif prefix=="pet" then RepositionAnchor(petAnchor,PetFrame,"TOPLEFT","BOTTOMLEFT",x,y)
+        else PositionPartyAnchors() end
+    end
+    local refreshUnit={player=UpdatePlayerAuras,target=UpdateTargetAuras,pet=UpdatePetAuras,party=UpdatePartyAuras}
+    for _,unit in ipairs({"player","target","pet"}) do
+        local prefix=unit
+        callbacks[prefix.."AuraX"]=function() positionUnit(prefix) end
+        callbacks[prefix.."AuraY"]=callbacks[prefix.."AuraX"]
+    end
     callbacks.partyAuraX = function() if not registering then PositionPartyAnchors() end end
     callbacks.partyAuraY = callbacks.partyAuraX
 
@@ -3100,6 +3143,85 @@ local function buildAuras(roots)
     libdebuff.onExactAura=trackExact
     DFUI.RefreshTargetAuras=UpdateTargetAuras
     DFUI.RefreshPartyAuras=UpdatePartyAuras
+    if DFUI.hudParts then
+        local function bind(prefix,parent,title,harmful)
+            local party=prefix=="party"
+            local data=party and partyData[1] or unitData[prefix]
+            local group=harmful and "debuff" or "buff"
+            local buttons=data[group.."s"]
+            local point=prefix=="target" and "TOPRIGHT" or "TOPLEFT"
+            local label=harmful and "减益" or "增益"
+            local function gap() return GetAuraSpacing(prefix) end
+            local function per() return GetAurasPerRow(prefix) end
+            local function count()
+                local n=0
+                for _,b in ipairs(buttons) do if b:IsVisible() then n=n+1 end end
+                return n
+            end
+            local function grid(v)
+                local n=count()
+                local reverse=layout(prefix.."GrowRight")==false
+                return n>0 and n or math.min(6,v.limit or 16),v.per or per(),GetAuraSize(prefix)*v.scale,v.gap or gap(),reverse
+            end
+            local function offset(v)
+                if not harmful or v.x~=0 or v.y~=0 then return 0 end
+                local rows=CountVisibleBuffRows(data,per())
+                if rows==0 and count()==0 then
+                    local b=data.buffHUD
+                    rows=math.ceil(math.min(6,b and b.limit or 16)/(b and b.per or per()))
+                end
+                return -DebuffOffset(rows,GetAuraSize(prefix),gap(),data)
+            end
+            local key="Auras."..prefix
+            local visible=key..(harmful and "Debuffs" or "Buffs")
+            local timer=key..(harmful and "ShowDebuffTimer" or "ShowBuffTimer")
+            DFUI.hudParts:Bind({
+                id=prefix..(harmful and "Debuffs" or "Buffs"),category=4,parent=parent,
+                title=DFUI.L(title).." · "..DFUI.L(label),short=label,page=visible,enhanced=party,
+                settings=(party and "Auras.partyEnhanced " or "")..visible.." "..timer.." "..key.."TimerFontSize "..key.."ShowSpiral",
+                fields={{"gap","图标间距",gap,0,24},{"per","每行图标数",per,1,16},{"limit","显示上限",16,1,16}},
+                live=function() return count()>0 end,grid=grid,baseline=offset,
+                texture=harmful and "Interface\\Icons\\Spell_Shadow_ShadowWordPain" or "Interface\\Icons\\Spell_Holy_WordFortitude",
+                icons=function(a,get,z) return get("limit"),get("per"),GetAuraSize(prefix)*z,get("gap") end,
+                apply=function(x,y,s,v)
+                    if party then
+                        for i=1,4 do partyData[i][group.."HUD"]=v end
+                    else data[group.."HUD"]=v end
+                    refreshUnit[prefix]()
+                end,
+                rect=function(v,selected,a)
+                    local anchor=party and partyAnchors[1] or prefix=="target" and targetAnchor or prefix=="pet" and petAnchor or playerAnchor
+                    local y=v.y+offset(v)-(prefix=="target" and DFUI.targetCastSpace or 0)
+                    return DFUI.hudParts:GridRect(a,v,anchor,point,point,v.x,y)
+                end})
+        end
+        for _,harmful in ipairs({false,true}) do
+            bind("player","PlayerFrame","玩家框体",harmful)
+            bind("target","TargetFrame","目标框体",harmful)
+            bind("pet","PetFrame","宠物框体",harmful)
+            if partyAnchors[1] then bind("party","PartyMemberFrame1","小队框体",harmful) end
+        end
+    end
+    function DFUI:PreviewAuraLayout(values)
+        local previous=draft
+        draft=values
+        if not draft and not previous then return end
+        for prefix,refresh in pairs(refreshUnit) do
+            local function changed(field)
+                local key=prefix..field
+                local a,b
+                if previous then a=previous[key] end
+                if draft then b=draft[key] end
+                return a~=b
+            end
+            if changed("AuraX") or changed("AuraY") then positionUnit(prefix) end
+            if changed("AuraSize") or changed("AuraSpacing") or changed("AurasPerRow") or changed("GrowRight")
+                or changed("Buffs") or changed("Debuffs") or changed("ShowBuffTimer") or changed("ShowDebuffTimer")
+                or changed("ShowSpiral") or changed("TimerFontSize") or changed("Enhanced") then
+                refresh()
+            end
+        end
+    end
 
     -- The independent top-right rows must finish their first paint before
     -- taking either stock bar away. Failure here must not disable unit auras.
@@ -3113,6 +3235,62 @@ local function buildAuras(roots)
         buffBar={}
         DFUI:ReportError("Auras/BuffBar",err)
     elseif buffBar.active then
+        if DFUI.hudParts then
+            local f=buffBar.weaponFrame
+            local function per() return BB_GetSetting("buffBarPerRow") or 8 end
+            local function icon() return BB_GetSetting("buffBarSize") or 25 end
+            local function gap() return BB_GetSetting("buffBarSpacing") or 5 end
+            local deb=buffBar.debuffFrame
+            DFUI.hudParts:Bind({id="DFUI_BuffBar_Buffs",root=true,label="独立增益栏",
+                fields={{"limit","显示上限",32,1,32}},
+                apply=function(x,y,z,v)
+                    buffBar.buffFrame.hudLimit=v.limit
+                    BB_UpdateBuffFrame(buffBar.buffFrame,per())
+                end})
+            DFUI.hudParts:Bind({id="BuffBarDebuffs",short="减益",title=DFUI.L("独立增益栏").." · "..DFUI.L("减益"),
+                category=6,parent="DFUI_BuffBar_Buffs",page="Auras.buffBarShowDebuffs",
+                settings="Auras.buffBarShowDebuffs Auras.buffBarTimerFontSize Auras.buffBarShowSpiral",
+                fields={{"gap","图标间距",gap,0,24},{"per","每行图标数",per,1,16},{"limit","显示上限",32,1,32}},
+                texture="Interface\\Icons\\Spell_Shadow_ShadowWordPain",
+                icons=function(a,get,z) return get("limit"),get("per"),icon()*z,get("gap") end,
+                live=function() return deb.buttons[1]:IsVisible() end,
+                grid=function(v)
+                    local k=DFUI:UIParentToFrameScale(deb)
+                    local count=table.getn(deb.visibleAuras)
+                    return math.min(v.limit or 32,count>0 and count or 6),v.per or per(),icon()/k,(v.gap or gap())/k,true
+                end,
+                apply=function(x,y,z,v)
+                    deb.hudX,deb.hudY,deb.hudScale=x,y,z
+                    deb.hudLimit,deb.hudPer,deb.hudGap=v.limit,v.per,v.gap
+                    deb.hudDetached=x~=0 or y~=0 or z~=1 or v.gap or v.per or v.limit
+                    deb:SetScale(buffBar.buffFrame:GetScale()*z)
+                    BB_UpdateBuffFrame(deb,per())
+                    placeDebuffs()
+                end,
+                rect=function(v,selected,a)
+                    return DFUI.hudParts:GridRect(a,v,deb,"TOPRIGHT","TOPRIGHT",0,0)
+                end})
+            DFUI.hudParts:Bind({id="WeaponEnchants",label="临时附魔",category=4,parent="DFUI_BuffBar_Buffs",
+                page="Auras.buffBarShowWeapons",settings="Auras.buffBarShowWeapons",
+                fields={{"icon","图标大小",icon,8,64},{"gap","图标间距",gap,0,24}},
+                texture="Interface\\Icons\\INV_Weapon_ShortBlade_05",
+                icons=function(a,get,z) return 2,2,get("icon")*z,get("gap")*z end,
+                live=function() return f.buttons[1]:IsVisible() or f.buttons[2]:IsVisible() end,
+                grid=function(v)
+                    local k=DFUI:UIParentToFrameScale(f)
+                    return 2,2,(v.icon or icon())/k,(v.gap or gap())/k,true
+                end,
+                apply=function(x,y,z,v)
+                    f.hudX,f.hudY,f.hudScale,f.hudGap,f.hudIcon=x,y,z,v.gap,v.icon
+                    f.hudDetached=x~=0 or y~=0 or z~=1 or v.gap or v.icon
+                    f:SetScale(buffBar.buffFrame:GetScale()*z)
+                    BB_UpdateLayout(f,f.buttons,2)
+                    placeWeapons()
+                end,
+                rect=function(v,selected,a)
+                    return DFUI.hudParts:GridRect(a,v,f,"TOPRIGHT","TOPRIGHT",0,0)
+                end})
+        end
         if BuffFrame then
             BuffFrame:Hide()
             BuffFrame:UnregisterAllEvents()

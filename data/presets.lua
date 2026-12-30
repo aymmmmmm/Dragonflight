@@ -46,7 +46,7 @@ K.features={
 K.groups={
     Raid="raid",Nameplates="plates",Meter="meter",HealPredict="combat",Shield="combat",Auras="combat",
     TargetCast="combat",Focus="combat",Cast="combat",Cooldowns="combat",Player="units",Target="units",Mini="units",
-    Bars="bars",Orbs="bars",ComboPoints="bars",RangeIndicator="bars",Bags="bags",Items="bags",Chat="chat",
+    Bars="bars",ComboPoints="bars",RangeIndicator="bars",Bags="bags",Items="bags",Chat="chat",
     _FramePos="layout",["GUI-Dragonflight"]="fonts",
 }
 K.common={}
@@ -102,7 +102,7 @@ local modules={
     TargetCast="目标施法条",HealPredict="治疗预读",Shield="护盾",Auras="光环",Bars="动作条",Cast="施法条",
     Items="物品",ComboPoints="连击点",Meter="统计窗口",Plan="预设",Owner="接管",_FramePos="框体位置",
     ["GUI-Dragonflight"]="字体与字号",Assist="辅助功能",Loot="拾取",Focus="焦点",Cooldowns="冷却",
-    Collector="按钮收纳",Map="小地图",Micro="微型菜单",Mini="队伍",Orbs="资源球",Tooltip="提示框",Ui="界面",WorldMap="世界地图",
+    Collector="按钮收纳",Map="小地图",Micro="微型菜单",Mini="队伍",Tooltip="提示框",Ui="界面",WorldMap="世界地图",
 }
 local fields={enabled="启用",width="宽度",height="高度",role="职责",scene="场景",class="职业",classHints="职业提示",
     layout="布局",mode="模式",visibility="显示",prediction="治疗预读",dispel="驱散",buffs="增益",debuffs="减益",

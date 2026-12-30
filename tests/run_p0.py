@@ -182,7 +182,7 @@ class Run:
             return
         roster = (self.log / "p0_modules-zhCN-gates-Dragonflight.toc.log").read_text(encoding="utf-8")
         names = roster.strip().split("\t")[-1].split(",")
-        if not len(names) == len(set(names)) == 65 or not all(n.isalnum() for n in names):
+        if not len(names) == len(set(names)) == 64 or not all(n.isalnum() for n in names):
             raise RuntimeError("Unknown module list")
         self.results["modules"] = names
         cases = [(mode, name) for mode in ("only", "except") for name in names]
@@ -256,13 +256,13 @@ class Run:
         # Underscores delimit whole module names. None selects only core/settings.
         isolated = (
             "None", "Player", "Target", "Mini",
-            "Focus", "Raid", "Ui", "Orbs",
+            "Focus", "Raid", "Ui",
             "Assist", "Cast", "TargetCast", "HealPredict",
             "Shield", "Nameplates", "Auras", "Player_HealPredict",
             "Target_HealPredict", "Focus_HealPredict", "Raid_HealPredict", "Cast_HealPredict",
             "TargetCast_Nameplates", "Player_Shield", "Assist_Ui", "Target_Auras",
-            "Raid_Mini", "TargetCast_Focus_Raid_HealPredict", "Orbs_Assist_Ui", "Nameplates_Auras",
-            "Player_Orbs_Shield", "Player_Target_Focus_Mini_Raid", "Auras_TargetCast", "Raid_HealPredict_Focus",
+            "Raid_Mini", "TargetCast_Focus_Raid_HealPredict", "Assist_Ui_Auras", "Nameplates_Auras",
+            "Player_Auras_Shield", "Player_Target_Focus_Mini_Raid", "Auras_TargetCast", "Raid_HealPredict_Focus",
         )
         # One copy of each TOC / API / dispatch order combination remains
         # loaded for the entire session. Rotate locales across those eight runs.
@@ -314,7 +314,7 @@ class Run:
             self.results["skipped"].append("Windows upgrade and rollback")
 
     def settings(self):
-        self.batch(self.lua("import_consent", lang, font, "orbs", mode, marker="PASS visual-only default")
+        self.batch(self.lua("import_consent", lang, font, "all", mode, marker="PASS visual-only default")
                    for lang in LANGS for font, mode in (("0.7","main"),("1.5","fix")))
         for runner, dest, extra in (("run_settings_v2", "settings", ["--regression"]),
                                     ("run_presets", "presets", [])):

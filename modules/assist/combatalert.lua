@@ -54,9 +54,9 @@ end
 function art.Paint(f, t)
     f.timer = t
     if t >= duration then art.Cancel(f)
-    elseif t < fadeIn then f:SetAlpha(t / fadeIn)
-    elseif t > fadeOutStart then f:SetAlpha((duration - t) / (duration - fadeOutStart))
-    else f:SetAlpha(1) end
+    elseif t < fadeIn then f:SetAlpha((f.hudAlpha or 1)*t / fadeIn)
+    elseif t > fadeOutStart then f:SetAlpha((f.hudAlpha or 1)*(duration - t) / (duration - fadeOutStart))
+    else f:SetAlpha(f.hudAlpha or 1) end
 end
 
 local function build()
@@ -64,6 +64,36 @@ local function build()
     banner = art.Create(UIParent, "DFUIAssistCombatAlert")
     banner:SetPoint("TOP", UIParent, "TOP", 0, -170)
     banner:SetFrameStrata("HIGH")
+    if DFUI.hudParts then
+        DFUI.hudParts:Bind({id="CombatBanner",label="战斗横幅",category=6,
+            live=function() return banner:IsVisible() end,
+            fields={{"alpha","不透明度",1,.05,1,.05}},
+            settings="Assist.uiCombatAlert",page="Assist.uiCombatAlert",
+            apply=function(x,y,s,v)
+                banner.hudAlpha=v.alpha
+                banner:SetScale(s)
+                banner:ClearAllPoints()
+                banner:SetPoint("TOP",UIParent,"TOP",x/s,(y-170)/s)
+            end,
+            preview=function(d,get,z)
+                local w,h=art.width*z,art.height*z
+                local label,r,g,b=art.Label(false)
+                d.tile(0,0,w,h,TEX):SetVertexColor(1,1,0,.6*get("alpha"))
+                d.text(label,0,0,w,h,20*z):SetTextColor(r,g,b,get("alpha"))
+            end,
+            rect=function(v) return banner,"CENTER","CENTER",0,0,art.width*v.scale,art.height*v.scale end,
+            paint=function(b,v)
+                if not b.sample then
+                    b.sample=art.Create(b)
+                    b.sample:SetPoint("CENTER",b,"CENTER",0,0)
+                    art.Start(b.sample,false)
+                    art.Paint(b.sample,1)
+                end
+                b.sample:SetScale(v.scale)
+                b.sample:SetAlpha(v.alpha or 1)
+                if banner:IsVisible() then b.sample:Hide() else b.sample:Show() end
+            end})
+    end
     banner:SetScript("OnUpdate", function()
         art.Paint(this, this.timer + arg1)
     end)

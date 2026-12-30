@@ -236,7 +236,7 @@ with tempfile.TemporaryDirectory(prefix='dfui-offline-') as temp:
         for step in range(7, 16):
             font_scale = f"{step / 10:.1f}"
             subprocess.run([lua, "tests/player_states.lua", locale, font_scale], cwd=addon, check=True)
-            result = subprocess.run([lua, "tests/ui_settings.lua", locale, font_scale, "orbs"],
+            result = subprocess.run([lua, "tests/ui_settings.lua", locale, font_scale, "all"],
                                     cwd=addon, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             output = result.stdout.decode("utf8", errors="replace")
             if result.returncode or "PASS: localized labels" not in output:

@@ -9,8 +9,9 @@ DFUI:NewMod("TargetCast",25,function()
         else
             bar:SetPoint("TOPRIGHT",TargetFrame,"TOPRIGHT",-100,-68)
         end
+        local reserved=17
         local function reserve()
-            local space=bar:IsVisible() and 17 or 0
+            local space=bar:IsVisible() and reserved or 0
             if DFUI.targetCastSpace~=space then
                 DFUI.targetCastSpace=space
                 if DFUI.RefreshTargetAuras then DFUI.RefreshTargetAuras() end
@@ -131,6 +132,58 @@ DFUI:NewMod("TargetCast",25,function()
             if on then update() else bar:Bind(nil) end
         end
         DFUI:NewCallbacks("TargetCast",{showBar=sync})
+        if DFUI.hudParts then
+            local texture="Interface\\Icons\\Spell_Frost_FrostBolt02"
+            local function live() return bar:IsVisible() end
+            DFUI.hudParts:Bind({id="TargetCast",label="目标施法条",category=6,parent="TargetFrame",
+                settings="TargetCast.showBar",page="TargetCast.showBar",live=live,
+                fields={{"width","宽度",126,50,400},{"height","高度",14,6,60},{"font","文字大小",DFUI.Typography.secondary,6,32},{"icon","图标大小",14,8,64}},
+                apply=function(x,y,s,v)
+                    local w,h,i=v.width or 126,v.height or 14,v.icon or 14
+                    bar:SetScale(s)
+                    bar:SetWidth(w) bar:SetHeight(h)
+                    bar.icon:SetWidth(i) bar.icon:SetHeight(i)
+                    bar.label:SetWidth(w-2) bar.label:SetHeight(math.max(h,v.font or 0))
+                    DFUI.Typography.Apply(bar.label,"barValue",nil,nil,v.font or DFUI.Typography.secondary)
+                    if bar.spark then bar.spark:SetHeight(h+8) end
+                    local k=DFUI:UIParentToFrameScale(bar)
+                    bar:ClearAllPoints()
+                    if DFUI_AuraAnchor_Target then
+                        bar:SetPoint("TOPRIGHT",DFUI_AuraAnchor_Target,"TOPRIGHT",x*k,y*k)
+                    else
+                        bar:SetPoint("TOPRIGHT",TargetFrame,"TOPRIGHT",x*k-100/s,y*k-68/s)
+                    end
+                    reserved=math.ceil((h+math.max(0,i-h)/2)/k)+3
+                    reserve()
+                end,
+                rect=function(v)
+                    local k=DFUI:UIParentToFrameScale(bar)
+                    return bar,"RIGHT","RIGHT",0,0,((v.width or 126)+(v.icon or 14)+1)/k,math.max(v.height or 14,v.icon or 14)/k
+                end,
+                preview=function(d,get,z)
+                    local w,h,i=get("width")*z,get("height")*z,get("icon")*z
+                    d.tile(-i-1,(i-h)/2,i,i,texture)
+                    d.box(0,0,w,h,.18,.15,.1,.95)
+                    d.box(0,0,w*.68,h,.9,.63,.1,1)
+                    d.text(DFUI.L("目标施法条"),0,0,w,h,get("font")*z)
+                end,
+                paint=function(b,v)
+                    if not b.sample then
+                        b.sample=b:CreateTexture(nil,"ARTWORK")
+                        b.sample:SetTexture(texture)
+                        b.sample:SetPoint("LEFT",b,"LEFT",0,0)
+                        b.fill=b:CreateTexture(nil,"ARTWORK")
+                        b.fill:SetTexture(.9,.64,.1,.85)
+                        b.fill:SetPoint("LEFT",b.sample,"RIGHT",1,0)
+                    end
+                    if live() then b.sample:Hide() b.fill:Hide() return end
+                    local k=DFUI:UIParentToFrameScale(bar)
+                    local size=(v.icon or 14)/k
+                    b.sample:SetWidth(size) b.sample:SetHeight(size)
+                    b.fill:SetWidth((v.width or 126)*.68/k) b.fill:SetHeight((v.height or 14)/k)
+                    b.sample:Show() b.fill:Show()
+                end})
+        end
         ready=true
     end)
 end)

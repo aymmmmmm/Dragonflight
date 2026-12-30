@@ -31,7 +31,7 @@ local tiers={
         Map.mapTime Map.showTopPanel Map.showZoom Map.timeFormat12h Micro.smallFPS Micro.switchColor Mini.colorClass
         Mini.colorReaction Mini.miniPartyTextMaxShow Mini.miniPetTextMaxShow Mini.miniTextShow Mini.miniTotTextMaxShow
         Mini.noPartyPercent Mini.noPetPercent Mini.noTotPercent Nameplates.castbar Nameplates.classColor
-        Nameplates.renderMode Orbs.showOrbs Orbs.showText Orbs.textFormat Player.classColor Player.combatGlow
+        Nameplates.renderMode Player.classColor Player.combatGlow
         Player.frameHide Player.glowAlpha Player.glowSpeed Player.noPercent Player.restingAlpha Player.restingGlow
         Player.restingSpeed Player.textMaxShow Player.textShow Raid.aggro Raid.buffLayout Raid.buffs Raid.combat
         Raid.compact Raid.debuffs Raid.dispel Raid.dragon Raid.greenHealth Raid.healDisplay Raid.hideParty
@@ -66,9 +66,8 @@ local tiers={
         ComboPoints.scale ComboPoints.yOffset Focus.focusDebuffSize Focus.focusFrameScale Loot.scale Map.alphaZoom
         Map.mapAlpha Map.mapSize Map.scaleZoom Map.timeSize Map.timeX Map.timeY Map.topPanelHeight Map.topPanelWidth
         Map.zoneTextSize Map.zoneTextX Map.zoneTextY Map.zoomX Map.zoomY Micro.microAlpha Micro.microScale
-        Micro.microSpacing Mini.partyFrameScale Mini.petFrameScale Mini.totFrameScale Orbs.frameLX Orbs.frameLY
-        Orbs.frameRX Orbs.frameRY Orbs.frameScale Orbs.orbAlpha Orbs.orbScale Orbs.orbXOffset Orbs.orbYOffset
-        Orbs.textSize Player.frameScale Player.healthSize Player.levelSize Player.manaSize Player.nameSize Raid.flow
+        Micro.microSpacing Mini.partyFrameScale Mini.petFrameScale Mini.totFrameScale
+        Player.frameScale Player.healthSize Player.levelSize Player.manaSize Player.nameSize Raid.flow
         Raid.gap Raid.height Raid.nameSize Raid.powerSide Raid.powerSize Raid.rows Raid.scale Raid.trackSize
         Raid.width Target.frameScale Target.healthSize Target.levelSize Target.manaSize Target.nameSize
         Tooltip.toolTipX Tooltip.toolTipY Xprep.bgAlpha Xprep.repBarAlpha Xprep.repBarHeight Xprep.repBarTextSize
@@ -95,7 +94,7 @@ local tiers={
         Loot.glow_threshold Loot.hold_time Loot.no_animation Loot.quality_border Loot.quality_glow
         Loot.roll_rarity_timer Loot.show_item_type Map.alphaShadow Map.headerBelow Map.mapShadow Map.playerArrow
         Map.showPing Map.showSunMoon Map.textColor Map.trackCycle Map.trackWaypoint Mini.enableCutout Mini.enablePulse
-        Nameplates.matchScale Orbs.lowHealthAlert Orbs.showFrame Orbs.showGloss Player.classPortrait
+        Nameplates.matchScale Player.classPortrait
         Player.eliteBorder Player.enableCutout Player.enablePulse Player.energyTick Player.textColoringHealth
         Player.textColoringResource Raid.clickOnDown Raid.clique Raid.combineGroups Raid.deficit Raid.feedback
         Raid.groupSortBy Raid.headers Raid.lowMana Raid.rangeAlpha Raid.smartCenter Raid.sortBy Raid.vertical
@@ -142,7 +141,7 @@ local tiers={
         GuildRegistrar.enabled HealPredict.enabled Help.enabled Inspect.enabled ItemCompare.enabled ItemText.enabled
         Items.enabled KeyBinding.enabled Loot.enabled MacroTools.commands MacroTools.enabled Macros.enabled
         Mail.enabled Map.enabled Menu.enabled Merchant.enabled Meter.enabled Micro.enabled Mini.enabled
-        Nameplates.enabled OpenMail.enabled Orbs.enabled PVPIcon.enabled Petition.enabled Player.enabled
+        Nameplates.enabled OpenMail.enabled PVPIcon.enabled Petition.enabled Player.enabled
         QuestDialog.enabled QuestLog.enabled QuestLogXP.enabled Raid.enabled RangeIndicator.enabled Scrollbar.enabled
         Shield.enabled Social.enabled SpellBook.enabled SuperWoW.backgroundsound SuperWoW.castTracking
         SuperWoW.chatBubbles SuperWoW.clickthrough SuperWoW.enchantLink SuperWoW.fov SuperWoW.guidCombatText
@@ -196,7 +195,7 @@ local rows={
     "Bars.multiBarFourShow Bars.multiBarOneShow Bars.multiBarThreeShow Bars.multiBarTwoShow", -- 动作条 / 显示哪些动作条
     "Xprep.autoTrack Xprep.hoverRep Xprep.showRepOnGain Xprep.showRepText", -- 经验与声望 / 声望条与文字
     "Xprep.hoverXP Xprep.showXpBar Xprep.showXpText", -- 经验与声望 / 经验条与文字
-    "Orbs.showText Orbs.textFormat", -- 血球与蓝球 / 球体数值
+    "", -- 38 保留后续组号。
     "Items.itemDetails Items.professionDetails Items.stockDetails Items.vendorPrice", -- 物品提示 / 物品提示显示内容
     "Bags.hoverShow Bags.showBags", -- 背包 / 背包按钮栏
     "ItemCompare.alwaysCompare ItemCompare.enableItemCompare", -- 装备 / 装备对比

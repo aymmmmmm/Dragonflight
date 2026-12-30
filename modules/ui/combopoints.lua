@@ -49,6 +49,7 @@ DFUI:NewMod("ComboPoints", 1, function()
     container:SetScale(setup.scale)
 
     -- 更新显示
+    local offsetX=0
     local lastPoints = -1
     local function UpdateComboPoints()
         local points = GetComboPoints("target")
@@ -81,6 +82,10 @@ DFUI:NewMod("ComboPoints", 1, function()
         scale = function(val)
             if type(val) ~= "number" then return end
             container:SetScale(val)
+            if offsetX~=0 then
+                container:ClearAllPoints()
+                container:SetPoint("CENTER",UIParent,"CENTER",offsetX/val,DFUI:GetTempDB("ComboPoints","yOffset"))
+            end
         end,
         color = function(val)
             if type(val) ~= "table" then return end
@@ -91,7 +96,29 @@ DFUI:NewMod("ComboPoints", 1, function()
         yOffset = function(val)
             if type(val) ~= "number" then return end
             container:ClearAllPoints()
-            container:SetPoint("CENTER", UIParent, "CENTER", 0, val)
+            container:SetPoint("CENTER", UIParent, "CENTER", offsetX/container:GetScale(), val)
         end,
     })
+    if DFUI.hudParts then
+        local icons={}
+        for i=1,5 do icons[i]=TEX_PATH..(i<=3 and "combo_full.blp" or "combo_empty.blp") end
+        local function live() return frames[1]:IsVisible() end
+        DFUI.hudParts:Bind({id="DFUI_ComboPoints",label="连击点",category=3,combo=true,f=container,
+            parent="DFUI_MainBar",live=live,
+            fields={{"gap","图标间距",5,0,24}},
+            apply=function(x,y,scale,v)
+                local step=POINT_SIZE+(v.gap or 5)
+                for i=1,5 do
+                    frames[i]:ClearAllPoints()
+                    frames[i]:SetPoint("CENTER",container,"CENTER",(i-3)*step,0)
+                end
+                container:SetWidth(POINT_SIZE+4*step)
+                offsetX=x
+                container:SetScale(scale)
+                container:ClearAllPoints()
+                container:SetPoint("CENTER",UIParent,"CENTER",x/scale,y)
+            end,
+            rect=function(v) return container,"CENTER","CENTER",0,0,(150+4*(v.gap or 5))*v.scale,30*v.scale end,
+            paint=function(b,v) DFUI.hudParts:Icons(b,icons,30*v.scale,(v.gap or 5)*v.scale,live()) end})
+    end
 end)

@@ -25,7 +25,6 @@
 | Assist | [assist/core.lua](../modules/assist/core.lua) | 20 | 独立分发器、子功能、LootRoll、Inventory、可选 pfQuest | C2 M2 S4 · 28 项逐一开关。分发器随启用项调整事件与刷新，换档撤销待办。快速标记关窗退订。卖灰两个入口均停用时停止监听，背包变化仅在商人会话期间接收。 |
 | Bars | [bars/bars.lua](../modules/bars/bars.lua) | 1 | 原生动作按钮、快捷键文字、动作槽与独立方案 | M3 S2 · 快捷键文字先走原函数，仅更新自有标签。天赋自动加载跟随动作条，手动 /abp 独立。 |
 | RangeIndicator | [bars/range.lua](../modules/bars/range.lua) | 1 | 原生动作按钮与距离 API | M3 · 仅负责距离提示，不接管原生快捷键文字。关 Bars 时仍检查原生刷新和改键。 |
-| Orbs | [bars/orbs.lua](../modules/bars/orbs.lua) | 6 | 玩家生命与资源、libunitscan、动作栏或原生锚点 | C2 · 短暂低血保留发光，死亡清零并停闪，隐藏后撤销血量监听。血量与状态事件要复核玩家别名。关闭动作条时仍检查独立锚点与各类能量。 |
 | ComboPoints | [ui/combopoints.lua](../modules/ui/combopoints.lua) | 1 | 原生连击点与目标事件 | C1 · 快速换目标、变形和无目标时不应残留上一目标点数。 |
 | Cooldowns | [ui/cooldowns.lua](../modules/ui/cooldowns.lua) | 5 | 原生冷却接口、按钮与外部冷却显示 | C3 M4 · 核对多来源冷却、隐藏与复用图标、关模块后第三方数字显示。 |
 | MacroTools | [bars/macrotools.lua](../modules/bars/macrotools.lua) | 22 | 聊天发送入口、宏和 Tweaks 开关 | M4 S4 · 确认包装只执行一次，关模块后原始发送参数与返回值正常。 |
@@ -93,7 +92,7 @@
 | 启动与档案 | core/core、first、presets、migration、nameplate_migration、tweaks、compat → 全部入口 | 玩家开关按重载生效。10 个设置入口常驻。角色名称迟到时等到登录，身份未明不写档。首装向导注册登录和脱战恢复，不能把它当成战斗模块泄漏。 |
 | 身份与血量 | libunitscan、libguid、libhealth、statusbar、tools → 单位框、姓名板、聊天、提示 | 真实值、估算、百分比和预读分开核对。焦点与鼠标指向不得替代当前目标。单位观察和 /who 共用过期清理，职业信息有效期 10 分钟，另保留已知同名冲突证据。 |
 | 掉血余晖 | core/statusbar → 玩家、宠物、目标、焦点等血条 | 逐次写入生命。同一次绘制前，只有起止、量程、样式和淡出时间都一致的已结束段能共用贴图。新段仍可继续延伸。跨帧、复活与换人不沿用旧段。隐藏回收时恢复初始不透明度，下一击在事件内可见。 |
-| 玩家死亡先于血量 | libunitscan 的 PlayerLife、PendingDeath → Player、Target、Mini、Focus、Raid、Orbs、Ui、Assist 安全提醒、Cast、libcast、libpredict | 每个启用者独立保存死亡时的生命值，不要求开启 Player 或启动扫描。相同旧值不能恢复血条或警报。死亡标志到达后交给原始状态判定，复活、灵魂返回、进入世界时重置。若只有血量更新，以变化后的正值作为恢复信号。 |
+| 玩家死亡先于血量 | libunitscan 的 PlayerLife、PendingDeath → Player、Target、Mini、Focus、Raid、Ui、Assist 安全提醒、Cast、libcast、libpredict | 每个启用者独立保存死亡时的生命值，不要求开启 Player 或启动扫描。相同旧值不能恢复血条或警报。死亡标志到达后交给原始状态判定，复活、灵魂返回、进入世界时重置。若只有血量更新，以变化后的正值作为恢复信号。 |
 | 施法与减益 | libcast、libdebuff、libspell → TargetCast、Nameplates、Auras、Shield 等 | 目标条和姓名板按各自显示开关订阅施法跟踪。增强来源取本次登录选项，重新订阅仍核对事件支持。最后一处关闭时清队列、停日志和过期检查，光环与护盾可继续使用共享增强事件。基础姓名板只做缩放时不启动身份扫描，职业着色按需启用。完整姓名板和 Auras 共享减益采集。施法前后核对目标名、可用标识和切换事件，拒绝把旧操作的计时交给同名新怪。焦点只查静态资料。 |
 | 职业提示 | Presets、PlayerFrame、角色职业和所选预设 | 独立于玩家头像外观开关。仅为当前职业明确启用的预设创建提示。检查重载、离开地图、切换目标、失效的职业选择和倒计时。 |
 | 团队与治疗 | raidindicators、libpredict、HealPredict → Raid、Player、Target、Mini、Focus | 点击施法复核名单与法术等级。减益和预读各自在工作期间提供查询，最后一处停用减益或第三方接替治疗发送时各自撤下。普通端 CastSpellByName 的第二参是自我施法开关，不能传单位。直疗中途失去已确认的有效受法者时取消，群疗以完整名单替换。保留逐人报文兼容。换区期间停止新预读的收发。 |
