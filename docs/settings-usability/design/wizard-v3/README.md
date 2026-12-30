@@ -1,6 +1,6 @@
 # 安装向导与设置说明收纳 · 第三稿
 
-2026-12-30 · 设计评审稿 · 对照 `main` 的 `b615aed`。本稿尚未接入插件。
+2026-12-30 · 设计评审稿 · 对照 `main` 的 `b615aed`。本页保留设计评审时的记录。移动盘实装与回归状态见[交接单](../../HANDOFF.md)。
 
 [向导交互稿](index.html) · [界面清单](checklist.html) · [逐行建议](checklist.html#hints) · [全部设置](checklist.html#all) · [交接单](../../HANDOFF.md)
 

@@ -187,10 +187,6 @@ if arg[2]=="1.5" then
         for _,w in ipairs({f.go,f.skip,f.back,f.cancel,f.prev,f.next,f.more,f.extra,f.zoom,f.bags,f.compare}) do
             if w:IsShown() then check(w.text) end
         end
-        if f.picker:IsShown() then
-            check(f.picker.title)
-            for _,b in ipairs(f.picker.items) do if b:IsShown() then check(b.text) end end
-        end
         for _,b in ipairs(f.routes) do
             if b:IsShown() then check(b.text) check(b.detail) end
         end
@@ -211,11 +207,13 @@ if arg[2]=="1.5" then
     local other=canvas.caption:GetText()
     inspect()
     click(f.zoom) inspect() click(f.bags) inspect() click(f.bags) click(f.zoom)
-    click(f.routes[2]) inspect()
-    click(f.rows[2].button) click(f.go) inspect()
-    click(f.rows[1].button) inspect() click(f.picker.items[5])
-    click(f.rows[3].button) click(f.rows[7].button) inspect() click(f.picker.items[3]) inspect()
-    for i=1,6 do click(f.go) scan() end
+    for i,b in ipairs(f.welcome.cards) do
+        click(b) check(b.text) check(f.welcome.description) inspect()
+        click(f.go) check(f.welcome.review.info) click(f.welcome.review.back)
+    end
+    click(f.cancel)
+    K:Open("scope",true)
+    for i=1,5 do click(f.go) scan() end
     assert(K.step=="confirm")
     click(f.cancel)
     for _,id in ipairs({"library","import","export","save","restore","reset","module","compat"}) do

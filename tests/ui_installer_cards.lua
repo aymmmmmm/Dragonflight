@@ -54,455 +54,199 @@ function UIParent:GetEffectiveScale() return scale*sh/768 end
 function UIParent:GetWidth() return sw end
 function UIParent:GetHeight() return sh end
 
-local function translated(key)
-    local s=assert(DFUI.UIStrings[key],key)
-    assert(s~="" and (GetLocale()=="zhCN" or GetLocale()=="zhTW" or s~=key),key)
-    return s
+-- A real dock against an inert native chat frame. Movement is only legal on
+-- final confirmation, and even that must roll back if the reload fails.
+sw,sh,scale=1366,768,1
+local level,watched,combat=58,true,false
+function UnitLevel() return level end
+function GetWatchedFactionInfo() if watched then return "Stormwind",5,0,6000,3000 end end
+function UnitAffectingCombat() return combat end
+local chat={x=16,y=38,w=265,h=146}
+function chat:IsVisible() return true end
+function chat:GetLeft() return self.x end
+function chat:GetRight() return self.x+self.w end
+function chat:GetBottom() return self.y end
+function chat:GetTop() return self.y+self.h end
+function chat:GetEffectiveScale() return UIParent:GetEffectiveScale() end
+function chat:ClearAllPoints() end
+function chat:SetWidth(v) self.w=v end
+function chat:SetHeight(v) self.h=v end
+function chat:GetWidth() return self.w end
+function chat:GetHeight() return self.h end
+function chat:SetPoint(pt,rel,rpt,x,y) self.x,self.y=x,y end
+function chat:SetUserPlaced(v) self.user=v end
+function chat:IsUserPlaced() return self.user or false end
+ChatFrame1,DEFAULT_CHAT_FRAME=chat,chat
+if not DFUI.ChatDock then dofile("modules/chat/dock.lua") end
+local db=DFUI.tempDB
+db.Bars.showGryphoon=true
+db.Raid.prediction=true
+db.Raid.dispel=false
+db.Raid.tracking=true
+db.Raid.hidePower=false
+db.Raid.compact=false
+db.HealPredict.enabled=true
+db.Xprep.enabled=true
+db.Xprep.showXpBar=true
+db.Chat.enabled=true
+db.Meter.enabled=true
+db.Assist.autoSell=true
+db.Assist.autoRepair=false
+db.Bars.multiBarOneShow=true
+db.Bars.multiBarTwoShow=true
+db.Bars.multiBarThreeShow=false
+db.Bars.multiBarFourShow=true
+DFUI_MeterDB={{mode="damage",width=180,height=110}}
+local function near(x,y) assert(math.abs(x-y)<.01,x.." ~= "..y) end
+local allowed={
+    Mini={partyFrameScale=true},Player={frameScale=true},Target={frameScale=true},Auras={playerAuraY=true,targetAuraY=true},
+    Cast={barWidth=true},Raid={width=true,height=true,gap=true,scale=true,rows=true,flow=true},
+    Bars={mainBarScale=true,mainBarSpacing=true,mainBarGrid=true},
+    Xprep={xpBarWidth=true,xpBarHeight=true,repBarWidth=true,repBarHeight=true},
+    _FramePos={PartyMemberFrame1=true,PartyMemberFrame2=true,PartyMemberFrame3=true,PartyMemberFrame4=true,PlayerFrame=true,TargetFrame=true,DFUIRaidFrame=true,DFUIPartyGrid=true,DFUICastbar=true,
+        DFUI_MainBar=true,DFUI_XPBar=true,DFUI_RepBar=true,MultiBarBottomLeft=true,MultiBarBottomRight=true,
+        MultiBarLeft=true,MultiBarRight=true}}
+for _,name in ipairs({"One","Two","Three","Four"}) do
+    allowed.Bars["multiBar"..name.."Scale"]=true
+    allowed.Bars["multiBar"..name.."Grid"]=true
 end
-local function fact(card,i,label,detail)
-    local r=card.facts[i]
-    caption(r.label,translated(label))
-    caption(r.value,detail)
-    assert(string.find(card.tip,detail,1,true),card.tip)
+local function protected(profile)
+    local rest=copy(profile)
+    for m,keys in pairs(allowed) do for k in pairs(keys) do rest[m][k]=nil end end
+    return rest
 end
--- Independent reference: fill the profile from factory data, read the two
--- nameplate formats directly, and compare the displayed strings in order.
-local factory=DFUI:ImportCandidate({},true)
-local dragon=DFUI.PlateSettings.dragonflight[1]
-local function raidText(raid)
-    return raid.width.." × "..raid.height.." / "..(raid.rows or factory.Raid.rows)
-end
-local function checkCard(card,layout,applied)
-    assert(table.getn(card.facts)==5)
-    local data=layout=="expedition" and DFUI.expedition.profile or layout=="compact" and K.compact or factory
-    local bars,raid=data.Bars,data.Raid
-    local n=0
-    for _,id in ipairs({"One","Two","Three","Four"}) do
-        local k="multiBar"..id.."Show"
-        if bars[k] or (bars[k]==nil and factory.Bars[k]) then n=n+1 end
+local function stable(plan)
+    assert(equal(protected(plan.before.profile),protected(plan.after.profile)))
+    for _,key in ipairs({"meter","selection","owners","owned","plate","plateOverrides","windowEdits"}) do
+        assert(equal(plan.before[key],plan.after[key]),key)
     end
-    local plate=data.Plate or dragon
-    local w,h=plate.width,plate.healthHeight
-    if layout=="expedition" then
-        local raw=DFUI.expedition.plates.nameplates
-        w,h=tonumber(raw.width),tonumber(raw.heighthealth)
-    end
-    -- Check the stock pairs directly in UI units, measured from the bottom.
-    local anchors=layout=="classic" and DFUI.defaultFramePos or data._FramePos
-    local left,right=anchors.PlayerFrame,anchors.TargetFrame
-    local height=768/scale
-    local width=height*sw/sh
-    assert(left.point=="LEFT" and (right.point=="RIGHT" or right.point=="BOTTOMRIGHT"))
-    local ly=height/2+left.oy
-    local ry=(right.point=="RIGHT" and height/2 or 0)+right.oy
-    assert(ly>height*.2 and ly<height*.4 and ry>height*.2 and ry<height*.4)
-    assert(left.ox<width/3 and -right.ox<width/3)
-    local wide=math.max(left.ox,-right.ox)<width/6
-    fact(card,1,"玩家 / 目标",translated(wide and "中下靠近两边" or "中下两侧"))
-    fact(card,2,"主条 / 额外条",string.format("%.0f%% / %d",bars.mainBarScale*100,n))
-    fact(card,3,"团框 / 每列人数",raidText(applied and applied.Raid or raid))
-    fact(card,4,"姓名板宽 × 血条高",w.." × "..h)
-    fact(card,5,"增益大小 / 小地图",data.Auras.buffBarSize.." / "..translated((data.Map or factory.Map).mapSquare and "方形" or "圆形"))
-    for _,key in ipairs({"额外动作条数量","姓名板宽度 × 血条高度","增益图标大小"}) do
-        assert(string.find(card.tip,translated(key),1,true),key)
-    end
+    for _,row in ipairs(plan.rows) do assert(allowed[row.m][row.k] and not plan.omit[row.id]) end
+    assert(plan.after.profile.Raid.height>=32)
 end
-
--- Make both the default and sparse layouts observable in the diff.
-DFUI.tempDB.Bars.mainBarScale=1.1
-DFUI.tempDB.Auras.buffBarSize=30
-local original=copy(saved())
-local f,panel
-for _,ui in ipairs({1,.8}) do
-    for _,size in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440}}) do
-        sw,sh,scale=size[1],size[2],ui
-        K:Open("welcome",true)
-        f=K.frame
-        panel=f.welcome
-        local effective=f:GetScale()*UIParent:GetEffectiveScale()
-        assert(f.w*effective<=sw and f.h*effective<=sh and K.pages==1)
-        assert(K:Environment().fonts==tonumber(arg[2]))
-        local regions={panel,f.prompt,f.emblem,f.title,f.heading,f.environment,f.exit,f.caption,f.zoom,f.hud,f.hint,f.delta,
-            f.cancel,f.skip,f.extra,f.more,f.go}
-        if f.bags:IsShown() then table.insert(regions,f.bags) caption(f.bags.text) end
-        for _,r in ipairs(f.notes) do table.insert(regions,r) caption(r) end
-        for _,r in ipairs({f.title,f.heading,f.environment,f.caption,f.zoom.text,f.hint,f.cancel.text,f.more.text}) do caption(r) end
-        assert(not f.back:IsShown() and not f.compare:IsShown() and not f.next:IsShown() and not f.prev:IsShown())
-        assert(table.getn(f.routes)==3)
-        for i,r in ipairs(f.routes) do
-            table.insert(regions,r)
-            bounds(r,{r.icon,r.arrow,r.text,r.detail})
-            caption(r.text,K.entries[i].caption) caption(r.detail,K.entries[i].name)
-            assert(r:GetScript("OnClick") and not r.disabled)
-        end
-        bounds(f,regions)
-        assert(table.getn(panel.cards)==3 and table.getn(panel.roles)==5)
-        local controls={panel.heading,panel.more}
-        for i,b in ipairs(panel.cards) do
-            table.insert(controls,b)
-            local parts={b.text,b.audience,b.select}
-            caption(b.select.text,K.L(b.marker:IsShown() and "已选择" or "选择"))
-            assert(b.w>=300 and b.y==panel.cards[1].y)
-            for _,block in pairs(b.blocks) do
-                if block.rim:IsShown() then
-                    local t=block.rim
-                    assert(t.x>=11 and t.x+t.w<=311 and -t.y>=31 and -t.y+t.h<=84)
-                end
-            end
-            caption(b.audience)
-            assert(string.find(b.tip,b.audience:GetText(),1,true))
-            for j,r in ipairs(b.facts) do
-                table.insert(parts,r.label) table.insert(parts,r.value)
-                assert(r.label.y==panel.cards[1].facts[j].label.y and r.value.y==panel.cards[1].facts[j].value.y)
-                assert(r.label.y==r.value.y and r.label.x+r.label.w<=r.value.x)
-                assert(j==1 or r.label.y<b.facts[j-1].value.y)
-            end
-            bounds(b,parts)
-            caption(b.text,K:Text(K.layouts[i]))
-            checkCard(b,K.layouts[i])
-        end
-        for i,b in ipairs(panel.roles) do
-            table.insert(controls,b)
-            bounds(b,{b.text})
-            caption(b.text,K:Text(K.roles[i]))
-        end
-        bounds(panel,controls)
-        caption(f.prompt,translated("选一个界面方案"))
-        caption(panel.heading) caption(panel.more.text) caption(f.delta)
-        caption(f.routes[1].text,assert(DFUI.UIStrings["看看会改什么"]))
-        caption(f.skip.text,assert(DFUI.UIStrings["跳过，保持现在的界面"]))
-        caption(f.go.text,K.L("应用"))
-        caption(f.extra.text,assert(DFUI.UIStrings["自动操作默认关闭"]))
-        if arg[5]=="views" then log("VIEW",sw,sh,GetLocale(),arg[2],ui,f:GetScale(),effective) end
-        click(f.cancel)
-    end
-end
-assert(equal(original,saved()))
-log("PASS welcome bounds",GetLocale(),arg[2],"4 resolutions","UI 1.0 / 0.8")
-
-do
-    K:Open("welcome",true)
-    assert(f.exit.hit and f.exit.hit[1]<0 and string.find(f.title:GetText(),"1 / 8",1,true))
-    local initial=K.options.layout
-    for i,card in ipairs(panel.cards) do
-        click(card.select)
-        assert(K.options.layout==K.layouts[i] and card.marker:IsShown())
-        caption(card.select.text,K.L("已选择"))
-        if i==2 then assert(card.blocks[1].rim:IsShown() and card.blocks[2].rim:IsShown()) end
-    end
-    for i,key in ipairs(K.layouts) do if key==initial then click(panel.cards[i]) end end
-    local width=f.hud.w
-    click(f.zoom)
-    assert(f.expanded and f.hud.w>width)
-    click(f.zoom)
-    assert(not f.expanded and f.hud.w==width)
-    click(panel.more)
-    assert(not f.prompt:IsShown() and not f.emblem:IsShown() and f.hud.w>width)
-    assert(K.step=="role" and string.find(f.title:GetText(),"3 / 8",1,true))
-    click(f.rows[1])
-    assert(f.picker:IsShown())
-    fire(f.blocker,"OnMouseDown")
-    assert(not f.blocker:IsShown() and not f.picker:IsShown())
-    click(f.rows[3])
-    assert(K.options.role==K.roles[2] and f.rows[3].band:IsShown())
-    click(f.zoom)
-    fire(f.shade,"OnMouseDown")
-    assert(not f.expanded)
-    click(f.back)
-    assert(f.hud.w==width and f.prompt:IsShown() and f.emblem:IsShown())
-    click(f.routes[3])
-    assert(K.step=="import" and not f.rows[1]:GetScript("OnClick"))
-    local highlight,selected=f.box.HighlightText,0
-    function f.box:HighlightText() selected=selected+1 end
-    f.box:SetText("incomplete")
-    click(f.go)
-    assert(K.step=="import" and K.message and selected==0)
-    if f.bags:IsShown() then click(f.bags) end
-    assert(f.box:GetText()=="incomplete" and selected==0)
-    local code=assert(K:Export())
-    f.box:SetText(code)
-    click(f.go)
-    assert(K.step=="scope")
-    click(f.back)
-    assert(K.step=="import" and f.box:GetText()==code and selected==0)
-    click(f.cancel)
-    K:Open("export")
-    assert(selected==1 and f.box:GetText()~="")
-    f.box.HighlightText=highlight
-    click(f.cancel)
-    local save=K.Save
-    K.Save=function(_,name) assert(name=="Direct") return true end
-    K:Open("save")
-    f.box:SetText("Direct")
-    fire(f.box,"OnEnterPressed")
-    assert(not f:IsShown() and not K.options)
-    K.Save=save
-    assert(equal(original,saved()) and reloads==0)
-    log("PASS full-row activation, modal dismissal and return to pasted code")
-end
-
--- Reused rows must not retain checks or callbacks when their next page is read-only.
-do
-    K:Open("scope",true)
-    assert(f.summary:IsShown() and f.prev:IsShown() and f.prev.disabled and not f.prev:GetScript("OnClick"))
-    local r=f.rows[1]
-    assert(r.box:IsShown() and r.label.x+r.label.w<r.box.x and r.box.x+r.box.w<r.button.x)
-    local was=r.check:IsShown()
-    click(r)
-    assert(r.check:IsShown()~=was and r.check:IsShown()==K.options.preserve)
-    click(f.next)
-    assert(f.next.disabled and not f.next:GetScript("OnClick"))
-    click(f.prev)
-    click(f.go)
-    assert(K.step=="modules" and not r.box:IsShown())
-    click(r.button) assert(r.check:IsShown())
-    click(r) assert(r.box:IsShown() and not r.check:IsShown())
-    click(r.button) assert(not r.box:IsShown() and not r.check:IsShown())
-    K:Go("review")
-    assert(not r.box:IsShown() and not r.check:IsShown() and not r:GetScript("OnClick"))
-    click(f.cancel)
-    assert(equal(original,saved()) and reloads==0)
-end
-
--- Mutate disposable copies only. Re-render the same widgets to catch stale text.
-do
-    local compact,expedition=K.compact,DFUI.expedition
-    K.compact,DFUI.expedition=copy(compact),copy(expedition)
-    local c,e=K.compact,DFUI.expedition
-    K:Open("welcome",true)
-    local classic,exp,small=unpack(panel.cards)
-    local old=small.facts[3].value:GetText()
-    c.Raid.width=68
-    K:Render()
-    assert(small.facts[3].value:GetText()~=old)
-    checkCard(small,"compact")
-    checkCard(classic,"classic") checkCard(exp,"expedition")
-
-    -- Exercise each extra bar, including false overriding the default fourth bar.
-    for i,id in ipairs({"One","Two","Three","Four"}) do
-        e.profile.Bars["multiBar"..id.."Show"]=false
-        K:Render()
-        fact(exp,2,"主条 / 额外条","100% / "..(4-i))
-        assert(not exp.blocks[i].rim:IsShown() and not exp.blocks[i].fill:IsShown())
-    end
-    c.Bars.mainBarScale=1.2
-    c.Raid.height,c.Raid.rows=39,10
-    c.Plate.width,c.Plate.healthHeight=97,7
-    e.plates.nameplates.width,e.plates.nameplates.heighthealth="129","11"
-    c.Auras.buffBarSize,c.Map=29,{mapSquare=true}
-    e.profile.Map.mapSquare=false
-    K:Render()
-    checkCard(small,"compact") checkCard(exp,"expedition")
-    fact(small,2,"主条 / 额外条","120% / 1")
-    fact(small,3,"团框 / 每列人数","68 × 39 / 10")
-    fact(small,4,"姓名板宽 × 血条高","97 × 7")
-    fact(exp,4,"姓名板宽 × 血条高","129 × 11")
-    fact(small,5,"增益大小 / 小地图","29 / "..translated("方形"))
-    fact(exp,5,"增益大小 / 小地图","26 / "..translated("圆形"))
-
-    -- The same anchors must yield different words when only offsets change.
-    local pos=c._FramePos
-    local r=small.facts[1]
-    local function locations(player,target)
-        K:Render()
-        caption(r.label,translated("我").." "..translated(player))
-        caption(r.value,K.L("目标").." "..translated(target))
-    end
-    pos.PlayerFrame.oy=180
-    locations("左上","右下")
-    pos.TargetFrame.oy=180
-    locations("左上","右上")
-    pos.PlayerFrame.oy,pos.TargetFrame.oy=0,0
-    locations("左中","右中")
-    pos.PlayerFrame={point="CENTER",ox=0,oy=0}
-    pos.TargetFrame={point="BOTTOM",ox=0,oy=0}
-    locations("正中","下中")
-    pos.PlayerFrame.point="TOP"
-    pos.TargetFrame.point="BOTTOMLEFT"
-    locations("上中","左下")
-    pos.PlayerFrame.ox=900
-    locations("右上","左下")
-    -- Missing groups, individual fields and one missing anchor use factory
-    -- values, even though this character has different live settings.
-    K.compact={_FramePos={PlayerFrame=pos.PlayerFrame},Raid={height=31},Plate={healthHeight=6}}
-    locations("右上","右下")
-    fact(small,3,"团框 / 每列人数",factory.Raid.width.." × 31 / "..factory.Raid.rows)
-    fact(small,4,"姓名板宽 × 血条高",dragon.width.." × 6")
-    K.compact={_FramePos={PlayerFrame={oy=170},TargetFrame={ox=-100}}}
-    locations("左上","右下")
-    K.compact={}
-    K:Render()
-    checkCard(small,"classic")
-    caption(small.text,K:Text("compact"))
-    K.compact,DFUI.expedition=compact,expedition
-    K:Render()
-    for i,card in ipairs(panel.cards) do checkCard(card,K.layouts[i]) end
-    click(f.cancel)
-    assert(equal(original,saved()) and reloads==0)
-    log("PASS five facts, nine positions, preset edits, defaults and restore",GetLocale())
-end
-
--- Reopening the wizard must not opt a returning player into a base layout.
-K:Open("welcome",false)
-assert(not K.first and not K.options.base and not next(K.options.auto))
-assert(string.find(panel.heading:GetText(),translated("卡片显示基础值"),1,true))
-for _,b in ipairs(panel.cards) do assert(not b.marker:IsShown()) end
-click(panel.cards[3]) click(panel.roles[2])
-assert(K.options.scopes.layout and K.options.scopes.units and K.options.scopes.bars)
-for _,route in ipairs({{panel.more,"role"},{f.extra,"auto"},{f.more,"library"},
-    {f.routes[2],"layout"},{f.routes[3],"import"},{f.go,"confirm"}}) do
-    click(route[1])
-    assert(K.step==route[2] and not panel:IsShown())
-    click(f.back)
-    assert(K.step=="welcome" and panel.cards[3].marker:IsShown() and panel.roles[2].marker:IsShown())
-end
-click(f.skip)
-assert(not f:IsShown() and reloads==0 and equal(original,saved()))
--- Direct confirmation must also respect draft and stale-plan guards.
-W.draft={}
+local initial=copy(saved())
+local originalProfile=DFUI:ProfileSnapshot()
 K:Open("welcome",true)
-assert(f.go.disabled and not f.go:GetScript("OnClick") and not f.delta:IsShown())
-click(f.cancel)
-W.draft=nil
-K:Open("welcome",true)
-click(panel.cards[2]) click(f.go)
-assert(K.step=="confirm" and K.plan.canFork)
-click(f.rows[2].button)
-assert(K.step=="review" and not K.plan.options.fork)
-click(f.back)
-assert(K.step=="welcome" and panel.cards[2].marker:IsShown())
+local f=K.frame
+local w=f.welcome
+assert(not w.roles and not K.options.role and not K.options.class and K.plan.layout=="compact")
+assert(K.plan.moveChat and chat.y==38)
+local r=w.review
+for i,key in ipairs(K.layouts) do
+    click(w.cards[i]) caption(w.cards[i].text,K:Text(key))
+    assert(K.plan and K.plan.layout==key and not K.plan.conflict)
+    stable(K.plan)
+    local p=f.scene.parts
+    assert(p.experience and p.reputation and p.experience.y>p.bars.y and p.reputation.y>p.experience.y)
+    assert(p.multiBarOne and p.multiBarTwo and not p.multiBarThree and p.multiBarFour)
+    assert(p.multiBarTwo.y<p.multiBarOne.y and p.multiBarOne.y<p.bars.y)
+    assert(p.meter and p.chat and p.raid and p.targetCast)
+    if i==1 then
+        assert(p.player.y<110 and p.target.y<110 and p.target.x<460 and p.raid.height>p.raid.width)
+    elseif i==2 then
+        assert(p.player.x<p.cast.x and p.target.x>p.cast.x and p.raid.height>p.raid.width)
+        near(p.player.y,p.cast.y)
+    else
+        assert(p.raid.width>p.raid.height and p.raid.y<p.cast.y and p.cast.y<p.multiBarTwo.y)
+        assert(p.chat.y+p.chat.height/2<p.player.y-p.player.height/2)
+        local a=K.plan.after.profile
+        local pos=a._FramePos
+        near(pos.PlayerFrame.oy+57*a.Player.frameScale,pos.DFUI_MainBar.oy+18*a.Bars.mainBarScale)
+        near(pos.PlayerFrame.oy,pos.TargetFrame.oy)
+        near(pos.PlayerFrame.ox,-pos.TargetFrame.ox)
+        assert(a.Auras.targetAuraY>0 and a.Auras.playerAuraY>0)
+    end
+    click(f.bags) assert(f.scene.parts.bags) click(f.zoom) click(f.zoom) click(f.bags)
+    click(f.go)
+    for j,b in ipairs(r.items) do
+        assert(b:IsShown())
+        click(b)
+        assert(K.plan.omit[b.id] and not b.check:IsShown())
+        stable(K.plan)
+        if i==3 and b.id=="chat" then
+            assert(K.plan.conflict and not r.apply:GetScript("OnClick"))
+        end
+        click(b)
+    end
+    click(r.back)
+    assert(equal(initial,saved()) and chat.y==38)
+end
+bounds(f,{f.hud,f.bags,f.zoom,f.go,f.cancel,f.skip})
+click(w.import) assert(K.step=="import" and not K.options.hudOnly) click(f.back)
+click(w.library) assert(K.step=="library") click(f.back)
+assert(K.step=="welcome" and K.options.layout=="compact")
+level,watched=60,false K:Render()
+assert(not f.scene.parts.experience and not f.scene.parts.reputation)
+watched=true K:Render()
+assert(f.scene.parts.reputation and not f.scene.parts.experience)
+level=58
 click(f.go)
-local width=DFUI.tempDB.Raid.width
-DFUI.tempDB.Raid.width=width+1
-click(f.go)
-assert(K.step=="confirm" and K.message and reloads==0)
-DFUI.tempDB.Raid.width=width
-click(f.cancel)
-assert(equal(original,saved()))
-DFUI_CUR_PROFILE.__setupPending=DFUI.profileCharacter
-K:Open("welcome")
-assert(K.first)
-click(panel.cards[2]) click(panel.roles[1]) click(f.skip)
--- Only the two existing onboarding flags may change on a first-run dismissal.
-local dismissed=copy(original)
-dismissed[4][DFUI.profileCharacter.."_firstRun"]=true
-assert(equal(dismissed,saved()) and reloads==0 and not f:IsShown())
-log("PASS navigation, confirmation guards and skip",GetLocale())
-
-local function off(db)
-    for _,k in ipairs(K.automatic) do
-        local m=k=="autoloot" and "Loot" or "Assist"
-        assert(db[m][k]==false,k)
-    end
-    assert(not db.SuperWoW.autoloot and not db.SuperWoW.shiftloot)
-end
-local function verify(plan,layout,role,card)
-    local a=plan.after
-    local db=a.profile
-    assert(a.selection.layout==layout and a.selection.role==role)
-    local data=layout=="expedition" and DFUI.expedition.profile or
-        layout=="compact" and K.compact or DFUI:ImportCandidate({},true)
-    assert(db.Bars.mainBarScale==data.Bars.mainBarScale and db.Auras.buffBarSize==data.Auras.buffBarSize)
-    checkCard(card,layout,db)
-    local anchors=data._FramePos
-    if layout=="classic" then anchors=DFUI.defaultFramePos end
-    assert(equal(db._FramePos.PlayerFrame,anchors.PlayerFrame))
-    assert(equal(db._FramePos.TargetFrame,anchors.TargetFrame))
-    local layer=K.roleLayer[role]
-    assert(db.Raid.width==(layer.Raid.width or data.Raid.width))
-    assert(db.Raid.compact==layer.Raid.compact)
-    if layer.mode then assert(a.meter[1].mode==layer.mode) end
-    if layout=="expedition" then assert(a.meter[1].width==DFUI.expedition.meter[1].width) end
-    off(db)
-    local found={}
-    for i,r in ipairs(plan.rows) do
-        local id=r.m.."."..r.k
-        assert(string.find(K.entries[i].tip,id,1,true),id)
-        found[id]=r.new
-    end
-    assert(found["Bars.mainBarScale"]==data.Bars.mainBarScale and found["Auras.buffBarSize"]==data.Auras.buffBarSize)
-end
-
--- A scene change on the role page must refresh the same summary, including
--- when reverting to the original preview or cancelling the wizard.
-K:Open("welcome",true)
-click(panel.cards[2]) click(panel.roles[1]) click(panel.more)
-for i,key in ipairs(K.scenes) do
-    click(f.rows[7].button) click(f.picker.items[i])
-    local plan=assert(K:Preview(K.options))
-    assert(K.options.scene==key and f.delta:IsShown())
-    caption(f.delta)
-    assert(string.find(f.delta:GetText(),raidText(plan.after.profile.Raid),1,true))
-    assert(string.find(f.delta.tipZone.tip,K.L("场景").." · "..K:Scene(key),1,true))
-    click(f.compare) assert(not f.delta:IsShown())
-    click(f.compare) assert(f.delta:IsShown())
+local plan=K.plan
+local forged=copy(plan)
+forged.after.profile.Raid.prediction=false
+assert(not K:ApplyLayout(forged))
+combat=true assert(not K:Commit(plan)) combat=false
+db.Raid.dispel=true click(r.apply) assert(K.message and reloads==0)
+db.Raid.dispel=false
+local reload=ReloadUI
+function ReloadUI() return false end
+assert(not K:ApplyLayout(plan))
+near(chat.y,38) assert(not chat.user)
+assert(equal(initial,saved()) and not DFUI.ChatDock.hud)
+ReloadUI=reload
+click(r.back)
+for _,i in ipairs({3,1,2,3}) do
+    click(w.cards[i])
+    local expected=copy(K.plan.after.profile)
+    local count=reloads
+    click(f.go) click(r.apply)
+    assert(reloads==count+1 and not f:IsShown(),tostring(K.message))
+    assert(equal(expected,DFUI:ProfileSnapshot()))
+    assert(equal(protected(expected),protected(originalProfile)) and equal(initial[6],DFUI_MeterDB))
+    assert(equal(expected,DFUI_PROFILES[K:Environment().profile]))
+    assert(DFUI.tempDB.Bars.showGryphoon and not K:State().plainBar)
+    K:Open("layout")
+    assert(K.step=="welcome" and not K.plan.changed)
 end
 click(f.cancel)
-assert(equal(dismissed,saved()) and reloads==0)
-
--- Build the reference from the preset service independently of UI callbacks.
-local count=0
-for i,layout in ipairs(K.layouts) do
-    for j,role in ipairs(K.roles) do
-        -- Each simulated reload starts from the same untouched character.
-        local start=copy(original)
-        DFUI.tempDB,DFUI_FRAMEPOS,DFUI_PROFILES,DFUI_CUR_PROFILE=start[1],start[2],start[3],start[4]
-        DFUI_PlatesCharacter,DFUI_MeterDB=start[5],start[6]
-        DFUI_TweaksMigration,DFUI_NameplateMigration=start[7],start[8]
-        DFUI.Tweaks.state=DFUI_TweaksMigration[DFUI_CUR_PROFILE.player]
-        local opts=K:Options(true)
-        opts.layout,opts.role,opts.compatOnly=layout,role,false
-        local expected=assert(K:Preview(opts))
-        local before=copy(saved())
-        K:Open("welcome",true)
-        click(panel.cards[i]) click(panel.roles[j])
-        for n,b in ipairs(panel.cards) do
-            assert(b.marker:IsShown()==(n==i))
-            checkCard(b,K.layouts[n],n==i and expected.after.profile)
+db=DFUI.tempDB
+local raid=DFUI.Raid
+db.Raid.compact=true
+local grid=raid:Plan(db.Raid,raid:SampleGroups(40),true,true,false)
+assert(table.getn(grid.cells)==40 and grid.width<1366 and grid.height<500)
+for _,key in ipairs({"classic","expedition","compact"}) do
+    local plan=assert(K:LayoutPlan(key))
+    assert(K:ApplyLayout(plan))
+    db=DFUI.tempDB
+    local box=raid:Plan(db.Raid,raid:SampleGroups(40),db.Raid.compact,true,false)
+    local pos=DFUI_FRAMEPOS.DFUIRaidFrame
+    assert(db.Raid.compact and not box.power and table.getn(box.cells)==40)
+    if pos.point=="TOPLEFT" then
+        assert(box.height-pos.oy<plan.chat.y)
+        if key=="expedition" then
+            local left=plan.width/2+DFUI_FRAMEPOS.PlayerFrame.ox-116*db.Player.frameScale
+            assert(pos.ox+box.width<left)
         end
-        for n,b in ipairs(panel.roles) do assert(b.marker:IsShown()==(n==j)) end
-        assert(string.find(panel.heading:GetText(),translated("选中卡显示应用值，其余显示基础值"),1,true))
-        local size=raidText(expected.after.profile.Raid)
-        local summary=f.delta:GetText()
-        caption(f.delta)
-        assert(string.find(f.delta.tipZone.tip,K.L("职责").." · "..K:Text(role),1,true))
-        if role=="healer" then
-            for _,key in ipairs({"prediction","buffs","dispel"}) do
-                assert(string.find(f.delta.tipZone.tip,K:FieldLabel("Raid",key).."  "..K.L("开启"),1,true),key)
-            end
-        end
-        assert(string.find(summary,size,1,true) and string.find(summary,string.format(translated("保留 %d 项手改"),0),1,true))
-        if layout=="expedition" then assert(string.find(summary,raidText(DFUI.expedition.profile.Raid).." → "..size,1,true)) end
-        assert(equal(f.scene.profile,expected.after.profile))
-        click(f.routes[1])
-        assert(K.step=="review" and equal(K.plan.rows,expected.rows) and equal(K.plan.after,expected.after))
-        verify(K.plan,layout,role,panel.cards[i])
-        click(f.back)
-        assert(K.step=="welcome" and panel.cards[i].marker:IsShown() and panel.roles[j].marker:IsShown())
-        click(f.go)
-        assert(K.step=="confirm" and equal(K.plan,expected) and equal(before,saved()) and reloads==count)
-        assert(f.delta:IsShown() and f.delta:GetText()==summary)
-        click(f.go)
-        count=count+1
-        assert(reloads==count and not f:IsShown(),tostring(K.message))
-        assert(equal(DFUI:ProfileSnapshot(),expected.after.profile),layout.."/"..role)
-        assert(equal(DFUI_MeterDB,expected.after.meter) and equal(DFUI_PlatesCharacter.config,expected.after.plate))
-        assert(equal(K:State().selection,expected.after.selection))
-        off(DFUI.tempDB)
-        if layout=="expedition" and role=="healer" then
-            DFUI.tempDB.Raid.width=79
-            local before=copy(saved())
-            K:Open("welcome",false)
-            click(panel.cards[3]) click(panel.roles[1])
-            local retained=assert(K:Preview(K.options))
-            assert(retained.after.profile.Raid.width==79 and retained.after.owned.Raid.width.manual)
-            fact(panel.cards[3],3,"团框 / 每列人数",raidText(retained.after.profile.Raid))
-            assert(string.find(f.delta:GetText(),string.format(translated("保留 %d 项手改"),1),1,true))
-            assert(string.find(f.delta.tipZone.tip,K:FieldLabel("Raid","width"),1,true))
-            click(f.cancel)
-            assert(equal(before,saved()) and reloads==count)
-        end
-    end
+    else assert(pos.oy+box.height<plan.height) end
 end
-assert(count==15)
-log("PASS installer cards",GetLocale(),arg[2],count,"previews and confirmed applications")
+db.Raid.compact=false
+local held=copy(DFUI:ProfileSnapshot())
+local current=K:Environment().profile
+local lib={meta={partyGrid={height=46,compact=true,headers=false,smartCenter=true},partyPetLane=true}}
+DFUI:SetProfileLayout(current,lib)
+local keep=assert(K:LayoutPlan("classic",{raid=true}))
+assert(not keep.library and equal(keep.after.profile.Raid,held.Raid))
+local plan=assert(K:LayoutPlan("classic"))
+assert(plan.library and plan.library.meta.partyGrid.compact and plan.library.meta.partyGrid.smartCenter)
+assert(not plan.library.meta.partyGrid.headers and equal(DFUI:ProfileLayout(current),lib))
+DFUI:SetProfileLayout(current,nil)
+K.freshBar=true
+local plain=assert(K:LayoutPlan("compact"))
+assert(plain.plainBar and plain.after.profile.Bars.showGryphoon)
+DFUI:SetTempDBNoCallback("Bars","showGryphoon",true)
+assert(not K:LayoutPlan("compact").plainBar and not K:ApplyLayout(plain))
+
+db.Mini.enabled=false db.Player.enabled=false db.Target.frameHide=true db.Cast.enabled=false db.Raid.enabled=false
+db.Bars.enabled=false db.Chat.enabled=false
+local off=assert(K:LayoutPlan("classic"))
+assert(not off.changed and not next(off.groups))
+log("PASS layout cards, projection, six exclusions, stale state, combat, chat rollback and profile invariants",GetLocale())

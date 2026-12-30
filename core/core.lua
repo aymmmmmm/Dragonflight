@@ -643,6 +643,11 @@ function DFUI:SetTempDB(mod, key, value)
 end
 
 function DFUI:SetTempDBNoCallback(mod, key, value)
+    if mod=="Bars" and key=="showGryphoon" and self.Presets then
+        self.Presets.freshBar=nil
+        local state=self.Presets:State()
+        state.plainBar,state.autoBar=nil,nil
+    end
     if self.PlateSettings then self.PlateSettings:Edited(mod,key) end
     self.Tweaks:Edited(mod,key)
     if not self.tempDB[mod] then self.tempDB[mod] = {} end

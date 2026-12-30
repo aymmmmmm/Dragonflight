@@ -5,6 +5,13 @@ local W={sections={},names={},objects={},routes={},buttons={},rows={},visible={}
 DFUI.gui.Workspace=W
 local tabs={"概览","信息","档案","模块开关","团队","SuperWoW","动作条","背包","施法条","聊天",
     "通用界面","微型菜单","小地图","玩家","经验与声望","错误列表","辅助功能"}
+local function hasGroupHelp(g)
+    if not g.ids then return end
+    for _,id in ipairs(g.ids) do
+        if S.hintModes[id]=="group" then return true end
+    end
+end
+
 local function object(section,name,tab)
     if not W.sections[section] then
         W.sections[section]={}
@@ -640,6 +647,7 @@ function W:Header(obj)
     else self.fps:Hide() end
     local scope=DFUI.L("档案").."   "..(DFUI_CUR_PROFILE[UnitName("player")] or "Default")
     if obj.name=="迁移与恢复" then scope="当前档案 · 迁移预览"
+    elseif obj.name=="档案" then scope="账号共享"
     elseif obj.name=="完整姓名板" then scope="当前角色  ·  完整模式"
     elseif obj.name=="姓名板" then
         local mode=DFUI_Libs.libnameplate:Mode()
@@ -984,7 +992,7 @@ function W:CommonRows(o,page,y,rest,out,section)
                 elseif not set or set[1]==key then
                     if section then
                         if shown==0 then y=self:Line(y,self:TabLabel(section),"打开",function() W:Open(section) end) end
-                    elseif count==0 and not (self.v2 and self.basicPage and table.getn(o.groups)<=4) then
+                    elseif count==0 and not (self.v2 and self.basicPage and table.getn(o.groups)<=4 and not hasGroupHelp(g)) then
                         y=self:Heading(g,y)
                     end
                     if r.pendingKind then S:EnsureSettingsTab(r.tab) end
@@ -1079,7 +1087,26 @@ local function localControl(row,r)
     else return end
     local w=r.workspaceControl
     if not w then
-        if kind=="slider" then
+        if r.id=="GUI-Dragonflight.smallerFrame" then
+            -- The menu only changes how a boolean preference is presented.
+            w=T.CreateIndiDropDown(row,nil,{"standard","compact"},222,30,function(id)
+                local compact=id=="compact"
+                if not S:GuardChoice(r.m,r.k,compact) and compact~=S:Values(r) then
+                    S:Write(r.m,r.k,compact)
+                end
+                S:SyncWorkspaceControl(r)
+            end)
+            w.dfSettingChoices=true
+            w.choiceLabel=function(id)
+                if id=="compact" then return DFUI.L("紧凑").." 85%" end
+                return DFUI.L("标准").." 100%"
+            end
+            function w:RefreshChoice(value)
+                self.selectedValue=value and "compact" or "standard"
+                skin.ChoiceLabel(self,self.choiceLabel(self.selectedValue))
+                skin.UpdateSteps(self)
+            end
+        elseif kind=="slider" then
             w=T.CreateSlider(row,nil,r.m,r.k,spec.min,spec.max,spec.step)
         elseif kind=="dropdown" then
             w=T.CreateDropDown(row,nil,r.m,r.k,spec.items,false,30,222)
@@ -1135,6 +1162,9 @@ function W:Related(y,n,open,fn,on)
 end
 function W:Clear()
     if self.resultHighlight then self.resultHighlight:Hide() end
+    if self.focusTip and GameTooltip:IsOwned(self.focusTip) then GameTooltip:Hide() end
+    self.focusTip=nil
+    self.extensionNotice=nil
     self.sharedInfo=nil
     self.relatedUsed=0
     for _,row in ipairs(self.visible) do
@@ -1176,6 +1206,10 @@ function W:Heading(g,y)
         text:SetText(DFUI.L(g.pick or g.name))
         if self.v2 then
             g.header.title=text
+            if hasGroupHelp(g) then
+                g.help=T.HelpButton(g.header,nil,function() return S:GroupDetails(g) end,"info")
+                g.help:SetPoint("RIGHT",g.header,"RIGHT",g.name=="文字" and (g.object.name=="玩家" or g.object.name=="目标") and -194 or -12,0)
+            end
             text:SetJustifyH("LEFT")
             text:SetTextColor(unpack(white))
             skin.Divider(g.header,6,0)
@@ -1199,7 +1233,7 @@ function W:Heading(g,y)
     if self.v2 then
         local text=g.header.title
         local reserved=g.openLog or g.object.name=="玩家" and g.name=="文字" or g.object.name=="目标" and g.name=="文字"
-        text:SetWidth(self.listWidth-(reserved and 208 or 36))
+        text:SetWidth(self.listWidth-(reserved and 208 or 36)-(g.help and 28 or 0))
         font(text,DFUI.Typography.style.groupTitle.size)
         return self:Place(g.header,y,math.max(38,self:TextHeight(text,text:GetWidth())+16))
     end
@@ -1229,7 +1263,9 @@ function W:Row(r,y,combo,cell)
     local full=r.m=="full"
     local row=self.rows[r.id]
     if not row then
-        if full then row=P:CreateSettingsRow(self.content,r.field)
+        if full then
+            row=P:CreateSettingsRow(self.content,r.field)
+            row:SetScript("OnHide",T.LeavePanelTip)
         else
             row=CreateFrame("Frame",nil,self.content)
             row.label=label(row,"body")
@@ -1257,6 +1293,9 @@ function W:Row(r,y,combo,cell)
         row:Sync(self.draft and self.draft.config or P.active.config)
     else
         row.label:SetText(combo and DFUI.gui.ComboLabel(combo.title) or S:Title(r))
+        if r.id=="GUI-Dragonflight.smallerFrame" then
+            row.label:SetText(DFUI.L("窗口大小"))
+        end
         if combo and not combo.master then
             if row.input then row.input:Hide() row.input=nil end
         elseif r.widget or r.pendingKind then
@@ -1267,23 +1306,33 @@ function W:Row(r,y,combo,cell)
         end
     end
     local why,conflict=S:Reason(r)
-    local hint=(why~="角色独立设置" and why) or (not full and r.tab~=4 and S:Detail(r)) or ""
-    if not full and not why and r.note==r.title then hint="" end
-    if r.tab==4 and why==S.reasonText.reload then hint="" end
-    if r.id=="Meter.enabled" then hint="/dfmeter" end
-    if r.id=="GUI-Dragonflight.homeTimeColor" then hint="在档案与诊断 → 关于查看时间颜色" end
-    if self.pending[r.id] then hint=conflict and (S.reasonText.reload.." · "..hint) or S.reasonText.reload end
-    if r.id=="SuperWoW.selectionCircleStyle" and SUPERWOW_VERSION then
-        hint=({"默认不完整圆","完整圆形","带箭头圆形","经典朝向圆形"})[DFUI:GetTempDB(r.m,r.k)] or hint
+    local mode=self.v2 and S.hintModes[r.id]
+    local danger=mode=="warning"
+    local hint=""
+    if mode then
+        local passing
+        hint,passing=S:RowHint(r,why,self.pending[r.id],self.extensionNotice)
+        danger=(danger and r.id~="Assist.masterOn") or passing
+    elseif not combo then
+        hint=(why~="角色独立设置" and why) or (not full and r.tab~=4 and S:Detail(r)) or ""
+        if not full and not why and r.note==r.title then hint="" end
+        if r.tab==4 and why==S.reasonText.reload then hint="" end
+        if r.id=="Meter.enabled" then hint="/dfmeter" end
+        if r.id=="GUI-Dragonflight.homeTimeColor" then hint="在档案与诊断 → 关于查看时间颜色" end
+        if self.pending[r.id] then hint=conflict and (S.reasonText.reload.." · "..hint) or S.reasonText.reload end
+        if r.id=="SuperWoW.selectionCircleStyle" and SUPERWOW_VERSION then
+            hint=({"默认不完整圆","完整圆形","带箭头圆形","经典朝向圆形"})[DFUI:GetTempDB(r.m,r.k)] or hint
+        end
+        hint=DFUI.L(hint)
     end
-    hint=DFUI.L(hint)
+    if self.v2 and full and P.active.repaired[r.field] then
+        hint=DFUI.L("存档值无效，应用改动后修复")..(hint~="" and " · "..hint or "")
+    end
     if self.v2 and self.searching and self.routes[r.id] then
         local g=self.routes[r.id]
         hint=DFUI.L(g.object.name).." / "..DFUI.L(g.name)..(hint~="" and "  ·  "..hint or "")
     end
-    if self.v2 and full and P.active.repaired[r.field] then hint="存档值无效，应用改动后修复" end
-    hint=combo and "" or DFUI.L(hint)
-    row.hint:SetTextColor(unpack(conflict or self.pending[r.id] and DFUI.Typography.orange or muted))
+    row.hint:SetTextColor(unpack(conflict or (danger or self.pending[r.id]) and DFUI.Typography.orange or muted))
     if full then row.label:SetText(row.fullLabel) else font(row.label,DFUI.Typography.style.body.size) end
     font(row.hint,12)
     local _,size=row.label:GetFont()
@@ -1298,7 +1347,8 @@ function W:Row(r,y,combo,cell)
     local room=stacked and width-(self.v2 and 56 or 22) or column-(self.v2 and row.chip and 80 or 54)
     if self.unitSide and not stacked and not row.chip then room=column-46 end
     row.label:SetWidth(room)
-    local long=DFUI.MeasureWidth(hint,row.hint)>room*1.85 or string.find(hint,"\n.*\n")
+    local noteWidth=room-(danger and 20 or 0)
+    local long=not mode and (DFUI.MeasureWidth(hint,row.hint)>room*1.85 or string.find(hint,"\n.*\n"))
     if long and not row.expand then
         row.expand=button(row,"展开",54,function()
             row.expanded=not row.expanded
@@ -1312,21 +1362,30 @@ function W:Row(r,y,combo,cell)
             row.expand:Show()
         else row.expand:Hide() end
     end
-    row.hint:SetWidth(room)
+    row.hint:SetWidth(noteWidth)
     if long and not row.expanded then
         local compact=string.gsub(hint,"\n"," ")
         hint=DFUI.TruncateToWidth(compact,room*1.75,row.hint)
     end
     row.hint:SetText(hint)
     local height=math.max(self:TextHeight(row.label,room),size+4)
-    local note=hint~="" and self:TextHeight(row.hint,room) or 0
+    local note=hint~="" and self:TextHeight(row.hint,noteWidth) or 0
     local more=long and 29 or 0
     local controls=combo and 32 or W:Prerequisite(r) and 70 or self.v2 and 32 or 44
     local h=math.max(stacked and 0 or controls,height+note+more+(self.v2 and 6 or 16))
     local top=(h-height-note-more)/2
     local inset=self.v2 and 37 or stacked and 10 or 18
     at(row.label,row,inset,top)
-    at(row.hint,row,inset,top+height+2)
+    if danger and not row.warning then
+        row.warning=row:CreateTexture(nil,"ARTWORK")
+        row.warning:SetWidth(16) row.warning:SetHeight(16)
+        row.warning:SetTexture(DFUI:GetInfoOrCons("tex").."ui\\help-warning")
+    end
+    if danger then
+        at(row.warning,row,inset,top+height+2)
+        row.warning:Show()
+    elseif row.warning then row.warning:Hide() end
+    at(row.hint,row,inset+(danger and 20 or 0),top+height+2)
     if long then at(row.expand,row,inset,top+height+note+4) end
     local x=stacked and (cell and r.id=="Chat.chatTimestamps" and 37 or row.chip and 42 or 12) or column
     local shift=0
@@ -1350,6 +1409,7 @@ function W:Row(r,y,combo,cell)
     if row.stepBack then row.stepBack:Hide() row.stepForward:Hide() end
     if row.input then
         local w=row.input
+        if mode then S:BindSettingTip(w,r) end
         w:ClearAllPoints()
         w:SetPoint("LEFT",row,"LEFT",x,shift)
         if w.text then
@@ -1635,6 +1695,11 @@ function W:Open(name,id,plan)
     self.content:Show()
     b.scrollFrame:SetScrollChild(self.content)
     local y=self.v2 and 10 or 0
+    local first=obj.groups[1] and obj.groups[1].ids and obj.groups[1].ids[1]
+    if self.v2 and not SUPERWOW_VERSION and first and string.find(first,"^SuperWoW%.") then
+        y=self:Line(y,"未检测到 SuperWoW — 请在登录器中开启增强模式")
+        self.extensionNotice=true
+    end
     if self.v2 and name=="团队" and S.raidCard then
         y=self:Line(y,"团队预设、光环追踪与框架管理","打开工具",function() W:Open("团队工具") end)
     end

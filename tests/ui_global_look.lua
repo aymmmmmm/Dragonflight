@@ -115,14 +115,14 @@ local function enter()
     assert(caption(W.objectButtons[page.name].text)==L(page.name) and caption(W.objectTitle)==L(page.name))
 end
 enter()
-assert(table.getn(W.visible)==15 and W.visible[1].group.name=="全局外观" and W.visible[2]==page.guide)
-caption(page.guide.text)
+assert(table.getn(W.visible)==14 and W.visible[1].group.name=="全局外观" and page.guide:GetParent()==W.visible[1])
+assert(page.guide.body==L("只更改跟随项。点击右侧数量，查看单独设置或恢复跟随。"))
 local function counts(g,n,defaults)
     local expected=string.format(L("%d 处跟随 · %d 处单独设置"),n,table.getn(g.ids)-n)
     if defaults and defaults>0 then
         expected=string.format(L("%d 跟随 · %d 模块色 · %d 单独"),n,defaults,13-n-defaults)
     end
-    assert(caption(g.row.details.text)==(g.open and "-  " or "+  ")..expected,g.kind.." "..expected)
+    assert(caption(g.row.details.text)==(g.open and "v  " or ">  ")..expected,g.kind.." "..expected)
 end
 local sw,sh,scale
 function GetCVar(key)
@@ -143,14 +143,18 @@ for _,ui in ipairs({1,.8}) do
         assert(920*effective<=sw and 724*effective<=sh)
         assert(value("GUI-Dragonflight.guiFontScale")==tonumber(arg[2]))
         local scaleInfo=line(string.format(L("客户端界面缩放 %.2f"),scale))
-        assert(string.find(caption(scaleInfo.sizes),"85%",1,true) and not scaleInfo.sizes.dfFullCaption)
+        local windowLabel=caption(W.rows["GUI-Dragonflight.smallerFrame"].label)
+        local menu=W.rows["GUI-Dragonflight.smallerFrame"].input
+        assert(not scaleInfo.sizes and windowLabel==L("窗口大小"))
+        assert(menu.choiceLabel("compact")==L("紧凑").." 85%" and menu.choiceLabel("standard")==L("标准").." 100%")
+        assert(caption(menu.text)==menu.choiceLabel(menu.selectedValue))
         if GetLocale()=="zhCN" and tonumber(arg[2])==1 then
             assert(W.listRange==0,"default text and scale page requires scrolling")
         end
         assert(W.rows["Colors.colorScheme"].yTop<W.rows["Colors.statusTextMode"].yTop)
         for i,g in ipairs(page.groups) do
             local row=g.row
-            assert(row==W.visible[i+2] and row:IsShown() and caption(row.label)==L(g.title))
+            assert(row==W.visible[i+1] and row:IsShown() and caption(row.label)==L(g.title))
             assert(row.toggle.x+row.toggle.w<=(row.slider or row.input).x)
             if row.slider then assert(row.slider.x+row.slider.w<row.input.x and row.slider.dfThumb) end
             assert(row.input.x+row.input.w<=row.w+row.details.x-row.details.w)
@@ -219,10 +223,11 @@ do
     W.rows[id].input:SetValue(size)
     assert(not W.pending[id] and value(id)==size)
     local win=W.rows["GUI-Dragonflight.smallerFrame"].input
-    win:SetChecked(false) click(win)
-    assert(base.mainFrame:GetScale()==1)
-    win:SetChecked(true) click(win)
-    assert(base.mainFrame:GetScale()==.85)
+    selectItem(win,"standard")
+    assert(base.mainFrame:GetScale()==1 and value("GUI-Dragonflight.smallerFrame")==false)
+    selectItem(win,"compact")
+    assert(base.mainFrame:GetScale()==.85 and value("GUI-Dragonflight.smallerFrame")==true)
+    assert(not W.pending["GUI-Dragonflight.smallerFrame"] and value(id)==size)
     selectItem(W.rows["Colors.colorScheme"].input,"Vanilla")
     assert(W.modal:IsShown() and value("Colors.colorScheme")=="Dragonflight")
     W.modal:Hide()

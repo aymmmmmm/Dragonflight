@@ -31,6 +31,7 @@ function K:PrepareLogin(char)
         (type(DFUI_PlatesCharacter)=="table" and next(DFUI_PlatesCharacter)) or
         (type(DFUI_MeterDB)=="table" and next(DFUI_MeterDB)) then return end
     self.welcome=true
+    self.freshBar=not DFUI_PROFILES.Default or nil
     DFUI_CUR_PROFILE.__setupPending=char
     -- A new character can share Default with another player character even
     -- when all ten slots are occupied. Isolate automation before RunMods.
@@ -582,6 +583,7 @@ local function busy()
     end
 end
 function K:Preview(options)
+    if options.hudOnly then return self:LayoutPlan(options.layout,options.omit) end
     local o=copy(options)
     local blocked=busy()
     if blocked then return nil,blocked end
@@ -637,6 +639,7 @@ local function shallow(t)
     return c
 end
 function K:Commit(plan)
+    if plan and plan.layout then return self:ApplyLayout(plan) end
     if self.committing or not plan or not plan.character or plan.character~=DFUI.profileCharacter
         or UnitName("player")~=plan.character then return nil,L("角色已变更") end
     if not plan.options.first and not plan.rows[1] then return nil,L("没有需要应用的修改") end
@@ -683,6 +686,9 @@ function K:Commit(plan)
         end
         DFUI_MeterDB=copy(a.meter)
         local state=shallow(self:State(name))
+        if o.restore or o.reset=="layout" or o.code and o.scopes.layout then
+            state.hudLayout,state.raidLayout,state.autoBar,state.plainBar=nil,nil,nil,nil
+        end
         state.selection,state.owned,state.owners=copy(a.selection),copy(a.owned),copy(a.owners)
         state.windowEdits=copy(a.windowEdits)
         state.last=copy(plan.before)
@@ -705,5 +711,262 @@ function K:Commit(plan)
     D.generation=generation
     DFUI_PlatesCharacter,DFUI_MeterDB=plates,meter
     if DFUI.Assist then DFUI.Assist.db=db.Assist end
+    return nil,L("应用失败，已回退")
+end
+
+-- Installation is a geometry transaction, separate from importing a recipe.
+-- All coordinates below are measured from the top left of a 1280 x 720 HUD.
+-- Convert once to UIParent units. The viewer consumes those same saved anchors.
+local hud={
+    classic={player={124,54},target={359,54},scale=.72,team={28,153,113,24},cast={636,490,208}},
+    expedition={player={319,384},target={891,384},scale=.90,team={24,204,114,25},cast={634,384,200}},
+    compact={player={233,616},target={1047,616},scale=.96,team={334,501,119,31},cast={640,561,216}}
+}
+local function chatBox(readback)
+    local dock,f=DFUI.ChatDock,ChatFrame1
+    if not f or not dock or not dock.HUDMetrics or (dock.hud and not readback) then return end
+    local m=dock:HUDMetrics()
+    if not m then return end
+    local l,r,t,b=f:GetLeft(),f:GetRight(),f:GetTop(),f:GetBottom()
+    if l and r and b and t and r>l and t>b then
+        local _,h=DFUI:GetScreenSizeFor(UIParent)
+        return {x=l*m.scale-m.left,y=h-t*m.scale-m.top,w=(r-l)*m.scale+m.extraW,
+            h=(t-b)*m.scale+m.extraH,chat=m}
+    end
+end
+function K:LayoutPlan(key,omit)
+    local model=hud[key]
+    if not model then return nil,L("无效设置") end
+    local err=busy()
+    if err then return nil,err end
+    local before,e=snapshot(),self:Environment()
+    local after=copy(before)
+    local db=after.profile
+    if not db.Frames.enabled then return nil,L("请先启用布局编辑") end
+    local sw,sh=DFUI:GetScreenSizeFor(UIParent)
+    local s=math.min(sw/1280,sh/720,1.25)
+    local bottom=key=="compact"
+    local function round(x) return math.floor(x+.5) end
+    if DFUI.ChatDock and DFUI.ChatDock.hud then return nil,L("请先完成编辑或取消待重载计划") end
+    local oldChat=chatBox()
+    local plan={layout=key,omit=copy(omit or {}),before=before,after=after,env=e,character=UnitName("player"),
+        width=sw,height=sh,groups={},rows={},oldChat=oldChat,chat=oldChat,scale=s}
+    local function change(id,m,k,value)
+        local old=before.profile[m][k]
+        if same(old,value) then return end
+        plan.groups[id]=true
+        if not plan.omit[id] then
+            db[m][k]=value
+            table.insert(plan.rows,{id=id,m=m,k=k,old=old,new=value})
+        end
+    end
+    local function place(id,name,point,x,y)
+        change(id,"_FramePos",name,{point=point,ox=x,oy=y})
+    end
+    local bars=db.Bars
+    local state=self:State()
+    local autoBar=state.autoBar or self.freshBar and e.profile=="Default" or nil
+    local wings=state.plainBar
+    if bars.enabled and not plan.omit.bars then
+        wings=bottom and autoBar or nil
+    end
+    if wings~=state.plainBar then plan.groups.bars=true plan.changeArt=true end
+    plan.plainBar,plan.autoBar=wings,autoBar
+    local decorated=bars.enabled and bars.showGryphoon and not wings
+    local lift=0
+    if bars.enabled then
+        local y=bottom and 104 or 69
+        local width=bottom and 534 or 376
+        local spacing=math.min(6,bars.mainBarSpacing)
+        change("bars","Bars","mainBarGrid",1)
+        change("bars","Bars","mainBarSpacing",spacing)
+        local scale=math.max(.5,width*s/(432+11*spacing))
+        change("bars","Bars","mainBarScale",scale)
+        place("bars","DFUI_MainBar","BOTTOM",0,y*s-18*scale)
+        for i,name in ipairs({"One","Two","Three","Four"}) do
+            local k="multiBar"..name
+            if bars[k.."Show"] then
+                local frame=({"MultiBarBottomLeft","MultiBarBottomRight","MultiBarLeft","MultiBarRight"})[i]
+                local side=i>=3
+                local size=(side and 290 or 370)*s/(432+11*bars[k.."Spacing"])
+                change("bars","Bars",k.."Grid",side and 6 or 1)
+                change("bars","Bars",k.."Scale",size)
+                if side then
+                    place("bars",frame,"TOPRIGHT",-(i==3 and 329 or 287)*s,-16*s)
+                else
+                    place("bars",frame,"BOTTOM",0,((bottom and 136 or 92)+lift)*s)
+                    lift=lift+35
+                end
+            end
+        end
+        if db.Xprep.enabled then
+            for _,kind in ipairs({"xp","rep"}) do
+                local xp=kind=="xp"
+                change("bars","Xprep",kind.."BarWidth",round(width*s))
+                local h=(xp and 12 or 9)
+                change("bars","Xprep",kind.."BarHeight",round(h*s))
+                place("bars",xp and "DFUI_XPBar" or "DFUI_RepBar","BOTTOM",0,
+                    ((bottom and 40 or 7)+(xp and 17 or 0))*s)
+            end
+        end
+    end
+    for _,m in ipairs({"Player","Target"}) do
+        if db[m].enabled and not db[m].frameHide then
+            local id=string.lower(m)
+            local point=model[id]
+            -- The 256 x 86 visible art is left/right aligned inside a 232 x 100 native button.
+            local scale=model.scale
+            local artX=(m=="Player" and 12 or -12)*scale
+            change(id,m,"frameScale",scale)
+            if bottom then
+                local pad=decorated and math.max(0,bars.gryphoonX+147.6*bars.gryphoonScale)*bars.mainBarScale or 0
+                local dx=math.min(math.max((decorated and 468 or 407)*s,267*s+pad+128*scale+4),sw/2-130*scale)
+                place(id,m.."Frame","BOTTOM",(m=="Player" and -1 or 1)*dx-artX,104*s-57*scale)
+            elseif key=="classic" then
+                place(id,m.."Frame","TOPLEFT",point[1]*s-116*scale-artX,point[2]*-s+43*scale)
+            else
+                place(id,m.."Frame","CENTER",(point[1]-640)*s-artX,(360-point[2])*s-7*scale)
+            end
+            if db.Auras.enabled then
+                change(id,"Auras",id.."AuraY",bottom and 68 or -68)
+            end
+        end
+    end
+    local ownRaid=not e.raid or after.owners.raid
+    -- A normal party can use the four native buttons. Do not turn on
+    -- partyMode merely to make that party look like the five-cell sample.
+    if db.Mini.enabled and ownRaid and not (db.Raid.enabled and db.Raid.partyMode) then
+        local size=math.min(1.3,(bottom and 1 or .85)*s)
+        change("raid","Mini","partyFrameScale",size)
+        for i=1,4 do
+            local id="PartyMemberFrame"..i
+            if bottom then place("raid",id,"BOTTOM",(i-2.5)*148*s,(183+lift)*s)
+            else place("raid",id,"TOPLEFT",model.team[1]*s,-model.team[2]*s-(i-1)*60*size) end
+        end
+    end
+    if db.Raid.enabled and ownRaid then
+        local t=model.team
+        local w,h,gap=round(t[3]*s),round(t[4]*s),round((bottom and 4 or 3)*s)
+        if db.Raid.compact and not bottom then
+            -- Leave room for two columns with group headers above the chat
+            -- window. In the modern layout the player is immediately right.
+            gap=1
+            if key=="expedition" then w=math.max(48,math.min(w,math.floor((295*s-128*.9)/2)-26)) end
+        end
+        -- Preserve the minimum usable lane for indicators and incoming heals.
+        if db.Raid.tracking then h=math.max(h,32) end
+        if db.Raid.prediction then h=math.max(h,28+db.Raid.powerSize) end
+        local geometry={width=w,height=h,rows=5,gap=gap,scale=1,flow=N.raidFlows[bottom and 5 or 1]}
+        for _,k in ipairs({"width","height","rows","gap","scale","flow"}) do
+            change("raid","Raid",k,geometry[k])
+        end
+        -- The editor can store per-party geometry independently of Raid.
+        -- Only replace existing position/size overrides, never compact, headers,
+        -- pets, smart centering, bindings or the editor's saved layouts.
+        local lib=DFUI:ProfileLayout(e.profile)
+        local grid=lib and lib.meta and lib.meta.partyGrid
+        if type(grid)=="table" then
+            for k,v in pairs(geometry) do
+                if grid[k]~=nil and grid[k]~=v then
+                    plan.groups.raid=true
+                    if not plan.omit.raid then
+                        plan.oldLibrary=plan.oldLibrary or DFUI:ProfileLayout(e.profile)
+                        grid[k]=v
+                        plan.library=lib
+                    end
+                end
+            end
+        end
+        for _,name in ipairs({"DFUIRaidFrame","DFUIPartyGrid"}) do
+            if bottom then place("raid",name,"BOTTOM",0,(720-t[2]-t[4]+lift)*s)
+            else place("raid",name,"TOPLEFT",t[1]*s,-t[2]*s) end
+        end
+    end
+    if db.Cast.enabled then
+        local c=model.cast
+        change("cast","Cast","barWidth",round(c[3]*s))
+        if key=="expedition" then place("cast","DFUICastbar","CENTER",(c[1]-640)*s,(360-c[2])*s)
+        else place("cast","DFUICastbar","BOTTOM",(c[1]-640)*s,(720-c[2]+(bottom and lift or 0))*s-db.Cast.barHeight/2) end
+    end
+    if oldChat and db.Chat.enabled then
+        local box={x=8*s,y=sh-(bottom and 369 or 238)*s,w=213*s,h=154*s,chat=oldChat.chat}
+        if math.max(math.abs(box.x-oldChat.x),math.abs(box.y-oldChat.y),math.abs(box.w-oldChat.w),
+            math.abs(box.h-oldChat.h))>1 then
+            plan.groups.chat=true
+            if not plan.omit.chat then plan.chat=box plan.moveChat=true end
+        end
+        local box=plan.chat
+        local p=db._FramePos.PlayerFrame
+        if (plan.moveChat or bottom and not plan.omit.player) and db.Player.enabled and not db.Player.frameHide and p and p.point=="BOTTOM"
+            and box.x+box.w>sw/2+p.ox-128*db.Player.frameScale and box.x<sw/2+p.ox+128*db.Player.frameScale
+            and box.y+box.h>sh-p.oy-100*db.Player.frameScale and box.y<sh-p.oy then
+            plan.conflict=L("聊天框会遮挡头像，请同时移动聊天框")
+        end
+    end
+    plan.changed=plan.rows[1]~=nil or plan.moveChat or plan.changeArt or plan.library~=nil
+    return plan
+end
+
+function K:ApplyLayout(plan)
+    if self.committing or not plan or not plan.character or plan.character~=DFUI.profileCharacter
+        or UnitName("player")~=plan.character then return nil,L("角色已变更") end
+    if UnitAffectingCombat and UnitAffectingCombat("player") then return nil,L("战斗中不能应用") end
+    local check,err=self:LayoutPlan(plan.layout,plan.omit)
+    if not check or not same(check,plan) then return nil,err or L("设置或接管状态已变化，请重新预览") end
+    if check.conflict then return nil,check.conflict end
+    if not check.changed then return nil,L("没有需要应用的修改") end
+    -- Rebuilt rows are the only write list. No CopyProfile, import, ownership,
+    -- class layers, option callbacks, bindings or automatic actions here.
+    local cur,profiles,db,pos=DFUI_CUR_PROFILE,DFUI_PROFILES,DFUI.tempDB,DFUI_FRAMEPOS
+    local dock,name=DFUI.ChatDock,check.env.profile
+    local placed=check.moveChat and ChatFrame1.IsUserPlaced and ChatFrame1:IsUserPlaced()
+    local function commit()
+        DFUI_CUR_PROFILE,DFUI_PROFILES=shallow(cur),shallow(profiles)
+        DFUI_CUR_PROFILE.__presets=shallow(cur.__presets)
+        local state=shallow(self:State(name))
+        state.hudLayout,state.plainBar,state.autoBar=check.layout,check.plainBar,check.autoBar
+        if check.groups.raid and not check.omit.raid then state.raidLayout=check.layout end
+        state.last=copy(check.before)
+        if not state.install then state.install=copy(check.after) end
+        DFUI_CUR_PROFILE.__presets[name]=state
+        DFUI_CUR_PROFILE.__setupPending=nil
+        DFUI_CUR_PROFILE[check.character.."_firstRun"]=true
+        if check.library then
+            DFUI_CUR_PROFILE.__layouts=shallow(cur.__layouts)
+            DFUI:SetProfileLayout(name,check.library)
+        end
+        DFUI_FRAMEPOS=shallow(pos)
+        DFUI.tempDB=shallow(db)
+        for _,r in ipairs(check.rows) do
+            if r.m=="_FramePos" then DFUI_FRAMEPOS[r.k]=copy(r.new)
+            else
+                if DFUI.tempDB[r.m]==db[r.m] then DFUI.tempDB[r.m]=shallow(db[r.m]) end
+                DFUI.tempDB[r.m][r.k]=r.new
+            end
+        end
+        if DFUI:SaveTempDB()==false then return false end
+        if check.moveChat then
+            local a=copy(check.chat)
+            a.f=ChatFrame1
+            dock:PreviewHUD(a,check.height)
+            if not dock.hud then return false end
+            if FCF_DockUpdate then FCF_DockUpdate() end
+            local b=chatBox(true)
+            if not b or math.max(math.abs(b.x-a.x),math.abs(b.y-a.y),math.abs(b.w-a.w),math.abs(b.h-a.h))>1 then return false end
+            ChatFrame1:SetUserPlaced(true)
+        end
+        return ReloadUI()~=false
+    end
+    self.committing=true
+    local ok,result=pcall(commit)
+    self.committing=nil
+    if check.moveChat then
+        if not (ok and result) and placed~=nil and ChatFrame1.IsUserPlaced then
+            pcall(ChatFrame1.SetUserPlaced,ChatFrame1,placed)
+        end
+        dock:FinishHUD(ok and result)
+    end
+    if ok and result then self.freshBar=nil return true end
+    DFUI_CUR_PROFILE,DFUI_PROFILES,DFUI.tempDB,DFUI_FRAMEPOS=cur,profiles,db,pos
     return nil,L("应用失败，已回退")
 end

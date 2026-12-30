@@ -63,7 +63,14 @@ function V:Attach(host)
     return scene
 end
 function V:Resize(v)
-    v.canvas:SetScale(math.min(v.panel:GetWidth()/1280,v.panel:GetHeight()/720))
+    local scale=math.min(v.panel:GetWidth()/1280,v.panel:GetHeight()/720)
+    v.canvas:SetScale(scale)
+    -- Preserve screen aspect on ultrawide displays and when magnifying.
+    local bg=v.landscape
+    bg:ClearAllPoints()
+    bg:SetWidth((v.screenW or 1280)*scale)
+    bg:SetHeight((v.screenH or 720)*scale)
+    bg:SetPoint("CENTER",v.panel,"CENTER",0,0)
 end
 function V:Clear(v)
     if v.xpSample then v:ClearXPSample() end
@@ -83,12 +90,21 @@ function V:Anchor(p,sw,sh)
     return (left and 0 or right and 1 or .5)+p.ox/sw,
         (top and 0 or bottom and 1 or .5)-p.oy/sh
 end
-function V:Draw(v,a,env,display,bags)
+function V:Draw(v,a,env,display,bags,layout)
     self:Clear(v)
     local db,s=a.profile,a.selection or {}
-    v.profile,v.actorClass=db,s.class or env.class
+    if layout and layout.plainBar then
+        db=DFUI.Tweaks.Clone(db)
+        db.Bars.showGryphoon=false
+    end
+    v.profile,v.actorClass=db,layout and env.class or s.class or env.class
     v.canvas:SetAlpha(1)
     local sw,sh=DFUI:GetScreenSizeFor(UIParent)
+    local k=math.min(1280/sw,720/sh)
+    v.screenW,v.screenH=layout and sw*k or 1280,layout and sh*k or 720
+    self:Resize(v)
+    local left,top=(1280-v.screenW)/2,(720-v.screenH)/2
+    local factor=math.min(v.screenW/1280,v.screenH/720)
     -- The preview is a composition, not a mover. Constrain authored anchors to
     -- non-overlapping slots in this small viewport. Never write a corrected
     -- position back to the plan. A bar run includes both of its end caps.
@@ -110,28 +126,85 @@ function V:Draw(v,a,env,display,bags)
         end
         return math.max(6+w/2,math.min(1274-w/2,x)),math.max(6+h/2,math.min(714-h/2,y))
     end
+    -- A layout preview projects the actual anchor, including the offset
+    -- between the unit art and its auras. Never snap it to a recipe slot.
+    local frames={player="PlayerFrame",target="TargetFrame",raid="DFUIPartyGrid",cast="DFUICastbar",
+        bars="DFUI_MainBar",experience="DFUI_XPBar",reputation="DFUI_RepBar",multiBarOne="MultiBarBottomLeft",
+        multiBarTwo="MultiBarBottomRight",multiBarThree="MultiBarLeft",multiBarFour="MultiBarRight"}
+    local function project(key,kind,mode,bw,bh,cx,cy)
+        local unit=key=="player" or key=="target"
+        local frame=frames[key]
+        local p=frame and db._FramePos[frame]
+        if key=="raid" and not p then p=db._FramePos.DFUIRaidFrame end
+        if key=="chat" and layout.chat then
+            local c=layout.chat
+            return left+(c.x+c.w/2)*k,top+(c.y+c.h/2)*k,math.min(c.w*k/bw,c.h*k/bh)
+        end
+        if not p or not p.point then return end
+        local scale,w,h=1,bw,bh
+        if unit then
+            scale=mode==1 and db.Player.frameScale or db.Target.frameScale
+            w,h=232,100
+            cx,cy=cx+(mode==1 and 12 or -12),cy+7
+        elseif kind=="Bars" then
+            local bar=v.bars[mode]
+            scale=db.Bars[bar.."Scale"]
+            local grid=DFUI.BarLayouts[db.Bars[bar.."Grid"]]
+            local gap=db.Bars[bar.."Spacing"]
+            w,h=grid.cols*(36+gap)-gap,grid.rows*(36+gap)-gap
+        elseif key=="cast" then w,h=db.Cast.barWidth,db.Cast.barHeight
+        elseif key=="experience" then w,h=db.Xprep.xpBarWidth,db.Xprep.xpBarHeight
+        elseif key=="reputation" then w,h=db.Xprep.repBarWidth,db.Xprep.repBarHeight
+        elseif key=="raid" then scale=db.Raid.scale end
+        local x,y=V:Anchor(p,sw,sh)
+        local dx=string.find(p.point,"LEFT") and .5 or string.find(p.point,"RIGHT") and -.5 or 0
+        local dy=string.find(p.point,"TOP") and .5 or string.find(p.point,"BOTTOM") and -.5 or 0
+        local m=k*scale
+        x,y=left+x*v.screenW+dx*w*m,top+y*v.screenH+dy*h*m
+        local hit
+        if kind=="Bars" then hit={x=x,y=y,width=w*m,height=h*m} end
+        if unit or kind=="Bars" then x,y=x+cx*m,y-cy*m end
+        return x,y,m,hit
+    end
     local function part(key,kind,mode,x,y,w,h,scale,pos,opacity)
         local nt,nf=v.nt,v.nf
         v.kind,v.mode=kind,mode
         if kind=="Meter" then meter(v,a.meter,display) else v[kind](v,mode) end
         if nt==v.nt and nf==v.nf then return end
-        local bw,bh=v.draw.bounds(nt,nf)
+        local bw,bh,cx,cy=v.draw.bounds(nt,nf)
         if bw<=0 or bh<=0 then return end
         local m=math.min(w/bw,h/bh,scale or 1.4)
-        x,y=center(pos,x,y,bw*m,bh*m)
+        local hit
+        if layout then
+            local px,py,ratio
+            px,py,ratio,hit=project(key,kind,mode,bw,bh,cx,cy)
+            if px then
+                m=math.min(ratio,(v.screenW-1)/bw,(v.screenH-1)/bh)
+                w,h=1280,720
+                x,y=px,py
+            else
+                m=m*factor
+                if key~="targetCast" then
+                    x=left+x*v.screenW/1280
+                    y=top+y*v.screenH/720
+                end
+            end
+            x=math.max(left+bw*m/2,math.min(1280-left-bw*m/2,x))
+            y=math.max(top+bh*m/2,math.min(720-top-bh*m/2,y))
+        else x,y=center(pos,x,y,bw*m,bh*m) end
         v.draw.fitBlock(nt,nf,x-640,360-y,w,h,m)
         if opacity and opacity<1 then
             local function fade(t) t:SetAlpha((t:GetAlpha() or 1)*opacity) end
             for i=nt+1,v.nt do fade(v.textures[i]) end
             for i=nf+1,v.nf do fade(v.texts[i]) end
         end
-        v.parts[key]={nt+1,v.nt,nf+1,v.nf,x=x,y=y,width=bw*m,height=bh*m,mode=mode}
+        v.parts[key]={nt+1,v.nt,nf+1,v.nf,x=x,y=y,width=bw*m,height=bh*m,mode=mode,hit=hit}
     end
     local function owned(key)
         return not env[key] or a.owners and a.owners[key]==true
     end
     if db.Raid.enabled and owned("raid") then
-        local raid=s.scene=="raid"
+        local raid=not layout and s.scene=="raid"
         part("raid","Raid",raid and 3 or 2,raid and 230 or 114,178,raid and 428 or 198,292,1.5*db.Raid.scale,"DFUIRaidFrame")
     end
     if db.Map.enabled then part("map","Map",1,1160,116,210,212,1.2,nil,db.Map.mapAlpha) end
@@ -142,13 +215,16 @@ function V:Draw(v,a,env,display,bags)
         part("plate","Plate",s.scene=="arena" and 1 or 4,640,167,362,210,1.65)
     end
     if db.Meter.enabled and owned("meter") then
-        part("meter","Meter",1,1145,432,245,345,1.19)
+        part("meter","Meter",1,layout and 1160 or 1145,layout and 382 or 432,layout and 211 or 245,layout and 222 or 345,1.19)
     end
-    if not bags and db.Xprep.enabled and db.Xprep.showXpBar and s.scene=="level" then
+    if layout and db.Xprep.enabled then
+        if db.Xprep.showXpBar and (UnitLevel("player") or 1)<60 then part("experience","Xprep",1,640,670,534,18,1) end
+        if GetWatchedFactionInfo and GetWatchedFactionInfo() then part("reputation","Xprep",5,640,690,534,12,1) end
+    elseif not bags and db.Xprep.enabled and db.Xprep.showXpBar and s.scene=="level" then
         part("experience","Xprep",1,640,294,348,30,1)
     end
-    if db.Chat.enabled then part("chat","Chat",2,151,572,282,218,1) end
-    if db.Micro.enabled then part("micro","Micro",1,1110,675,312,72,1.2) end
+    if db.Chat.enabled then part("chat","Chat",2,layout and 115 or 151,layout and (layout.layout=="compact" and 428 or 559) or 572,layout and 213 or 282,layout and 154 or 218,1) end
+    if db.Micro.enabled then part("micro","Micro",1,layout and 1140 or 1110,layout and 689 or 675,layout and 238 or 312,layout and 46 or 72,1.2) end
     if db.Player.enabled and not db.Player.frameHide then
         part("player","Unit",1,454,411,326,142,1.24*db.Player.frameScale,"PlayerFrame")
     end
@@ -156,7 +232,8 @@ function V:Draw(v,a,env,display,bags)
         part("target","Unit",2,826,411,326,142,1.24*db.Target.frameScale,"TargetFrame")
         local t=v.parts.target
         if t and db.TargetCast.enabled and db.TargetCast.showBar then
-            part("targetCast","Cast",4,t.x,t.y+t.height/2+18,206,28,1.35)
+            local above=layout and db.Auras.enabled and db.Auras.targetAuraY>0
+            part("targetCast","Cast",4,t.x,t.y+(above and -1 or 1)*(t.height/2+15*factor),layout and 144 or 206,26,1.35)
         end
     end
     if db.Cast.enabled then part("cast","Cast",1,640,530,350,48,1.3,"DFUICastbar") end

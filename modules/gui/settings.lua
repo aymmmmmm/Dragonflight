@@ -1455,14 +1455,153 @@ function S:Prerequisite(r)
     return parent and parent.id
 end
 
+-- Display policy only. Keep the source notes intact for help, search and migration.
+local modes,brief={},{}
+S.hintModes=modes
+local function classify(mode,ids)
+    for id in string.gfind(ids,"%S+") do modes[id]=mode end
+end
+classify("hover",[[
+Bars.highlightColor Bars.mainBarBG Xprep.showRepText Xprep.xprepColor Micro.smallFPS Cooldowns.fontSize
+Xprep.showXpBar Bars.pagingSwap Bars.pagingX Bars.gryphoonX RangeIndicator.indicatorDark Cast.showIcon
+WorldMap.coordinates Map.headerBelow Map.mapTime Map.timeFormat12h Map.mapAlpha Map.mapSize Map.showPing
+Map.trackCycle Map.trackWaypoint Collector.collectDarkMode Chat.fadeChat Meter.enabled Raid.debuffs
+Raid.dragon Mini.miniTextShow Auras.partyBuffs Auras.partyEnhanced Raid.combineGroups Raid.groupSortBy
+Raid.nameSize Shield.shieldTrackWards Shield.shieldUncertainMark Shield.shieldShowText Shield.shieldGlow
+Shield.shieldShowBar Shield.shieldTint HealPredict.predictOverheal HealPredict.showParty Raid.buffLayout
+Raid.buffs Auras.buffBarFrameSpacing Auras.buffBarSortOrder Player.classPortrait Loot.extend_quality
+Loot.fade_time Loot.hold_time Loot.no_animation Loot.autoloot Items.bagRightClick
+Character.showItemLevel ItemCompare.alwaysCompare ItemCompare.enableItemCompare ItemCompare.showDelta
+Tooltip.toolTipMouse Errors.bugAutoToast Assist.safeElite Assist.safeZone Assist.autoStand
+Assist.uiAttackBar Assist.uiCombatAlert Assist.uiQuickMark Assist.uiTargetArrow Assist.uiMarkKnown
+Assist.autoBag Assist.autoUnlock GUI-Dragonflight.homeTimeColor
+]])
+classify("group",[[
+Bars.multiBarOneShow Bars.multiBarTwoShow Bars.multiBarThreeShow Bars.multiBarFourShow Bars.barsColor
+Bars.barsDarkMode Orbs.orbXOffset Orbs.orbYOffset Cast.castColor Cast.castDarkMode Map.mapColor
+Map.mapDarkMode Chat.chatTimestamps Chat.chatURLColor Chat.chatAbbreviate Colors.colorEnergy
+Colors.colorFocus Colors.colorMana Colors.colorRage HealPredict.showFocus HealPredict.showTarget
+Player.healthSize Player.manaSize Target.healthSize Target.manaSize Target.noPercent Target.textMaxShow
+Mini.miniTotTextMaxShow Mini.noTotPercent Tooltip.toolTipX Tooltip.toolTipY
+]])
+classify("conditional",[[
+Bars.multiBarOneAlpha Bars.multiBarOneGrid Bars.multiBarOneScale Bars.multiBarOneSpacing
+Bars.multiBarTwoAlpha Bars.multiBarTwoGrid Bars.multiBarTwoScale Bars.multiBarTwoSpacing
+Bars.multiBarThreeAlpha Bars.multiBarThreeGrid Bars.multiBarThreeScale Bars.multiBarThreeSpacing
+Nameplates.castbar full.dfui.nameOnlyThrough full.appearance.cd.blizzard
+full.appearance.cd.font_size_blizz full.appearance.cd.font_size_foreign full.appearance.cd.foreign
+full.appearance.cd.hideanim full.appearance.cd.threshold full.nameplates.debuffs.blacklist
+full.nameplates.debuffs.whitelist full.dfui.attackMarker full.nameplates.barcombatstate
+full.nameplates.ccombatcasting full.nameplates.ccombatnothreat full.nameplates.ccombatstun
+full.nameplates.ccombatthreat full.nameplates.combatcasting full.nameplates.combatnothreat
+full.nameplates.combatstun full.nameplates.combatthreat full.nameplates.outcombatstate
+full.global.libhealth full.global.libhealth_dmg full.global.libhealth_hit full.nameplates.hptextformat
+full.nameplates.hptextpos full.unitframes.abbrevnum full.nameplates.highlightcolor
+full.nameplates.targetzoomval Chat.timestampBrackets Chat.timestampFormat Chat.chatTimestampColor
+SuperWoW.clickthrough SuperWoW.lootSparkle SuperWoW.backgroundsound SuperWoW.uncapSounds
+SuperWoW.castTracking SuperWoW.chatBubbles SuperWoW.enchantLink SuperWoW.guidCombatText
+SuperWoW.macroExtend SuperWoW.mouseoverCast SuperWoW.spellLink SuperWoW.fov
+SuperWoW.selectionCircleStyle Raid.trackSize Raid.pets Raid.sortBy Raid.rangeAlpha Auras.playerAuraSize
+Auras.playerAuraSpacing Auras.playerAuraX Auras.playerAuraY Auras.playerAurasPerRow
+Auras.playerGrowRight Auras.playerShowBuffTimer Auras.playerShowDebuffTimer Auras.playerShowSpiral
+Auras.playerTimerFontSize Auras.playerTimerStyle Assist.targetArrowStyle Assist.linkItemEnUS
+Assist.rollBlue Assist.rollEpic Assist.rollGray Assist.rollGreen Ui.darkTint
+]])
+classify("status",[[
+Cooldowns.minDuration WorldMap.windowed Chat.blizzardButtons Chat.showButtons Auras.partyShowBuffTimer
+Auras.partyShowDebuffTimer Shield.shieldTalentFix HealPredict.predictAlpha HealPredict.predictColor
+Raid.dispel Auras.buffBarMode Player.frameScale Target.frameScale Auras.targetShowBuffTimer
+Mini.noPartyPercent Assist.guildSimMode Assist.safeBreath Assist.safeHealth Assist.autoAttack
+Assist.autoDismount Assist.autoStance Assist.uiMobInfo Assist.autoLearnReplace Assist.autoQuestAccept
+Assist.autoQuestTurnin Assist.linkPfQuest Ui.turtleAdjustments Errors.hideErrors
+]])
+classify("warning",[[
+Chat.history Raid.clickOnDown Raid.tracking Shield.shieldAutoCalibrate Shield.shieldSuppressCutout
+Loot.autopickup_bop Bags.rememberStock Assist.guildCombatAlert Assist.autoRelease Assist.autoRepair
+Assist.autoSell Assist.masterOn Assist.autoRoll
+]])
+brief["Cooldowns.minDuration"]="≤ 1.5 秒始终不显示"
+brief["WorldMap.windowed"]="切换需重载"
+brief["Chat.blizzardButtons"]="隐藏巨龙侧栏、滚动条和复制按钮"
+brief["Chat.showButtons"]="关闭会隐藏侧栏和滚动条"
+brief["Raid.clickOnDown"]="按下即生效，移开无法撤销"
+brief["Raid.tracking"]="填写规则会停用巨龙样式及其减益图标"
+brief["Auras.partyShowBuffTimer"]="需 SuperWoW"
+brief["Auras.partyShowDebuffTimer"]="需 SuperWoW"
+brief["Shield.shieldAutoCalibrate"]="关闭会清除校准记录"
+brief["Shield.shieldTalentFix"]="关闭后保留旧校准值"
+brief["HealPredict.predictAlpha"]="同时影响团框"
+brief["HealPredict.predictColor"]="同时影响团框"
+brief["Raid.dispel"]="仅本职业可驱散类型"
+brief["Auras.buffBarMode"]="切换需重载"
+brief["Player.frameScale"]="同时缩放宠物"
+brief["Target.frameScale"]="同时缩放目标的目标"
+brief["Auras.targetShowBuffTimer"]="需 SuperWoW"
+brief["Mini.noPartyPercent"]="取消后只显示百分比"
+brief["Bags.rememberStock"]="关闭会清除本角色的库存记录"
+brief["Assist.guildSimMode"]="仅自己可见"
+brief["Assist.autoAttack"]="双方均在战斗中"
+brief["Assist.autoDismount"]="也会解除形态"
+brief["Assist.autoStance"]="自动尝试切换一次"
+brief["Assist.autoQuestAccept"]="Alt 暂停"
+brief["Assist.autoQuestTurnin"]="Alt 暂停 · 奖励自选"
+brief["Assist.linkPfQuest"]="需 pfQuest"
+
+function S:RowHint(r,why,pending,extensionNotice)
+    local mode=modes[r.id]
+    local hint=""
+    local passing=not why and r.m=="Assist" and string.find(r.k,"^roll") and self:Values(r)==0
+    if r.id=="Loot.autoloot" and why=="按住 Shift 可快速拾取" then why=nil end
+    if extensionNotice and r.m=="SuperWoW" and why=="未检测到 SuperWoW" then why=nil end
+    if why=="玩家框体光环已关闭。右上角增益请在「独立增益栏」中设置" then why="玩家框体光环已关闭" end
+    if why=="英文物品库（!Libs）未加载，该功能不可用。" then why="缺少 !Libs" end
+    if passing then
+        hint=L("选「放弃」会自动放弃物品")
+    elseif mode=="warning" or mode=="status" then
+        if r.id=="Assist.masterOn" then
+            if not DFUI:GetTempDB("Assist","masterOn") then hint=L("已暂停") end
+        elseif r.id=="Loot.autopickup_bop" then
+            -- LootStatus reports effective overrides, including paused automation.
+            if not self:LootStatus(r.k) then hint=self:ValueText(r) end
+        else
+            hint=L(brief[r.id] or r.status or "")
+        end
+    end
+    local function append(value)
+        if value and value~="" and value~=hint then
+            hint=hint=="" and value or hint.." · "..value
+        end
+    end
+    if why and why~="角色独立设置" and not (r.tab==4 and why==self.reasonText.reload) then append(L(why)) end
+    if pending then append(L(self.reasonText.reload)) end
+    return hint,passing
+end
+
+function S:GroupDetails(group)
+    local seen,lines={},{}
+    for _,id in ipairs(group.ids) do
+        local r=self.entries[id]
+        if modes[id]=="group" and r then
+            local note=self:Detail(r)
+            if note and note~="" and not seen[note] then
+                seen[note]=true
+                table.insert(lines,note)
+            end
+        end
+    end
+    return L(group.pick or group.name),table.concat(lines,"\n")
+end
+
 local function settingBody(r,search)
     local lines={}
-    if search then table.insert(lines,"|cffffd46b"..DFUI.LPath(r.path).."|r") end
+    if search and r.path then table.insert(lines,"|cffffd46b"..DFUI.LPath(r.path).."|r") end
     if not r.action then
         local reason,_,detail=S:Reason(r)
-        if reason then table.insert(lines,"|cffff9933"..DFUI.L(reason).."|r") end
+        if reason and reason~="角色独立设置" then table.insert(lines,"|cffff9933"..DFUI.L(reason).."|r") end
         if detail then table.insert(lines,DFUI.L(detail)) end
     end
+    if r.id=="Meter.enabled" then table.insert(lines,"/dfmeter") end
+    if r.id=="GUI-Dragonflight.homeTimeColor" then table.insert(lines,L("在档案与诊断 → 关于查看时间颜色")) end
     local detail=r.note and r.note~=r.title and S:Detail(r) or ""
     if detail~="" then table.insert(lines,detail) end
     if r.status and r.status~="" and not string.find(r.note or "",r.status,1,true) then table.insert(lines,"|cffffd46b"..L(r.status).."|r") end
@@ -1552,8 +1691,12 @@ function S:BindSettingTip(widget,r)
         if GameTooltip:IsOwned(widget) or T.DropDownOpen() then return end
         local work=S.base.workspace
         if work then
+            -- Batch management and extension status host the original tab.
+            -- Their controls are not the cloned controls in work.rows.
+            local legacy=work.current and work.current.tab==r.tab and S.base.selectedTab==r.tab
+                and not work.searching and not work.sheet
             local row=work.rows and work.rows[r.id]
-            if not row or row.input~=widget or row.combo and row.combo:IsShown() then return end
+            if not legacy and (not row or row.input~=widget or row.combo and row.combo:IsShown()) then return end
         end
         S:SettingTip(widget,r,work and work.searching)
     end)

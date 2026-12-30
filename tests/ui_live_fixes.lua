@@ -169,9 +169,9 @@ DFUI.tempDB.Auras.buffBarSize=25
 DFUI.tempDB.Auras.playerAuraSize=20
 DFUI.tempDB.Auras.partyAuraSize=15
 DFUI.tempDB.Auras.targetAuraSize=12
-K:Open("welcome",true)
+K:Open("scope",true)
 local wizard=K.frame
-click(wizard.welcome.cards[3]) click(wizard.welcome.roles[5]) click(wizard.routes[1])
+K.options.layout="compact" K.options.role=K.roles[5] K:Go("review")
 assert(K.step=="review")
 local titles={}
 for i,r in ipairs(K.plan.rows) do

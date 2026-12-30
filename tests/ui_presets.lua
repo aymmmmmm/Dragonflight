@@ -60,6 +60,9 @@ local function inspect(v,all)
     for key,a in pairs(v.parts) do
         for name,b in pairs(v.parts) do
             if key<name then
+                -- Wing textures occupy the sides. The central rectangle is
+                -- the clickable button grid, including its complete spacing.
+                local a,b=a.hit or a,b.hit or b
                 local dx=math.abs(a.x-b.x)-(a.width+b.width)/2
                 local dy=math.abs(a.y-b.y)-(a.height+b.height)/2
                 assert(dx>=-.01 or dy>=-.01,key.."/"..name.." "..dx.." "..dy)
@@ -87,7 +90,7 @@ local function inspect(v,all)
         if t:IsShown() and t:GetText()~="" then labels=labels+1 end
     end
     if all then
-        for _,key in ipairs({"player","target","targetCast","map","chat","plate","bars","cast","raid","micro","meter"}) do
+        for _,key in ipairs({"player","target","targetCast","map","chat","plate","bars","cast","raid","micro"}) do
             assert(v.parts[key],"missing "..key)
         end
         assert(visible>75 and styled>30 and labels>20)
@@ -122,7 +125,8 @@ local function bounds()
     end
     for _,b in ipairs(f.routes) do
         if b:IsShown() then
-            assert(b.text:GetText()~="" and b.detail:GetText()~="" and b.h-b.y<=546)
+            assert(b.text:GetText()~="" and b.detail:GetText()~="" and b.h-b.y<=f.h)
+            assert(not b.detail:IsShown() and b.h-b.y<=546)
             translated(b.text:GetText()) translated(b.detail:GetText())
         end
     end
@@ -131,39 +135,50 @@ local function row(n)
     if f.routes[n] and f.routes[n]:IsShown() then click(f.routes[n])
     else click(f.rows[n].button) end
 end
-local function scene()
-    row(7) assert(f.picker:IsShown())
-    click(f.picker.items[3]) assert(K.options.scene=="raid" and not f.picker:IsShown())
-end
 for _,ui in ipairs({1,.8}) do
     for _,size in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440}}) do
         sw,sh,scale=size[1],size[2],ui
         K:Open("welcome",true)
         f=K.frame
-        assert(f.heading:GetText()==welcome[GetLocale()],f.heading:GetText())
-        assert(f.hint:GetText()~="")
+        assert(f.heading:GetText()==K.L("安装向导"))
         local env=K:Environment()
         assert(env.resolution==sw.."x"..sh and env.fonts==tonumber(arg[2]) and env.locale==arg[1])
-        bounds() inspect(f.scene,true)
-        row(1) expect("review") assert(K.plan,K.message)
-        click(f.compare) assert(K.viewOriginal and f.hint:GetText()=="") bounds() click(f.compare) assert(not K.viewOriginal)
-        bounds()
-        click(f.go) expect("confirm")
-        bounds()
-        assert(K.pages==2)
-        click(f.next) bounds() click(f.prev)
+        for i,key in ipairs(K.layouts) do
+            click(f.welcome.cards[i])
+            assert(K.plan.layout==key)
+            bounds() inspect(f.scene,true)
+            local v=f.scene
+            local uiW,uiH=DFUI:GetScreenSizeFor(UIParent)
+            assert(math.abs(v.screenW/v.screenH-uiW/uiH)<.0001)
+            local projected=K.plan.after.profile
+            local grid=v.parts.bars.hit
+            local pos=projected._FramePos.DFUI_MainBar
+            assert(math.abs(grid.y-(360+v.screenH/2-(pos.oy+18*projected.Bars.mainBarScale)*v.screenH/uiH))<.01)
+            if key=="compact" then
+                local player=projected._FramePos.PlayerFrame
+                local target=projected._FramePos.TargetFrame
+                assert(math.abs(player.oy+57*projected.Player.frameScale-pos.oy-18*projected.Bars.mainBarScale)<.01)
+                assert(player.oy==target.oy and player.ox==-target.ox)
+            end
+            click(f.go) assert(f.welcome.review:IsShown())
+            click(f.welcome.review.back)
+        end
         click(f.cancel)
         assert(not f:IsShown() and not K.options and reloads==0 and equal(original,saved()))
-        K:Open("welcome",true)
-        row(2) expect("layout") row(3) bounds()
-        click(f.go) expect("role") row(3) scene() bounds()
-        click(f.go) expect("scope") bounds() click(f.next) bounds() click(f.prev)
+        -- Explicit recipe previews still support the older profile format.
+        K:Open("scope",true)
+        assert(f.pageHelp:IsShown() and f.notes[6]:GetText()=="")
+        K.options.layout="compact" K.options.role="healer" K.options.scene="raid"
+        bounds() click(f.next) bounds() click(f.prev)
         click(f.go) expect("modules") bounds()
         click(f.go) expect("compat") bounds()
         click(f.go) expect("auto") bounds()
         click(f.go) expect("review") bounds()
+        assert(f.pageHelp:IsShown() and f.notes[6]:GetText()=="")
         assert(K.plan and K.plan.after.profile.Player.frameScale==.9 and K.plan.after.meter[1].mode=="healing")
-        click(f.cancel)
+        click(f.compare) assert(K.viewOriginal) click(f.compare) assert(not K.viewOriginal)
+        click(f.go) expect("confirm") bounds()
+        assert(K.pages==2) click(f.next) bounds() click(f.prev) click(f.cancel)
         assert(equal(original,saved()))
         log("VIEW",sw,sh,GetLocale(),arg[2],scale,f:GetScale(),f:GetScale()*UIParent:GetEffectiveScale())
     end
@@ -183,6 +198,7 @@ assert(not f.scene.parts.bags and f.scene.parts.plate)
 local staged=assert(K:Preview(K.options)).after
 local providers={class="MAGE",bag=true,raid="Grid",meter=true,plates="ShaguPlates"}
 staged.owners={}
+staged.meter={{mode="damage"}} staged.profile.Meter.enabled=true
 DFUI.gui.PresetView:Draw(f.scene,staged,providers,tostring,true)
 assert(not f.scene.parts.bags and not f.scene.parts.raid and not f.scene.parts.meter and not f.scene.parts.plate)
 staged.owners={bags=true,raid=true,meter=true,plates=true}
@@ -194,14 +210,11 @@ click(f.zoom) assert(f.expanded and f.shade:IsShown() and f.hud.w>width)
 assert(f.hud.w/f.hud.h==16/9 and f.scene.canvas:GetScale()==f.hud.w/1280)
 click(f.zoom) assert(not f.expanded and not f.shade:IsShown() and f.hud.w==width)
 assert(not f.rows[4].button:IsShown() and not f.rows[5].button:IsShown())
-row(2) row(2) inspect(f.scene,true)
-click(f.go) row(1)
-assert(f.picker:IsShown() and f.blocker:IsShown())
-click(f.picker.cancel) assert(not f.blocker:IsShown())
-row(1) click(f.picker.items[5]) assert(K.options.class=="PRIEST" and f.scene.actorClass=="PRIEST")
-row(3) scene() assert(f.scene.parts.raid.mode==3)
+click(f.cancel)
+K:Open("scope",true)
+K.options.class="PRIEST" K.options.role="healer" K.options.scene="raid"
+click(f.go) assert(f.scene.actorClass=="PRIEST" and f.scene.parts.raid.mode==3)
 inspect(f.scene,true)
-click(f.go) click(f.go)
 local largeCount=f.scene.nt
 row(1) row(1)
 assert(not f.scene.parts.raid and f.scene.nt<largeCount)
@@ -217,30 +230,21 @@ click(f.zoom) click(f.compare) assert(K.viewOriginal and f.expanded)
 click(f.compare) click(f.zoom) click(f.cancel)
 assert(f.scene.nt==0 and not f.scene.profile and equal(original,saved()))
 K:Open("library")
-assert(f.empty:IsShown() and not f.go:IsShown() and f.routes[1]:IsShown())
-row(2) expect("role") click(f.back) expect("library")
-row(3) expect("import") click(f.back) expect("library")
+assert(f.empty:GetText()==DFUI.L("暂无预设") and f.empty:IsShown() and not f.go:IsShown() and f.routes[1]:IsShown())
+row(2) expect("welcome") K:Back() expect("library")
+click(f.welcome.import) expect("import") click(f.back) expect("library")
 row(1) expect("save") click(f.go) assert(K.message and f.field:IsShown()) click(f.back) click(f.cancel)
 assert(equal(original,saved()))
 K:Open("welcome",true)
-row(3) click(f.skip) expect("welcome")
-row(2) click(f.go) expect("role")
-row(8) assert(K.options.skip.class and f.hint:GetText()=="")
-row(8) assert(not K.options.skip.class and f.hint:GetText()~="")
-K.options.class="ROGUE"
-K:Render()
-row(9) assert(K.options.comboDisplay=="center")
-row(9) assert(K.options.comboDisplay=="plate")
-row(9) assert(K.options.comboDisplay=="hints")
-row(9) assert(not K.options.comboDisplay)
-row(9) row(8) assert(not K.options.comboDisplay)
-click(f.cancel)
-assert(equal(original,saved()))
+click(f.welcome.import) click(f.skip) expect("welcome")
+assert(K.options.hudOnly and not K.options.class and not K.options.role)
+click(f.cancel) assert(equal(original,saved()))
 -- Check coverage on changes outside the default character and layout.
 if arg[2]=="1.0" or arg[1]=="enUS" and arg[2]=="1.5" then
     local fields={}
     for i,c in ipairs(K.classes) do
-        K:Open("role",true)
+        K:Open("scope",true)
+        assert(f.pageHelp:IsShown() and f.notes[6]:GetText()=="")
         local o=K.options
         o.class,o.layout=c,K.layouts[math.mod(i,3)+1]
         o.role,o.scene=K.roles[math.mod(i,5)+1],K.scenes[math.mod(i,4)+1]
@@ -265,7 +269,7 @@ if arg[2]=="1.0" or arg[1]=="enUS" and arg[2]=="1.5" then
     log("FIELDS",table.getn(names))
 end
 -- Home shortcuts, beginner mode and direct advanced jumps.
-click(W.lines[1].button) expect("role") click(f.cancel)
+click(W.lines[1].button) expect("library") click(f.cancel)
 click(W.lines[2].button) expect("welcome") click(f.cancel)
 click(W.lines[2].other) assert(DFUI_CUR_PROFILE.__simple)
 click(W.dashboard.links[1]) assert(W.basicPage)
@@ -276,11 +280,8 @@ click(W.lines[1].button) assert(W.basicPage)
 W:Open("概览") click(W.lines[2].other)
 assert(not DFUI_CUR_PROFILE.__simple)
 DFUI_CUR_PROFILE.__simple=nil
-K:Open("welcome",true)
-row(2) row(2) click(f.go) row(3) click(f.back)
-expect("layout") assert(K.options.layout=="expedition")
-click(f.skip) expect("role") assert(not K.options.base)
-click(f.go) click(f.more)
+K:Open("scope",true)
+click(f.more)
 assert(K.options.scopes.raid and K.options.scopes.plates and K.options.scopes.meter and not K.options.scopes.bars)
 click(f.go) row(1) row(1) click(f.skip) expect("compat")
 assert(K.options.switches.Raid==nil)
@@ -291,7 +292,10 @@ click(f.go) click(f.back) expect("review")
 click(f.cancel)
 assert(reloads==0 and equal(original,saved()))
 K:Open("welcome",true)
-row(3) expect("import") f.box:SetText("bad")
+click(f.welcome.import) expect("import")
+assert(f.placeholder:IsShown() and f.box:GetText()=="")
+f.box:SetText("bad") fire(f.box,"OnTextChanged")
+assert(not f.placeholder:IsShown())
 click(f.go) expect("import") assert(K.message)
 f.box:SetText(assert(K:Export()))
 click(f.go) expect("scope") click(f.go) expect("review")
@@ -300,8 +304,8 @@ click(f.cancel)
 K:Open("export")
 assert(K:Import(f.box:GetText()))
 click(f.go)
-K:Open("role")
-row(2) click(f.more) expect("review")
+K:Open("scope")
+K.options.role="tank" K:Go("review") expect("review")
 click(f.extra) expect("save") f.box:SetText("MyTank") click(f.go) expect("review")
 assert(DFUI_CUR_PROFILE.__recipes.MyTank)
 click(f.cancel)
@@ -339,7 +343,7 @@ row(4) click(f.go) expect("review") assert(K.plan and not K.plan.after.profile.M
 click(f.cancel)
 K:Open("restore") row(4) expect("module") row(1) expect("review") assert(K.plan)
 click(f.cancel)
-K:Open("welcome",true) row(2)
+K:Open("welcome",true) click(f.welcome.cards[2])
 combat=true fire(f,"OnEvent")
 assert(not f:IsShown() and K.welcome and not K.options)
 K:Open("welcome",true) assert(not f:IsShown())
@@ -349,17 +353,15 @@ assert(DFUI_CUR_PROFILE.player_firstRun and reloads==0)
 -- Recommended install, stale confirmation and recovery.
 K:Open("welcome",true)
 steps=0
-row(1) click(f.go) click(f.go)
+click(f.welcome.cards[1]) click(f.go) click(f.welcome.review.apply)
 assert(reloads==1 and steps==3 and not f:IsShown(),tostring(K.message))
-assert(K:State().install and DFUI_CUR_PROFILE.__simple)
+assert(K:State().install and not DFUI_CUR_PROFILE.__simple)
 K:Open("restore") row(1) expect("review") click(f.go)
 DFUI.tempDB.Raid.width=76
 click(f.go) assert(K.message and reloads==1)
 click(f.cancel)
 K:Open("welcome",false)
 steps=0
-row(2) row(3) click(f.go) row(3) scene()
-click(f.go) click(f.go) click(f.go) click(f.go) click(f.go)
-expect("review") click(f.go) click(f.go)
-assert(reloads==2 and not f:IsShown() and K:State().selection.role=="healer",tostring(K.message))
+click(f.welcome.cards[3]) click(f.go) click(f.welcome.review.apply)
+assert(reloads==2 and not f:IsShown() and K:State().hudLayout=="compact",tostring(K.message))
 log("PASS wizard",arg[1],arg[2],"recommended",3,"custom",steps)

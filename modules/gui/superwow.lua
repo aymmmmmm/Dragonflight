@@ -410,7 +410,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
         local yPos = 10
         local hasSuperWoW = SUPERWOW_VERSION
         -- 首次进入时扩展可能还没就绪。复用状态行，保留后续构建机会。
-        if Setup.warning and not hasSuperWoW then return end
+        if Setup.waiting and not hasSuperWoW then return end
         local statusFont = Setup.status or T.CreateText(panel, "body")
         statusFont:SetPoint("TOP", panel, "TOP", 0, -yPos)
         if hasSuperWoW then
@@ -424,17 +424,14 @@ DFUI:NewMod("Gui-superwow", 3, function()
 
         if not Setup.status then T.GradientLine(panel, "TOP", -yPos, 1, 500) end
         Setup.status=statusFont
+        Setup.waiting=not hasSuperWoW
         yPos = yPos + 18
 
         if not hasSuperWoW then
-            local warnFont = DFUI.tools.CreateFontWarner(panel, 18, DFUI.L("所有功能不可用"), DFUI.Typography.red, true)
-            Setup.warning=warnFont
-            warnFont:SetPoint("TOP", panel, "TOP", 0, -yPos - 40)
-            panel:SetHeight(yPos + 96)
+            panel:SetHeight(yPos + 12)
             return
         end
 
-        if Setup.warning then Setup.warning:Hide() end
 
         -- Reload button (top)
         local reloadBtn = DFUI.tools.CreateButton(panel, "重载界面", 160, 28, false, GOLD_COLOR)
@@ -636,7 +633,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
                     Setup:ApplySavedSettings()
                     Setup:InstallHooks()
                     -- 只有提前访问过未就绪页面时才需要刷新该页。
-                    if Setup.warning and Base.selectedTab==6 then
+                    if Setup.waiting and Base.selectedTab==6 then
                         if Base.workspace then
                             Base.workspace:Refresh()
                         else

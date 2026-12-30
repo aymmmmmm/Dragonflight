@@ -70,6 +70,8 @@ def main():
             cases.extend(('ui_home_search', lang, '1.0', 'orbs') for lang in LANGS)
             for name in ('ui_control_polish','ui_page_polish'):
                 cases.extend((name, lang, '1.0', 'orbs') for lang in LANGS)
+            cases.extend(('ui_setting_hints', lang, font, 'orbs')
+                         for lang in LANGS for font in (FONTS if args.matrix else ('1.0',)))
             cases.extend(('ui_live_fixes', lang, font, 'orbs')
                          for lang in LANGS for font in (FONTS if args.matrix else ('1.0',)))
             cases.extend(('ui_global_look', lang, '1.0', 'orbs') for lang in LANGS)

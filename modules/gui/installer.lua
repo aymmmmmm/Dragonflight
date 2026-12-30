@@ -37,7 +37,7 @@ end
 local function bind(b,title,fn)
     if not title then b:SetScript("OnClick",nil) b:Hide() return end
     text(b.text,title,16)
-    b:SetScript("OnClick",fn)
+    b:SetScript("OnClick",fn or nil)
     if fn then b:Enable() else b:Disable() end
     b:Show()
 end
@@ -103,31 +103,6 @@ local function overlay(parent,level)
     shade:Hide()
     return shade
 end
-local function picker(f,which,list,choose)
-    local p=f.picker
-    local class=which=="class"
-    text(p.title,class and L("选择职业") or L("选择场景"),20)
-    for i,b in ipairs(p.items) do
-        local id=list[i]
-        if id then
-            local col=math.mod(i-1,class and 3 or 2)
-            local y=math.floor((i-1)/(class and 3 or 2))
-            local width=class and 194 or 290
-            at(b,p,20+col*width,56+y*(class and 64 or 86),width-6,56)
-            local pad=class and 53 or 12
-            at(b.text,b,pad,5,width-pad-14,46)
-            b.text:SetJustifyH(class and "LEFT" or "CENTER")
-            bind(b,class and K:Text(id) or K:Scene(id),function() p:Hide() choose(which,id) end)
-            if id==K.options[which] then b.marker:Show() else b.marker:Hide() end
-            if class then
-                b.icon:SetTexCoord(unpack(DFUI.PortraitCoords[id]))
-                b.icon:Show()
-            else b.icon:Hide() end
-        else b:Hide() end
-    end
-    f.blocker:Show()
-    p:Show()
-end
 local function zoom(f,on)
     f.expanded=on
     if on then
@@ -139,10 +114,10 @@ local function zoom(f,on)
         at(f.bags,f,466,603,127,32)
     elseif K.step=="welcome" then
         f.shade:Hide()
-        at(f.hud,f,694,379,320,180)
-        at(f.caption,f,694,344,108,30)
-        at(f.bags,f,804,344,96,30)
-        at(f.zoom,f,904,344,110,30)
+        at(f.hud,f,275,112,736,414)
+        at(f.caption,f,275,38,164,38)
+        at(f.bags,f,275,535,180,32)
+        at(f.zoom,f,844,39,167,32)
     else
         f.shade:Hide()
         at(f.hud,f,454,128,560,315)
@@ -150,6 +125,12 @@ local function zoom(f,on)
         at(f.compare,f,748,88,133,30)
         at(f.caption,f,454,88,181,30)
         at(f.bags,f,640,88,102,30)
+    end
+    if f.welcome then
+        if K.step=="welcome" and not on then
+            f.welcome.bagBox:Show()
+            if K.showBags then f.welcome.bagCheck:Show() else f.welcome.bagCheck:Hide() end
+        else f.welcome.bagBox:Hide() f.welcome.bagCheck:Hide() end
     end
     f.bags.text:SetWidth(f.bags:GetWidth()-14)
     f.zoom.text:SetWidth(f.zoom:GetWidth()-14)
@@ -181,94 +162,133 @@ local function mark(b,on)
         b:SetBackdropBorderColor(.235,.215,.205,1)
     end
 end
--- Use textures only for the diagram so clicks anywhere in it select the card.
-local function diagram(b)
-    local bg=at(b:CreateTexture(nil,"BACKGROUND"),b,11,31,300,53)
-    bg:SetTexture(.038,.038,.041,1)
-    b.blocks={}
-    for _,name in ipairs({"player","target","map","main",1,2,3,4}) do
-        local rim=b:CreateTexture(nil,"ARTWORK")
-        rim:SetTexture(.42,.72,.91,1)
-        local fill=b:CreateTexture(nil,"OVERLAY")
-        fill:SetTexture(.105,.21,.285,1)
-        b.blocks[name]={rim=rim,fill=fill}
-    end
+local function closeLayer(f)
+    if f.welcome then f.welcome.review:Hide() end
+    f.blocker:Hide()
 end
-local extraBars={"multiBarOneShow","multiBarTwoShow","multiBarThreeShow","multiBarFourShow"}
-local function sketch(b,anchor,get)
-    local sw,sh=DFUI:GetScreenSizeFor(UIParent)
-    local function block(name,show,x,y,w,h)
-        local r=b.blocks[name]
-        if not show then r.rim:Hide() r.fill:Hide() return end
-        local left=11+math.floor(math.max(3,math.min(297-w,300*x-w/2)))
-        local top=31+math.floor(math.max(3,math.min(50-h,53*y-h/2)))
-        at(r.rim,b,left,top,w,h):Show()
-        at(r.fill,b,left+1,top+1,w-2,h-2):Show()
-    end
-    for _,name in ipairs({"Player","Target"}) do
-        local x,y=V:Anchor(anchor(name.."Frame"),sw,sh)
-        block(string.lower(name),get(name,"enabled") and (name~="Player" or not get(name,"frameHide")),x,y,
-            math.floor(48*get(name,"frameScale")+.5),9)
-    end
-    block("map",get("Map","enabled"),.95,.2,18,15)
-    local bars=get("Bars","enabled")
-    local x,y=V:Anchor(anchor("DFUI_MainBar"),sw,sh)
-    block("main",bars,x,y,math.floor(100*get("Bars","mainBarScale")+.5),6)
-    for i,field in ipairs(extraBars) do
-        local side=i>2
-        block(i,bars and get("Bars",field),side and .83+(i-3)*.03 or .5,
-            side and .3 or .77-(i-1)*.12,side and 6 or 76,side and 22 or 4)
-    end
-end
-local function buildWelcome(f)
-    local panel=at(CreateFrame("Frame",nil,f),f,25,90,990,249)
-    f.welcome=panel
-    panel.cards,panel.roles={},{}
-    local audiences={classic="日常探索",expedition="副本与团队",compact="小屏幕"}
-    for i,key in ipairs(K.layouts) do
-        local b=choiceButton(panel,(i-1)*334,0,322,211)
-        at(b.text,b,11,1,300,29)
-        b.text:SetJustifyH("LEFT")
-        diagram(b)
-        b.facts={}
-        for j=1,5 do
-            local y=87+(j-1)*18
-            local detail=label(b,"body",173,y,138,18)
-            detail:SetJustifyH("RIGHT")
-            b.facts[j]={label=label(b,"note",11,y,158,18),value=detail}
+local function welcomeKey(f,key)
+    if K.step~="welcome" then return end
+    if key=="ESCAPE" then
+        if f.blocker:IsShown() then closeLayer(f)
+        elseif f.expanded then zoom(f,false)
+        else K:Back() end
+    elseif not f.expanded and not f.blocker:IsShown() then
+        local prev=key=="LEFT" or key=="UP" or key=="TAB" and IsShiftKeyDown and IsShiftKeyDown()
+        if prev or key=="TAB" or key=="RIGHT" or key=="DOWN" then
+            local i=K.options.layout=="classic" and 1 or K.options.layout=="expedition" and 2 or 3
+            f.welcome.cards[math.mod(i+(prev and 1 or 3),3)+1]:GetScript("OnClick")()
         end
-        S.Divider(b,8,178)
-        b.audience=label(b,"note",11,181,146,25)
-        text(b.audience,L(audiences[key]),14)
-        b.select=button(b,160,180,152,true,26)
-        panel.cards[i]=b
     end
-    panel.heading=label(panel,"groupTitle",4,217,393,32)
-    fullCaption(panel.heading)
-    local x=401
-    local widths={tank=74,healer=90,melee=108,ranged=100,pvp=66}
-    for i,key in ipairs(K.roles) do
-        local width=widths[key]
-        panel.roles[i]=choiceButton(panel,x,217,width,32)
-        x=x+width+4
-    end
-    panel.more=button(panel,x,217,990-x)
 end
--- The first page compares three layouts side by side. Later steps keep the
--- full-size HUD beside the editable list. Both share the same zoom and state.
+local layouts={
+    {"player","玩家头像","PlayerFrame"},{"target","目标头像","TargetFrame"},{"raid","队伍框体","DFUIPartyGrid"},
+    {"cast","施法条","DFUICastbar"},{"bars","主动作条","DFUI_MainBar"},{"chat","聊天框"}
+}
+local function buildWelcome(f)
+    local w=at(CreateFrame("Frame",nil,f),f,0,0,1040,654)
+    f.welcome=w
+    w.cards={}
+    image(w,253,88,2,497,"gui\\settings\\inner-rule")
+    local scenes={"human","orc","dwarf"}
+    for i,id in ipairs(K.layouts) do
+        local key=id
+        local b=choiceButton(w,26,100+(i-1)*94,210,82)
+        local art=image(b,2,2,206,78,"character\\doll-scene-"..scenes[i]..".tga","BACKGROUND")
+        art:SetTexCoord(.01,.88,.12,.41)
+        art:SetVertexColor(.42,.37,.32,1)
+        at(b.text,b,14,1,157,80)
+        b.text:SetJustifyH("LEFT")
+        b.check=image(b,175,28,25,25,"gui\\settings\\check","OVERLAY")
+        w.cards[i]=b
+        bind(b,K:Text(id),function()
+            K.options.layout=key K.options.omit={} K.message=nil K:Render()
+        end)
+    end
+    w.description=label(w,"note",449,40,380,32)
+    fullCaption(w.description)
+    S.Divider(w,275,91,29)
+    w.bagBox=image(f.bags,6,3,26,26,"gui\\settings\\box")
+    w.bagCheck=image(f.bags,6,3,26,26,"gui\\settings\\check.tga","OVERLAY")
+    w.section=label(w,"groupTitle",30,399,200,34)
+    text(w.section,L("我的配置"))
+    S.Divider(w,26,435,804)
+    local function link(y,index)
+        local b=at(T.CreateButton(w,"",210,44,true),w,26,y,210,44)
+        S.Navigation(b)
+        local path,uv=DFUI.MicroArt(index,1,true)
+        local icon=at(b:CreateTexture(nil,"ARTWORK"),b,9,7,20,30)
+        icon:SetTexture(path) icon:SetTexCoord(unpack(uv))
+        image(b,183,12,18,18,"gui\\settings\\next")
+        at(b.text,b,42,1,137,42)
+        b.text:SetJustifyH("LEFT")
+        b.marker:Hide()
+        return b
+    end
+    w.import=link(449,4)
+    w.library=link(498,2)
+    bind(w.import,L("导入配置"),function() K:Go("import") end)
+    bind(w.library,L("我的预设"),function() K:Go("library") end)
+    w.profile=label(w,"note",476,535,530,32)
+    w.profile:SetJustifyH("RIGHT")
+    fullCaption(w.profile)
+    local r=at(CreateFrame("Frame",nil,f.blocker),f,146,89,748,476)
+    r:SetFrameLevel(f.blocker:GetFrameLevel()+2)
+    r:EnableMouse(true)
+    S.Inset(r,.14)
+    w.review=r
+    r.title=label(r,"headline",24,16,699,35)
+    r.current=label(r,"note",258,61,218,26)
+    r.dest=label(r,"groupTitle",497,61,230,26)
+    text(r.current,L("当前布局"))
+    text(label(r,"note",24,61,220,26),L("界面元素"))
+    S.Divider(r,20,92)
+    r.items={}
+    for i=1,6 do
+        local b=at(CreateFrame("Button",nil,r),r,20,96+(i-1)*42,708,40)
+        image(b,0,0,708,40,"gui\\settings\\hover","HIGHLIGHT")
+        image(b,3,7,26,26,"gui\\settings\\box")
+        b.check=image(b,3,7,26,26,"gui\\settings\\check.tga","OVERLAY")
+        b.name=label(b,"groupTitle",38,1,190,38)
+        b.old=label(b,"note",238,1,221,38)
+        b.new=label(b,"body",477,1,222,38)
+        tip(b)
+        r.items[i]=b
+        b:SetScript("OnClick",function()
+            local omit=K.options.omit
+            omit[b.id]=not omit[b.id] or nil
+            K.message=nil
+            K:Render()
+        end)
+    end
+    S.Divider(r,20,352)
+    r.info=label(r,"note",24,359,698,29)
+    r.warning=label(r,"note",24,388,698,26)
+    fullCaption(r.warning)
+    r.back=button(r,365,427,150)
+    r.apply=button(r,528,427,196,true)
+    bind(r.back,L("返回"),function() closeLayer(f) end)
+    r:Hide()
+end
+local function autoTip(key)
+    if key=="autoloot" then return L("不自动确认拾取绑定，不更改快捷键") end
+    if key=="autoLearnReplace" then return L("学习高等级技能后仅更新原最高等级栏位") end
+    local settings=DFUI.gui.Settings
+    local r=settings.entries["Assist."..key]
+    return r and settings:Detail(r) or K:Text(key)
+end
 local function layoutPage(f,welcome)
     if welcome then
         f.rule:Hide() f.summary:Hide() f.summaryRule:Hide()
-        f.emblem:Show() f.prompt:Show()
-        at(f.heading,f,78,56,365,21)
-        at(f.notes[1],f,29,343,653,24)
-        at(f.hint,f,29,367,653,24)
-        for i=2,5 do at(f.notes[i],f,392,394+(i-2)*38,292,35) end
-        at(f.notes[6],f,29,562,398,30)
-        at(f.delta,f,460,562,548,30)
+        f.prompt:Show()
+        at(f.prompt,f,26,37,121,39)
+        at(f.notes[6],f,26,607,617,32)
+        at(f.cancel,f,655,607,126,32)
+        f.cancel.text:SetWidth(112)
     else
         f.rule:Show() f.summary:Show() f.summaryRule:Show()
-        f.emblem:Hide() f.prompt:Hide()
+        f.prompt:Hide()
+        at(f.cancel,f,26,607,105,32)
+        f.cancel.text:SetWidth(91)
         at(f.heading,f,28,37,414,37)
         at(f.notes[1],f,460,450,548,31)
         at(f.hint,f,460,481,548,24)
@@ -288,17 +308,6 @@ local function position(x,y)
     local row=y<.4 and 1 or y>.6 and 3 or 2
     return L(positions[row][col])
 end
-local function portraits(player,target)
-    local sw,sh=DFUI:GetScreenSizeFor(UIParent)
-    local px,py=V:Anchor(player,sw,sh)
-    local tx,ty=V:Anchor(target,sw,sh)
-    -- Only combine the two locations when both really flank the lower middle.
-    if px<1/3 and tx>2/3 and py>.6 and py<.8 and ty>.6 and ty<.8 then
-        local wide=px<1/6 and tx>5/6
-        return L("玩家 / 目标"),L(wide and "中下靠近两边" or "中下两侧")
-    end
-    return L("我").." "..position(px,py),L("目标").." "..position(tx,ty)
-end
 local function layoutData(key)
     if key=="expedition" and DFUI.expedition then return DFUI.expedition.profile end
     return key=="compact" and K.compact or {}
@@ -307,55 +316,6 @@ local function raidSize(data)
     local raid=data.Raid or {}
     local d=DFUI.defaults.Raid
     return (raid.width or d.width[1]).." × "..(raid.height or d.height[1]).." / "..(raid.rows or d.rows[1])
-end
-local function describeCard(b,key,applied)
-    -- The selected card uses exactly the candidate bound to Apply. Other
-    -- cards describe their base layouts without running extra previews.
-    local data=applied and applied.profile or layoutData(key)
-    local function get(group,field)
-        local section=data[group]
-        if section and section[field]~=nil then return section[field] end
-        return DFUI.defaults[group][field][1]
-    end
-    local function anchor(name)
-        local p=data._FramePos and data._FramePos[name]
-        local default=DFUI.defaultFramePos[name]
-        if not p then return default end
-        return {point=p.point or default.point,ox=p.ox or default.ox,oy=p.oy or default.oy}
-    end
-    sketch(b,anchor,get)
-    local extra=0
-    for _,field in ipairs(extraBars) do
-        if get("Bars",field) then extra=extra+1 end
-    end
-    -- Match the planner's base layer: Dragonflight style, then the sparse
-    -- compact patch. Expedition supplies a separate encoded nameplate profile.
-    local expedition=key=="expedition" and DFUI.expedition
-    local plate=applied and DFUI.Plates:PresetFields(applied.plate)
-        or expedition and DFUI.Plates:PresetFields(expedition.plates or {},true) or data.Plate or {}
-    local function dimension(field)
-        if plate[field] then return plate[field] end
-        for _,part in ipairs(DFUI.PlateSettings.dragonflight) do
-            if part[field] then return part[field] end
-        end
-        return DFUI.PlateSettings.keys[field].default
-    end
-    local lines={K:Text(key).."  ·  "..(b.audience.dfFullCaption or b.audience:GetText())}
-    local function fact(i,label,detail,full)
-        local row=b.facts[i]
-        text(row.label,label,13)
-        text(row.value,detail,15)
-        table.insert(lines,(full or label).."  "..detail)
-    end
-    fact(1,portraits(anchor("PlayerFrame"),anchor("TargetFrame")))
-    fact(2,L("主条 / 额外条"),string.format("%.0f%% / %d",get("Bars","mainBarScale")*100,extra),
-        L("主动作条缩放").." / "..L("额外动作条数量"))
-    fact(3,L("团框 / 每列人数"),raidSize(data),
-        L("团队框架").." / "..L("每列人数"))
-    fact(4,L("姓名板宽 × 血条高"),dimension("width").." × "..dimension("healthHeight"),L("姓名板宽度 × 血条高度"))
-    fact(5,L("增益大小 / 小地图"),get("Auras","buffBarSize").." / "..L(get("Map","mapSquare") and "方形" or "圆形"),
-        L("增益图标大小").." / "..L("小地图"))
-    b.tip=table.concat(lines,"\n")
 end
 local function describePlan(f,plan)
     local o,a=plan.options,plan.after
@@ -420,10 +380,12 @@ local function build()
     f.exit.tip=L("关闭")
     tip(f.exit)
     f.exit:SetScript("OnClick",function() f:Hide() end)
-    f.emblem=image(f,27,32,44,44,"gui\\dfui_logo")
-    f.prompt=label(f,"groupTitle",78,29,365,27)
-    text(f.prompt,L("选一个界面方案"),21)
+    f.prompt=label(f,"groupTitle",26,37,121,39)
+    text(f.prompt,L("界面方案"),18)
+    f:SetScript("OnKeyDown",function() welcomeKey(f,arg1) end)
     f.heading=label(f,"headline",28,37,414,37)
+    f.pageHelp=T.HelpButton(f)
+    f.pageHelp:SetPoint("TOPLEFT",f,"TOPLEFT",424,-43)
     f.environment=label(f,"note",459,40,550,30)
     f.environment:SetJustifyH("RIGHT")
     f.shade=overlay(f,12)
@@ -462,7 +424,7 @@ local function build()
     for _,s in ipairs(f.notes) do fullCaption(s) end
     fullCaption(f.hint) fullCaption(f.heading) fullCaption(f.caption) fullCaption(f.delta) fullCaption(f.environment)
     f.steps={}
-    for i=1,8 do
+    for i=1,6 do
         f.steps[i]=image(f,26+(i-1)*51,78,48,4,"gui\\settings\\selected","OVERLAY")
     end
     f.rows={}
@@ -504,33 +466,15 @@ local function build()
         f.routes[i]=b
     end
     f.empty=centered(f,"groupTitle",26,108,398,38)
-    f.emptyNote=centered(f,"note",28,144,396,33)
-    fullCaption(f.empty) fullCaption(f.emptyNote)
+    fullCaption(f.empty)
     f.prev=button(f,28,508,121) f.next=button(f,305,508,121)
     f.page=centered(f,"note",151,510,152,27)
     f.cancel=button(f,26,607,105) f.back=button(f,139,607,108)
     f.skip=button(f,255,607,105) f.extra=button(f,387,607,191)
     f.more=button(f,586,607,193) f.go=button(f,796,607,217,true)
     f.blocker=overlay(f,24)
-    f.picker=CreateFrame("Frame",nil,f.blocker)
-    local p=f.picker
-    p:Hide()
-    p:EnableMouse(true)
-    p:SetScript("OnHide",function() f.blocker:Hide() end)
-    at(p,f,210,174,620,306)
-    S.Inset(p,.14)
-    p.title=centered(p,"groupTitle",12,12,596,34)
-    p.items={}
-    for i=1,9 do
-        local b=T.CreateButton(p,"",180,56,true)
-        S.Navigation(b)
-        b.icon=image(b,6,8,40,40,"ui\\UI-Classes-Circles.tga")
-        p.items[i]=b
-    end
-    p.cancel=button(p,242,256,136)
-    bind(p.cancel,L("取消"),function() p:Hide() end)
     f.create=button(f,26,101,145)
-    f.fromRole=button(f,176,101,114)
+    f.fromLayout=button(f,176,101,114)
     f.fromCode=button(f,295,101,132)
     f.remove=at(CreateFrame("Frame",nil,f.blocker),f,295,228,450,190)
     local dialog=f.remove
@@ -544,7 +488,7 @@ local function build()
     text(dialog.detail,L("删除后无法撤销，当前界面不受影响。"))
     tip(dialog)
     f.blocker:SetScript("OnMouseDown",function()
-        if p:IsShown() then p:Hide() elseif dialog:IsShown() then dialog:Hide() end
+        if p:IsShown() then p:Hide() elseif dialog:IsShown() then dialog:Hide() else closeLayer(f) end
     end)
     dialog.no=button(dialog,42,134,174)
     bind(dialog.no,L("取消"),function() dialog:Hide() end)
@@ -557,7 +501,7 @@ local function build()
     f.field:Hide()
     T.StyleText(f.box,"input")
     f.box:SetMultiLine(true) f.box:SetAutoFocus(false) f.box:SetMaxLetters(131072)
-    f.box:SetScript("OnTextChanged",function() f.input:UpdateScrollChildRect() end)
+    f.box:SetScript("OnTextChanged",function() f.input:UpdateScrollChildRect() f:UpdatePlaceholder() end)
     f.box:SetScript("OnEscapePressed",function() K:Back() end)
     f.box:SetScript("OnEnterPressed",function()
         if K.step=="save" and not f.expanded and not f.blocker:IsShown() then
@@ -566,6 +510,13 @@ local function build()
         end
     end)
     f.input:SetScrollChild(f.box)
+    tip(f.box)
+    f.placeholder=label(f.field,"note",12,10,341,30)
+    text(f.placeholder,L("粘贴 DFUI1 或 DFUI2 分享码"),13)
+    function f:UpdatePlaceholder()
+        if K.step=="import" and (self.box:GetText() or "")=="" then self.placeholder:Show()
+        else self.placeholder:Hide() end
+    end
     f.field:EnableMouse(true)
     f.field:SetScript("OnMouseDown",function()
         if arg1=="LeftButton" and not f.expanded and not f.blocker:IsShown() then f.box:SetFocus() end
@@ -576,6 +527,8 @@ local function build()
     end)
     f:SetScript("OnHide",function()
         f.box:ClearFocus()
+        closeLayer(f)
+        if f.EnableKeyboard then f:EnableKeyboard(false) end
         f.go:SetScript("OnClick",nil) -- Release the welcome preview held by Apply.
         K.plan,K.options,K.trail,K.first=nil,nil,nil,nil
         K.step,K.libraryKey,K.initial,K.direct,K.message,K.entries=nil,nil,nil,nil,nil,nil
@@ -584,7 +537,7 @@ local function build()
             r.button:SetScript("OnClick",nil)
             r.pick:SetScript("OnClick",nil)
         end
-        f.picker:Hide() f.remove:Hide() f.blocker:Hide()
+        f.remove:Hide() f.blocker:Hide()
         zoom(f,false)
         V:Clear(f.scene)
         f.box:SetText("")
@@ -609,9 +562,10 @@ local titles={
     export="导出配置",save="保存预设",library="我的预设",
 }
 titles.module="恢复单个模块"
-local nextStep={layout="role",role="scope",scope="modules",modules="compat",compat="auto",auto="review"}
+local nextStep={scope="modules",modules="compat",compat="auto",auto="review"}
 local function title(id) return L(titles[id]) end
 function K:Open(page,first)
+    if not page or page=="layout" or page=="role" then page="welcome" end
     if UnitAffectingCombat and UnitAffectingCombat("player") then
         if first then self.welcome=true end
         if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage(L("请在脱战后打开预设")) end
@@ -620,16 +574,19 @@ function K:Open(page,first)
     if not self.frame then self.frame=build() end
     local f=self.frame
     first=first or (page=="welcome" and DFUI_CUR_PROFILE.__setupPending==DFUI.profileCharacter)
+    self.showBags=nil
     self.first=first or false
     self.libraryKey=nil
-    self.options=self:Options(first)
+    if page=="welcome" then
+        self.options={layout=self:State().hudLayout or "compact",omit={},hudOnly=true}
+    else self.options=self:Options(first) end
     self.options.compatOnly=page=="compat"
     self.trail={}
     self.plan=nil
     self.direct=page
     local sw,sh=DFUI:GetScreenSizeFor(UIParent)
     f:SetScale(math.min(1,(sw-16)/f:GetWidth(),(sh-16)/f:GetHeight()))
-    zoom(f,false) f.picker:Hide() f.remove:Hide() f.blocker:Hide()
+    zoom(f,false) f.remove:Hide() f.blocker:Hide()
     f:Show()
     self:Go(page or "welcome",true)
 end
@@ -648,13 +605,21 @@ function K:Back()
     self.initial=prev.initial
 end
 function K:Go(id,back,index,priorInput)
+    if id=="role" or id=="layout" then id="welcome" end
     if not back then
         local input=self.step=="import" and self.frame.box:GetText()
         table.insert(self.trail,{step=self.step,options=clone(self.options),initial=self.initial,index=self.index,input=input})
     end
+    if id=="welcome" then
+        if not self.options.hudOnly then self.options.layout=self:State().hudLayout or "compact" end
+        self.options.layout=(self.options.layout=="classic" or self.options.layout=="expedition") and self.options.layout or "compact"
+        self.options={layout=self.options.layout,omit=self.options.omit or {},hudOnly=true}
+    elseif self.step=="welcome" and not back then
+        self.options=self:Options(false)
+    end
     self.index,self.step,self.message,self.viewOriginal=index or 1,id,nil,nil
-    self.showBags=nil
-    self.frame.picker:Hide()
+    closeLayer(self.frame)
+    if self.frame.EnableKeyboard then self.frame:EnableKeyboard(id=="welcome") end
     self.frame.remove:Hide()
     self.initial=clone(self.options)
     if id~="confirm" and id~="save" then self.plan=nil end
@@ -767,7 +732,7 @@ end
 local function toggleSet(list,rows,o)
     for _,key in ipairs(list) do
         local id=key
-        rows(K:Text(id),flag(o[id]),function() o[id]=not o[id] K:Render() end,nil,not not o[id])
+        rows(K:Text(id),L(o[id] and "应用" or "沿用"),function() o[id]=not o[id] K:Render() end,nil,not not o[id])
     end
 end
 local function confirm()
@@ -780,7 +745,7 @@ local function importOptions(current,code)
     o.code=code
     o.preserve=false
     for _,key in ipairs(K.scopes) do o.scopes[key]=true end
-    if not K.first then o.scopes.layout=false o.scopes.fonts=false end
+    if not current.first then o.scopes.layout=false o.scopes.fonts=false end
     return o
 end
 function K:ReviewCode(code)
@@ -791,25 +756,146 @@ function K:ReviewCode(code)
     self:Go("scope")
     self.trail[table.getn(self.trail)].options=previous
 end
+local summaries={classic="双头像并排在左上角，队伍纵排在下方。",expedition="双头像分列在画面两侧，队伍靠左纵排。",
+    compact="双头像与主动作条同排，队伍和施法条在上方。"}
+local function renderLayout(f,o)
+    if not f.welcome then buildWelcome(f) end
+    local w=f.welcome
+    local r=w.review
+    w:Show()
+    for _,b in ipairs({f.summary,f.summaryRule,f.rule,f.heading,f.environment,f.field,f.input,f.compare,
+        f.empty,f.extra,f.more,f.back,f.prev,f.next,f.page,f.delta,f.hint,f.create,f.fromCode,f.fromLayout}) do b:Hide() end
+    for _,list in ipairs({f.steps,f.rows,f.routes,f.notes}) do for _,b in ipairs(list) do b:Hide() end end
+    for _,t in ipairs({f.empty,f.delta,f.hint,f.heading,f.environment,unpack(f.notes)}) do
+        if t.tipZone then t.tipZone:Hide() end
+    end
+    f.box:ClearFocus()
+    K.index,K.pages,K.entries=1,1,{}
+    local plan,err=K:Preview(o)
+    K.plan=plan
+    local env=plan and plan.env or K:Environment()
+    for i,b in ipairs(w.cards) do
+        local active=o.layout==K.layouts[i]
+        mark(b,active)
+        if active then b.check:Show() else b.check:Hide() end
+    end
+    text(f.title,"DFUI  "..L("安装向导"),17)
+    text(f.prompt,L("选择布局"))
+    text(f.heading,L("安装向导"))
+    text(f.caption,K:Text(o.layout),19)
+    text(w.description,L(summaries[o.layout]),14)
+    text(w.profile,L("账号档案").."   "..env.profile,15)
+    local inventory=plan and plan.after.profile.Bags.enabled and (not env.bag or plan.after.owners.bags)
+    if K.showBags and not f.expanded then w.bagCheck:Show() else w.bagCheck:Hide() end
+    local bagsLabel=GetLocale()=="zhCN" and "显示背包" or L("背包")
+    bind(f.bags,inventory and (f.expanded and L(K.showBags and "收起背包" or "查看背包") or bagsLabel),function()
+        K.showBags=not K.showBags K:Render()
+    end)
+    if plan then V:Draw(f.scene,plan.after,env,display,inventory and K.showBags,plan)
+    else V:Clear(f.scene) end
+    if plan and next(f.scene.parts) then f.noParts:Hide() else f.noParts:Show() end
+    local note=f.notes[6]
+    note:Show() note.tipZone:Show()
+    at(note,f,26,607,K.first and 483 or 617,32)
+    text(note,K.message or err or plan and plan.conflict or L("仅调整布局，功能设置、字体和快捷键保持不变。"),14)
+    note:SetTextColor(unpack((K.message or err or plan and plan.conflict) and Type.orange or Type.hint))
+    at(f.skip,f,522,607,120,32)
+    f.skip.text:SetWidth(106)
+    bind(f.cancel,L("取消"),function() f:Hide() end)
+    bind(f.skip,K.first and L("跳过"),function()
+        if K.first then
+            DFUI_CUR_PROFILE[DFUI.profileCharacter.."_firstRun"]=true
+            DFUI_CUR_PROFILE.__setupPending=nil
+            K.freshBar=nil
+        end
+        f:Hide()
+    end)
+    bind(f.go,L("应用布局"),plan and next(plan.groups) and function()
+        f.blocker:Show() r:Show()
+    end)
+    if not plan then closeLayer(f) return end
+    if not next(plan.groups) then text(note,L("与现有设置相同"),14) end
+    text(r.title,L("应用布局").."   ·   "..K:Text(o.layout).."   /   "..env.profile,19)
+    text(r.dest,K:Text(o.layout),16)
+    local function describe(spec,after)
+        local p=(after and plan.after or plan.before).profile
+        local id=spec[1]
+        local point=spec[3] and p._FramePos[spec[3]]
+        if id=="chat" then
+            if after then return L(plan.layout=="compact" and "头像上方" or "左下") end
+            local c=plan.oldChat
+            return string.format("%.0f, %.0f   ·   %.0f × %.0f",c.x,c.y,c.w,c.h)
+        end
+        if id=="raid" and not point then point=p._FramePos.DFUIRaidFrame end
+        local label=L("默认")
+        if point and point.point then label=position(V:Anchor(point,plan.width,plan.height)) end
+        if after then
+            local locations={
+                classic={player="左上",target="玩家右侧",raid="左侧纵排",cast="动作条上方",bars="下中"},
+                expedition={player="左中",target="右中",raid="左侧纵排",cast="两头像之间",bars="下中"},
+                compact={player="主条左端",target="主条右端",raid="底部横排",cast="队伍与动作条之间",bars="底部同排"}}
+            label=L(locations[plan.layout][id])
+        end
+        if id=="raid" then return label.."  ·  "..p.Raid.width.." × "..p.Raid.height end
+        if id=="cast" then return label end
+        if id=="bars" then
+            local cols=DFUI.BarLayouts[p.Bars.mainBarGrid].cols
+            return label..string.format("  ·  %.0f",(cols*36+(cols-1)*p.Bars.mainBarSpacing)*p.Bars.mainBarScale)
+        end
+        local size=id=="player" and p.Player.frameScale or p.Target.frameScale
+        return label..string.format("  ·  %.0f%%",size*100)
+    end
+    local n=0
+    for _,spec in ipairs(layouts) do
+        local id=spec[1]
+        if plan.groups[id] then
+            n=n+1
+            local b=r.items[n]
+            b.id=id
+            text(b.name,L(spec[2]),15)
+            text(b.old,describe(spec,false),14)
+            text(b.new,o.omit[id] and L("保留原值") or describe(spec,true),14)
+            if o.omit[id] then b.check:Hide() else b.check:Show() end
+            local details={L(spec[2]),describe(spec,false).." → "..describe(spec,true)}
+            if id=="bars" then
+                local list={L("主动作条")}
+                local db=plan.after.profile
+                for i,key in ipairs({"One","Two","Three","Four"}) do
+                    if db.Bars["multiBar"..key.."Show"] then table.insert(list,L("动作条").." "..i) end
+                end
+                if db.Xprep.enabled then
+                    table.insert(list,L("经验")) table.insert(list,L("声望"))
+                end
+                table.insert(details,table.concat(list,"  ·  "))
+            end
+            b.tip=table.concat(details,"\n")
+            b:Show()
+        end
+    end
+    for i=n+1,6 do r.items[i]:Hide() end
+    text(r.info,L("取消勾选可保留原位置。共用此档案的角色也会使用新布局。"),14)
+    text(r.warning,K.message or plan.conflict or not plan.changed and L("与现有设置相同") or "",14)
+    r.warning:SetTextColor(unpack(Type.orange))
+    bind(r.apply,L("确认并重载"),plan.changed and not plan.conflict and function()
+        local ok,why=K:ApplyLayout(plan)
+        if ok then f:Hide() else K.message=why K:Render() end
+    end)
+end
 function K:Render(entering)
     local f,o,id=self.frame,self.options,self.step
+    f.pageHelp:SetHelp(nil,nil)
+    if id=="welcome" then return renderLayout(f,o) end
     local e=self:Environment()
     local rows={}
     local libraryPlan,libraryError
-    f.create:Hide() f.fromRole:Hide() f.fromCode:Hide()
+    f.create:Hide() f.fromLayout:Hide() f.fromCode:Hide()
     local function row(name,caption,fn,tip,checked)
         table.insert(rows,{name=name,caption=caption,fn=fn,tip=tip,checked=checked})
     end
     local function route(target) return function() K:Go(target) end end
     local function pick(key,v)
-        if key=="class" and o.class~=v then o.comboDisplay=nil end
         o[key]=v
         self:Render()
-    end
-    local function pickLayout(key)
-        o.base=true o.scopes.layout=true
-        if not self.first then o.scopes.bars=true o.scopes.units=true end
-        pick("layout",key)
     end
     local function toggle(key) return function() pick(key,not o[key]) end end
     local function scoped()
@@ -836,13 +922,13 @@ function K:Render(entering)
     local nextId=nextStep[id]
     if id=="scope" and o.code or id=="compat" and o.compatOnly then nextId="review" end
     local context=title(id)
-    local step=({welcome=1,layout=2,role=3,scope=4,modules=5,compat=6,auto=7,review=8,confirm=8})[id]
-    local setup=step and (self.first or self.direct=="welcome" or self.direct=="layout" or self.direct=="role")
-    text(f.title,"DFUI   ·   "..(setup and L("安装向导").."   "..step.." / 8" or L("预设管理")),17)
+    local step=({scope=1,modules=2,compat=3,auto=4,review=5,confirm=6})[id]
+    local setup=step and o.first
+    text(f.title,"DFUI   ·   "..(setup and L("安装向导").."   "..step.." / 6" or L("预设管理")),17)
     for i,t in ipairs(f.steps) do
         if setup then t:SetAlpha(i<=step and 1 or .16) t:Show() else t:Hide() end
     end
-    text(f.heading,context,id=="welcome" and 14 or 21)
+    text(f.heading,context,21)
     text(f.environment,string.format("%s  ·  %s  ·  UI %.2f  ·  %s %.1f  ·  %s",self:Text(e.class),e.resolution,e.uiScale,
         L("字号"),e.fonts,e.locale))
     if id~="import" and id~="export" and id~="save" then
@@ -850,87 +936,29 @@ function K:Render(entering)
     end
     bind(f.cancel,L("取消"),function() f:Hide() end)
     bind(f.back, self.trail[1] and L("返回"),function() K:Back() end)
-    local wideSkip=id=="welcome" and not self.trail[1]
-    at(f.skip,f,wideSkip and 139 or 255,607,wideSkip and 240 or 105,32)
+    at(f.skip,f,255,607,105,32)
     f.skip.text:SetWidth(f.skip:GetWidth()-14)
     bind(f.skip,nextId and L("跳过"),function()
         self.options=clone(self.initial)
-        if id=="layout" then self.options.base=false self.options.theme=nil end
-        if id=="role" then self.options.skip={class=true,role=true,scene=true} end
         self:Go(nextId)
     end)
     bind(f.go,nextId and L("下一步"),nextId and route(nextId))
     bind(f.extra,nil) bind(f.more,nil)
-    local help=L("预览不修改当前界面")
-    if id~="welcome" and f.welcome then f.welcome:Hide() end
-    if id=="welcome" then
-        if not f.welcome then buildWelcome(f) end
-        local panel=f.welcome
-        panel:Show()
-        for i,v in ipairs(self.layouts) do
-            local key=v
-            local b=panel.cards[i]
-            local selected=o.base and o.layout==key
-            local function selectCard() pickLayout(key) end
-            bind(b,self:Text(key),selectCard)
-            bind(b.select,L(selected and "已选择" or "选择"),selectCard)
-            mark(b,selected)
-        end
-        for i,v in ipairs(self.roles) do
-            local key=v
-            local b=panel.roles[i]
-            bind(b,self:Text(key),function() pick("role",key) end)
-            mark(b,o.role==key)
-        end
-        bind(panel.more,L("更多选项"),route("role"))
-        row((o.base and self:Text(o.layout) or L("沿用当前布局")).."   /   "..self:Text(o.role),
-            L("看看会改什么",L("查看差异")),route("review"))
-        row(L("逐步选择布局和功能"),L("自定义安装"),route("layout"))
-        row(L("粘贴其他玩家的分享码"),L("导入已有配置"),route("import"))
-        local auto=self.first and L("自动操作默认关闭",L("自动操作").." · "..L("关闭")) or L("自动操作").." · "..L("保留原值")
-        bind(f.extra,auto,route("auto"))
-        bind(f.more,L("我的预设"),route("library"))
-        help=L("账号档案").."   "..e.profile.."   ·   /dfui"
-        bind(f.skip,L("跳过，保持现在的界面",L("跳过")),dismiss)
-    elseif id=="layout" then
-        for _,v in ipairs(self.layouts) do
-            local key=v
-            row(self:Text(key),o.base and o.layout==key and L("已选择") or L("选择"),function() pickLayout(key) end)
-        end
-        row(L("沿用当前布局"),not o.base and L("已选择") or L("选择"),function()
-            o.scopes.layout=false pick("base",false)
-        end)
-        row(L("深浅主题"),o.theme=="dark" and L("深色") or o.theme=="light" and L("浅色") or L("跟随布局"),
-            function() pick("theme",o.theme==nil and "light" or o.theme=="light" and "dark" or nil) end)
-    elseif id=="role" then
-        row(L("职业 · 点击切换"),self:Text(o.class),function() picker(f,"class",self.classes,pick) end)
-        for _,v in ipairs(self.roles) do
-            local key=v
-            row(self:Text(key),key==o.role and L("已选择") or L("选择"),function() pick("role",key) end)
-        end
-        row(L("场景 · 点击切换"),self:Scene(o.scene),function() picker(f,"scene",self.scenes,pick) end)
-        row(L("叠加职业特色"),flag(not o.skip.class),function()
-            o.skip.class=not o.skip.class
-            o.comboDisplay=nil
-            o.scopes.combat=true
-            self:Render()
-        end,nil,not o.skip.class)
-        if not o.skip.class and (o.class=="ROGUE" or o.class=="DRUID") then
-            local choices={center="独立框",plate="目标姓名板",hints="不额外显示"}
-            row(L("额外连击点显示"),L(choices[o.comboDisplay] or "跟随方案"),function()
-                local nextChoice={center="plate",plate="hints"}
-                if o.comboDisplay then o.comboDisplay=nextChoice[o.comboDisplay] else o.comboDisplay="center" end
-                self:Render()
-            end)
-        end
-        if self.features[o.class] then row(L(unpack(self.features[o.class]))) end
-        bind(f.more,L("直接预览"),route("review"))
-    elseif id=="scope" then
+    local help,pageHelp="",nil
+    if f.welcome then f.welcome:Hide() end
+    at(f.more,f,586,607,193,32)
+    f.more.text:SetWidth(179)
+    at(f.extra,f,387,607,191,32)
+    f.extra.text:SetWidth(177)
+    for _,s in ipairs({f.heading,f.environment,f.hint,f.notes[1],f.notes[2],f.notes[3],f.notes[4],f.notes[5]}) do
+        s:Show() s.tipZone:Show()
+    end
+    if id=="scope" then
         row(L("保留上次应用后的手改"),flag(o.preserve),toggle("preserve"),nil,not not o.preserve)
         toggleSet(self.scopes,row,o.scopes)
         bind(f.extra,L("全部选择"),function() for _,g in ipairs(K.scopes) do o.scopes[g]=true end K:Render() end)
         bind(f.more,L("仅团框板统计"),function() o.scopes={raid=true,plates=true,meter=true} K:Render() end)
-        help=L("关闭仅表示不应用该组，原值保留")
+        pageHelp=L("关闭仅表示不应用该组，原值保留")
     elseif id=="modules" then
         for _,module in ipairs({"Raid","Nameplates","Meter","TargetCast","HealPredict","Shield","Bags","Bars","Chat"}) do
             local m=module
@@ -943,7 +971,11 @@ function K:Render(entering)
         end
     elseif id=="compat" then
         compatibility(row,o,e)
-        help=L("外部接管时，请关闭对应外部功能再重载")
+        pageHelp=L("当前由外部插件接管。选择 DFUI 后还需关闭外部对应功能并重载。")
+        local owners=o.owners
+        if e.bag and owners.bags or e.plates and owners.plates or e.raid and owners.raid or e.meter and owners.meter then
+            help=L("外部接管时，请关闭对应外部功能再重载")
+        end
     elseif id=="auto" then
         for _,k in ipairs(self.automatic) do
             local key=k
@@ -951,11 +983,11 @@ function K:Render(entering)
             row(self:Text(key),v==nil and L("保留原值") or flag(v),function()
                 if v==nil then o.auto[key]=true elseif v or self.first then o.auto[key]=not v else o.auto[key]=nil end
                 self:Render()
-            end,nil,v)
+            end,self:Text(key).."\n"..autoTip(key),v)
+            if key=="autoRepair" or key=="autoSell" then
+                rows[table.getn(rows)].section=L(key=="autoSell" and "打开商人窗口即出售" or "会花钱修理全部装备")
+            end
         end
-        row(L("学习高等级技能后仅更新原最高等级栏位"))
-        row(L("不自动确认拾取绑定，不更改快捷键"))
-        help=L("攻击仅在双方战斗中，自动修理会花费金币")
     elseif id=="review" then
         local plan=self.plan
         if not plan and o.fork then bind(f.extra,L("改用当前档"),scoped) end
@@ -975,7 +1007,7 @@ function K:Render(entering)
             end
         end
         bind(f.skip,L("跳过"),dismiss)
-        help=L("逐项比较，最终确认后重载")
+        pageHelp=L("逐项比较，最终确认后重载")
     elseif id=="confirm" then
         local plan=self.plan
         row(L("写入档案"),plan.destination)
@@ -1005,11 +1037,11 @@ function K:Render(entering)
             o.restore=key o.reset=nil o.module=nil o.fork=false
             self:Go("review")
         end
-        row(L("上一次应用前"),state.last and L("预览撤销") or "–",state.last and function() restore("last") end)
-        row(L("首次应用完成时"),state.install and L("恢复安装配置") or "–",state.install and function() restore("install") end)
+        row(L("上一次应用前"),state.last and L("预览撤销") or L("暂无记录"),state.last and function() restore("last") end)
+        row(L("首次应用完成时"),state.install and L("恢复安装配置") or L("暂无记录"),state.install and function() restore("install") end)
         row(L("按功能恢复默认值"),L("选择分组"),route("reset"))
         row(L("仅恢复一个模块"),L("选择模块"),route("module"))
-        row(L("旧版本未记录的状态无法追溯"))
+
     elseif id=="module" then
         for _,m in ipairs(self:ResetModules()) do
             local key=m
@@ -1056,9 +1088,9 @@ function K:Render(entering)
                 end
             end
             text(f.heading,context.."   "..count.." / 10",20)
-            help=L("选择以查看方案")
+            pageHelp=L("选择以查看方案")
             bind(f.create,L("保存当前配置"),route("save"))
-            bind(f.fromRole,L("按职责创建"),route("role"))
+            bind(f.fromLayout,L("安装向导"),route("welcome"))
             bind(f.fromCode,L("导入已有配置"),route("import"))
             bind(f.go,L("预览载入"),function() K:ReviewCode(code) end)
             bind(f.more,L("分享预设"),function()
@@ -1079,9 +1111,11 @@ function K:Render(entering)
             end)
         end
     elseif id=="import" or id=="export" or id=="save" then
-        row(id=="import" and L("粘贴 DFUI1 或 DFUI2 分享码") or
-            id=="export" and L("Ctrl+A 全选，Ctrl+C 复制分享码") or
-            L("输入名称，保存到当前角色"))
+        if id=="save" then row(L("输入名称，保存到当前角色")) end
+        f.box.tip=id=="export" and L("Ctrl+A 全选，Ctrl+C 复制分享码") or
+            id=="import" and L("粘贴 DFUI1 或 DFUI2 分享码") or nil
+        f:UpdatePlaceholder()
+        at(f.field,f,29,id=="save" and 154 or 93,394,302)
         input()
         if id=="import" then
             bind(f.skip,L("跳过"),function() K:Back() end)
@@ -1113,27 +1147,14 @@ function K:Render(entering)
     if id=="export" and o.shareCode then
         plan,why=self:Preview(importOptions(o,o.shareCode))
     end
-    if not plan and (id=="welcome" or nextStep[id]) then plan,why=self:Preview(o) end
-    if id=="welcome" then
-        local current=plan and o.base and plan.after
-        for i,key in ipairs(self.layouts) do
-            describeCard(f.welcome.cards[i],key,o.layout==key and current)
-        end
-        text(f.welcome.heading,L("职责").."   ·   "..L(current and "选中卡显示应用值，其余显示基础值" or "卡片显示基础值"),15)
-        -- Confirm the very same candidate shown in the HUD. Commit rechecks it.
-        local apply
-        if plan and (plan.rows[1] or o.first) then
-            apply=function() self.plan=plan self:Go("confirm") end
-        elseif plan then help=L("与现有设置相同") end
-        bind(f.go,L("应用"),apply)
-    end
+    if not plan and nextStep[id] then plan,why=self:Preview(o) end
     local state=self:State()
     local a=plan and plan.after or {profile=DFUI:ProfileSnapshot(),meter=DFUI_MeterDB or {},
         plate=DFUI_PlatesCharacter and DFUI_PlatesCharacter.config or {},selection=state.selection,owners=state.owners}
-    local comparing=plan and (id=="library" or id=="review" or id=="scope" or id=="layout" or id=="role" or id=="modules")
+    local comparing=plan and (id=="library" or id=="review" or id=="scope" or id=="modules")
     if comparing and self.viewOriginal then a=plan.before end
     if plan and a==plan.after and not (o.code or o.restore or o.reset or o.compatOnly)
-        and (id=="welcome" or id=="role" or id=="review" or id=="confirm") then
+        and (id=="review" or id=="confirm") then
         describePlan(f,plan)
     else
         f.delta:Hide() f.delta.tipZone:Hide()
@@ -1183,48 +1204,44 @@ function K:Render(entering)
     text(f.notes[5],plan and plan.info and id~="library" and id~="export" and (L("导入跳过 ")..plan.info.skipped..L("    修正 ")..plan.info.repaired)
         or id=="confirm" and L("自动选项请翻页核对") or
         selection.role=="tank" and not e.enhanced and L("普通端无攻击侧标") or L("拾取支持   ")..status)
+    f.heading:SetWidth(pageHelp and 385 or 414)
+    if pageHelp then f.pageHelp:SetHelp(context,pageHelp) end
     text(f.notes[6],self.message or why or help)
     f.notes[6]:SetTextColor(unpack(self.message==L("已保存") and Type.green or (self.message or why) and Type.orange or Type.hint))
+    f.notes[6]:Show() f.notes[6].tipZone:Show()
     local per=id=="library" and 5 or 9
     self.pages=math.max(1,math.ceil(table.getn(rows)/per))
     self.index=math.min(self.pages,self.index)
     self.entries=rows
     local empty=id=="library" and not rows[1]
-    local routes=id=="welcome" or empty
+    local routes=empty
     if empty then
-        text(f.empty,L("首个预设"),20)
-        text(f.emptyNote,L("保存、导入或按职责创建，随时可以切换。"))
-        f.empty:Show() f.emptyNote:Show()
-        f.empty.tipZone:Show() f.emptyNote.tipZone:Show()
+        text(f.empty,L("暂无预设"),20)
+        f.empty:Show()
+        f.empty.tipZone:Show()
         row(L("保存此刻的界面，方便以后使用"),L("保存当前配置"),route("save"))
-        row(L("在预览页另存为新预设"),L("按职责创建"),route("role"))
+        row(L("选择布局"),L("安装向导"),route("welcome"))
         row(L("粘贴其他玩家的分享码"),L("导入已有配置"),route("import"))
         bind(f.go,nil)
     else
-        f.empty:Hide() f.emptyNote:Hide()
-        f.empty.tipZone:Hide() f.emptyNote.tipZone:Hide()
+        f.empty:Hide()
+        f.empty.tipZone:Hide()
     end
     for i,b in ipairs(f.routes) do
         if routes then
             local spec=rows[i]
-            if empty then
-                at(b,f,25,211+(i-1)*74,401,70)
-                at(b.icon,b,16,9,34,51)
-                at(b.arrow,b,367,25,20,20)
-                at(b.text,b,65,4,298,32)
-                at(b.detail,b,65,34,298,25)
-            else
-                at(b,f,25,394+(i-1)*51,357,48)
-                at(b.icon,b,8,7,22,33)
-                at(b.arrow,b,335,14,20,20)
-                at(b.text,b,36,1,295,24)
-                at(b.detail,b,36,25,295,21)
-            end
+            at(b,f,25,163+(i-1)*59,401,53)
+            at(b.icon,b,16,5,29,43)
+            at(b.arrow,b,367,16,20,20)
+            at(b.text,b,65,10,298,32)
+            at(b.detail,b,65,34,298,25)
+            b.icon:Show() b.arrow:Show() b.detail:Hide()
+            b.text:SetJustifyH("LEFT")
             bind(b,spec.caption,spec.fn)
-            text(b.text,spec.caption,empty and 19 or 17)
+            text(b.text,spec.caption,empty and 19 or 16)
             text(b.detail,spec.name,14)
             b.tip=spec.caption.."\n"..spec.name
-            if i==1 and not empty then b.marker:Show() else b.marker:Hide() end
+            b.marker:Hide()
         else b:Hide() end
     end
     for i,r in ipairs(f.rows) do
@@ -1257,14 +1274,14 @@ function K:Render(entering)
             if spec.section or (id=="confirm" and self.index==1 and i==4)
                 or (id=="auto" and i==table.getn(self.automatic))
                 or (id=="scope" and self.index==1 and i==1)
-                or (id=="role" and (i==1 or i==6) and self.index==1)
-                or (id=="layout" and i==4) or (id=="restore" and i==2)
+                or (id=="restore" and i==2)
                 or (id=="compat" and spec.fn and rows[i+1] and not rows[i+1].fn) then
                 r.rule:Show()
             end
             local split=spec.fn and 244 or 242
             if spec.checked~=nil then
-                at(r.label,r,6,0,205,h)
+                if spec.section then text(r.section,spec.section,13) r.section:Show() end
+                at(r.label,r,6,spec.section and 19 or 0,205,spec.section and 23 or h)
                 r.box:Show()
                 if spec.checked then r.check:Show() end
             elseif stacked then

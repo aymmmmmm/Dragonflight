@@ -122,24 +122,34 @@ local function createDialog(grid)
         line.hits={}
         hover(x.group,x.source)
         hover(x.source,x.action)
+        -- Keep the selected source separate from consent to migrate the row.
+        local function sourceMenu()
+            local function value(key)
+                local r=line.row
+                if r and r.choices then return N.Translate(r.id,r.choices[key]) end
+            end
+            local function selectSource(key)
+                local r=line.row
+                local v=value(key)
+                if v==nil or not r.selectable or not f.plan or f.plan.saved then return end
+                r.choice,r.value,r.chosen=key,v,false
+                f:Refresh()
+            end
+            local b=T.CreateIndiDropDown(f,nil,{"zh","en"},104,skin and 26 or 22,selectSource)
+            b:SetPoint("TOPLEFT",f,"TOPLEFT",x.source,-y+3)
+            b.choiceLabel=function(key)
+                return L(key=="zh" and "中文来源" or "英文来源").." · "..fmt(value(key),line.row)
+            end
+            b.isItemEnabled=function(key) return value(key)~=nil end
+            DFUI.gui.SettingsSkin.MenuArrow(b)
+            return b
+        end
+        line.sourceMenu=sourceMenu
         line.button=btn(x.action,y-3,94,"",function()
             local r=line.row
             if not r or not r.selectable or f.plan.saved then return end
-            if r.conflict then
-                if not r.chosen then
-                    if r.value==nil then r.value=N.Translate(r.id,1) end
-                    r.chosen=true
-                elseif not r.other then
-                    local alt=1
-                    if fmt(r.value)==fmt(N.Translate(r.id,1)) then alt=0 end
-                    r.value=N.Translate(r.id,alt)
-                    r.chosen=r.value~=nil
-                    r.other=r.chosen
-                else
-                    r.chosen=false
-                    r.other=nil
-                end
-            else r.chosen=not r.chosen end
+            if r.conflict and not r.choice then return end
+            r.chosen=not r.chosen
             f:Refresh()
         end)
         lines[i]=line
@@ -233,9 +243,9 @@ local function createDialog(grid)
         page:SetText(self.page.." / "..self.pages)
         if p.grid then
             title:SetText("NotGrid "..L("迁移预览").." · "..p.name)
-            hint:SetText(L("光环按位置迁移名称、反向显示和颜色。"))
+            hint:SetText(L("NotGrid 迁移"))
             foot:SetText(L("迁移结果会保存为新档案，当前档案和 NotGrid 设置保持不变。待核对的设置保留原值。"))
-            help:SetHelp(L("NotGrid 迁移"),L("点击选择设置，悬停查看数值。切换档案后，若仍显示其他插件的团队框体，请停用对应插件并重载界面。"))
+            help:SetHelp(L("NotGrid 迁移"),L("光环按位置迁移名称、反向显示和颜色。").."\n"..L("点击选择设置，悬停查看数值。切换档案后，若仍显示其他插件的团队框体，请停用对应插件并重载界面。"))
             self.apply:Hide() self.copy:Hide()
             if p.saved then
                 self.saveGrid:Hide()
@@ -249,7 +259,12 @@ local function createDialog(grid)
         else
             self.saveGrid:Hide() self.apply:Show() self.copy:Show()
             title:SetText((p.imported and DFUI.L("导入预览") or DFUI.L("迁移与恢复")).."    "..p.name)
-            hint:SetText(L("重复点击切换冲突来源。自动操作、宏、右键、历史和布局需确认。"))
+            local conflicts,manual=0,0
+            for _,r in ipairs(p.rows) do
+                if r.group==3 then conflicts=conflicts+1 end
+                if r.group==4 or r.confirm and not r.chosen and r.selectable then manual=manual+1 end
+            end
+            hint:SetText(L("冲突").." "..conflicts.."  ·  "..L("待核对").." "..manual)
             status:SetText(L("已选").." "..n.." · "..L("应用后需重载界面。"))
             foot:SetText(L("未选中的设置保留当前值，缺失项使用默认值。建议另存档案，以免影响共用档案的角色。"))
             help:SetHelp(L("迁移与恢复"),L("点击右侧按钮选择设置。插件冲突时请停用重复插件后重载。悬停查看完整数值。"))
@@ -275,20 +290,35 @@ local function createDialog(grid)
                 work:Font(line.group,12,x.name-x.group-4)
                 work:Font(line.owner,12,x.source-x.owner-4)
             end
-            line.source:SetText(DFUI.TruncateToWidth(r and L(r.source), x.change-x.source-6, line.source))
+            local pick=r and r.selectable and r.conflict and r.choices and not p.saved
+            if line.menu then line.menu:Hide() end
+            if pick then
+                local b=line.menu or line.sourceMenu()
+                line.menu=b
+                line.source:Hide()
+                line.hits[2]:Hide()
+                b.selectedValue=r.choice
+                DFUI.gui.SettingsSkin.ChoiceLabel(b,L(r.choice=="zh" and "中文来源" or r.choice=="en" and "英文来源" or "选择来源"))
+                b:Show()
+            else
+                line.hits[2]:Show()
+                line.source:SetText(DFUI.TruncateToWidth(r and L(r.source), x.change-x.source-6, line.source))
+                line.source:Show()
+            end
             local before=color(line.before,r and r.current)
-            local after=color(line.after,r and r.value)
+            local after=color(line.after,r and (not pick or r.choice) and r.value)
             line.change:ClearAllPoints()
             if before or after then
                 line.change:SetPoint("TOPLEFT",f,"TOPLEFT",x.change+38,-line.y)
                 line.change:SetText((before and "" or "—").." → "..(after and "" or "—"))
             else
                 line.change:SetPoint("TOPLEFT",f,"TOPLEFT",x.change,-line.y)
-                local change=r and (fmt(r.current,r).." → "..fmt(r.value,r))
+                local change=r and (fmt(r.current,r).." → "..(pick and not r.choice and "—" or fmt(r.value,r)))
                 line.change:SetText(DFUI.TruncateToWidth(change, x.action-x.change-6, line.change))
             end
             if r and r.selectable and not p.saved then
                 line.button.text:SetText(r.chosen and "|cff66ff66"..L("已选中").."|r" or r.confirm and "|cffffd46b"..L("需确认").."|r" or L("未选中"))
+                if pick and not r.choice then line.button:Disable() else line.button:Enable() end
                 if skin then work:Font(line.button.text,13,86) end
                 line.button:Show()
             else line.button:Hide() end
@@ -296,7 +326,7 @@ local function createDialog(grid)
     end
     function f.resetSheet()
         f.plan,f.before=nil,nil
-        for _,line in ipairs(lines) do line.row=nil end
+        for _,line in ipairs(lines) do line.row=nil if line.menu then line.menu:Hide() end end
     end
     f:SetScript("OnHide",function() if not work or work.sheet~=f then f.resetSheet() end end)
     return f

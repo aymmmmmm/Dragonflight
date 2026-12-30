@@ -601,6 +601,13 @@ function W:InitActions()
     end
     local title=b.titleFrame
     local edit=S.edit
+    if self.v2 then
+        edit:SetScript("OnEnter",function()
+            T.ShowPanelTip(edit,"ANCHOR_LEFT",DFUI.L("搜索设置名称或设置键"),DFUI.L("按回车查看第一项，按 Esc 返回"))
+        end)
+        edit:SetScript("OnLeave",T.LeavePanelTip)
+        edit:SetScript("OnHide",T.LeavePanelTip)
+    end
     edit:SetParent(title)
     edit:SetHeight(30)
     local hint,clear=edit.hint,edit.clearButton
@@ -681,6 +688,8 @@ function W:InitActions()
                 W:HighlightResult(row)
                 W.base:SyncScrollRange(math.max(0,row.yTop-36))
                 S:Flash(row)
+                W.focusTip=row
+                S:SettingTip(row,S.results[i],true)
             end
         end)
     end
@@ -735,7 +744,10 @@ function W:InitActions()
     end)
     m.yes:SetPoint("CENTER",m,"CENTER",-72,-40)
     button(m,"取消",124,function() m:Hide() end):SetPoint("CENTER",m,"CENTER",72,-40)
-    m:SetScript("OnHide",function() m.action,m.guard=nil,nil end)
+    m:SetScript("OnHide",function()
+        m.action,m.guard=nil,nil
+        if m.resume then m.resume:Hide() end
+    end)
     m:Hide()
     self:Style(m.text,"body",nil,680)
     self.undoBtn=button(self.footer,"撤销",74,function() W:Undo() end)
@@ -786,6 +798,41 @@ function W:ArmEscape()
     self.escape:Show()
 end
 
+-- Keep long lists of pending automations clear of the confirmation controls.
+local function resumeList(m,active)
+    if not m.resume then
+        local list=CreateFrame("Frame",nil,m)
+        m.resume=list
+        list:SetAllPoints(m)
+        list.labels={}
+        for i=1,6 do
+            local label=T.CreateText(list,"body")
+            label:SetPoint("CENTER",list,"CENTER",0,-89-(i-1)*26)
+            list.labels[i]=label
+        end
+        list.prev=button(list,"<",40,function() list:Draw(list.page-1) end)
+        list.next=button(list,">",40,function() list:Draw(list.page+1) end)
+        list.prev:SetPoint("CENTER",list,"CENTER",-190,-40)
+        list.next:SetPoint("CENTER",list,"CENTER",190,-40)
+        function list:Draw(page)
+            local pages=math.ceil(table.getn(self.items)/6)
+            self.page=math.min(pages,math.max(1,page))
+            for i,label in ipairs(self.labels) do
+                label:SetText(self.items[(self.page-1)*6+i] or "")
+                W:Font(label,13,640)
+            end
+            if self.page>1 then self.prev:Show() else self.prev:Hide() end
+            if self.page<pages then self.next:Show() else self.next:Hide() end
+            m.text:SetText(self.heading..(pages>1 and "  "..self.page.." / "..pages or ""))
+        end
+        list:SetScript("OnHide",function() list.items=nil end)
+    end
+    local list=m.resume
+    list.items,list.heading=active,m.text:GetText()
+    list:Draw(1)
+    list:Show()
+end
+
 -- Guard user clicks only. Restoring, importing and macros keep their own policies.
 function W:GuardChoice(m,k,value,apply)
     local r=S.entries[m.."."..k]
@@ -803,18 +850,36 @@ function W:GuardChoice(m,k,value,apply)
         return true
     end
     local text=S:ChoiceWarning(r.id,value)
+    local active,snapshot
     if m=="Assist" and value and (k=="masterOn" or k=="enabled") then
-        text="启用后，已勾选的辅助功能将恢复运行。"
+        active={}
+        local db=DFUI.tempDB.Assist
+        snapshot=DFUI.Tweaks.Clone(db)
+        if (k=="enabled" or db.enabled~=false) and (k=="masterOn" or db.masterOn~=false) then
+            for _,id in ipairs(DFUI.Assist.order) do
+                if db[id]==true then
+                    local entry=S.entries["Assist."..id]
+                    local mod=DFUI.Assist.modules[id]
+                    table.insert(active,entry and S:Title(entry) or mod and mod.title or id)
+                end
+            end
+        end
+        text=table.getn(active)>0 and DFUI.L("将恢复以下辅助") or DFUI.L("确认启用这项自动操作？")
     elseif value and m=="Assist" and string.find(k,"^auto") then
         text="确认启用这项自动操作？"
     end
     if not text then return false end
     if r.workspaceControl or r.widget.text then S:Sync(r) else r.widget:SetChecked((S:Values(r))) end
     self:Ask(r,S:Title(r).."\n\n"..DFUI.L(text),function()
+        if snapshot and not W.SameSnapshot(snapshot,DFUI.tempDB.Assist) then
+            W:Feedback("设置已变化，请重新确认")
+            return
+        end
         if apply then apply() else S:Write(m,k,value,r.tab==4) end
         S:Sync(r)
         if S.elements then S.elements:RefreshDependencies() end
         W:Refresh()
     end)
+    if active and active[1] then resumeList(self.modal,active) end
     return true
 end

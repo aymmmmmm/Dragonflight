@@ -707,6 +707,7 @@ DFUI:NewMod("Bars", 1, function()
         end
 
         callbacks.showGryphoon = function(value)
+            if DFUI.Presets and DFUI.Presets:State().plainBar then value=false end
             local leftGryphon = _G["DFUI_LeftGryphon"]
             local rightGryphon = _G["DFUI_RightGryphon"]
 

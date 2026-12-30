@@ -135,14 +135,14 @@ function N:Resolve(src, db, snap)
         local effective = title and bit(db[title])
         local en, zh = bit(db[src[1]]), bit(db[src[2]])
         if en and zh and en ~= zh then
-            return effective, "中"..zh.."/英"..en, true
+            return effective, "中"..zh.."/英"..en, true, {zh=zh,en=en}
         end
         if effective then return effective, "当前角色" end
         if en or zh then return en or zh, "旧选项" end
     end
     if type(snap) == "table" then
         local en, zh = bit(snap[src[1]]), bit(snap[src[2]])
-        if en and zh and en ~= zh then return nil, "快照中"..zh.."/英"..en, true end
+        if en and zh and en ~= zh then return nil, "快照中"..zh.."/英"..en, true, {zh=zh,en=en} end
         if en or zh then return en or zh, "档案快照" end
     end
     return nil, "无旧值"
@@ -212,7 +212,7 @@ function N:Preview(imported)
     local snap = savedValue(base,"Gui-shag","shaguSnapshot")
     local plan = {rows={}, data=clone(base), name=profileName(), imported=imported and true or false}
     if not imported then plan.data._FramePos=clone(DFUI_FRAMEPOS) end
-    local function add(m,k,label,value,source,conflict,confirm,id)
+    local function add(m,k,label,value,source,conflict,confirm,id,choices)
         local old = savedValue(original,m,k)
         if m=="_FramePos" and not imported then old=DFUI_FRAMEPOS[k] end
         if not imported and state.edits and state.edits[m.."."..k] then old=savedValue(base,m,k) end
@@ -243,10 +243,10 @@ function N:Preview(imported)
         local group = locked and 2 or conflict and 3 or selectable and 1 or 4
         table.insert(plan.rows, {m=m,k=k,label=label,current=current,value=value,id=id,
             group=group,index=table.getn(plan.rows)+1,confirm=confirm,
-            source=reason, conflict=conflict, selectable=selectable, chosen=chosen})
+            source=reason, conflict=conflict, choices=choices, selectable=selectable, chosen=chosen})
     end
     for id, src in ipairs(self.sources) do
-        local v, source, conflict = self:Resolve(src,cfg,snap)
+        local v, source, conflict, choices = self:Resolve(src,cfg,snap)
         local label = string.format("%02d ",id)..src[2]
         if id==7 then label="07 商人手动出售按钮" end
         if id==57 then label="57 团队预读（需治疗预读）" end
@@ -261,9 +261,9 @@ function N:Preview(imported)
         elseif v==1 and not conflict and id==38 then
             add("Bars","altGryphoon","38 备选狮鹫外观",true,source,false,true,id)
         else
-            add(src[3],src[4],label,translate(id,v),source,conflict,confirm,id)
+            add(src[3],src[4],label,translate(id,v),source,conflict,confirm,id,choices)
         end
-        if id==23 then add("Assist","autoStand","自动起身",translate(id,v),source,conflict,confirm,id) end
+        if id==23 then add("Assist","autoStand","自动起身",translate(id,v),source,conflict,confirm,id,choices) end
     end
     local extra = cfg and cfg.overwrites
     if type(extra)=="table" then

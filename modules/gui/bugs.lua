@@ -177,23 +177,23 @@ DFUI:NewMod("Gui-bugs", 5, function()
         if self.toolbar then return end
         self.toolbarFrame = CreateFrame("Frame", nil, panel)
         self.toolbarFrame:SetWidth(820)
-        self.toolbarFrame:SetHeight(110)
+        self.toolbarFrame:SetHeight(90)
         self.toolbarFrame:SetPoint("TOPLEFT", panel, "TOPLEFT", 20, -10)
 
         local title = DFUI.tools.CreateCategoryHeader(nil, DFUI.L("错误记录"), nil, 200)
         title:SetParent(self.toolbarFrame)
         title:SetPoint("TOPLEFT", self.toolbarFrame, "TOPLEFT", 0, 0)
 
-        local hint = T.CreateText(self.toolbarFrame, "note",
-            "保留最近 50 条错误。清空全部含筛选隐藏的记录。", "LEFT")
-        hint:SetPoint("TOPLEFT", self.toolbarFrame, "TOPLEFT", 0, -28)
-
-        -- ============ 第一行：主要操作 ============
-        local ROW1_Y = -50
+        self.limitHelp=T.HelpButton(self.toolbarFrame,DFUI.L("错误记录"),DFUI.L("保留最近 50 条错误。"))
+        self.limitHelp:SetPoint("LEFT",title,"RIGHT",0,0)
+        local ROW1_Y = -30
         local btnClear = DFUI.tools.CreateButton(self.toolbarFrame, "清空全部", 90, 22, true, DFUI.Typography.red)
         btnClear:SetPoint("TOPLEFT", self.toolbarFrame, "TOPLEFT", 0, ROW1_Y)
-        local help=DFUI.tools.HelpButton(self.toolbarFrame,"清空全部","同时删除筛选隐藏的错误记录。","warning")
-        help:SetPoint("LEFT",hint,"RIGHT",0,0)
+        btnClear:SetScript("OnEnter",function()
+            T.ShowPanelTip(btnClear,"ANCHOR_RIGHT",DFUI.L("清空全部"),DFUI.L("同时删除筛选隐藏的错误记录。"))
+        end)
+        btnClear:SetScript("OnLeave",T.LeavePanelTip)
+        btnClear:SetScript("OnHide",T.LeavePanelTip)
         self.clear=btnClear
         local function clear()
             DFUI.errors.Clear()
@@ -204,7 +204,11 @@ DFUI:NewMod("Gui-bugs", 5, function()
         end
         btnClear:SetScript("OnClick", function()
             if Base.workspace then Base.workspace:Ask(nil,"清空全部错误记录？筛选隐藏的记录也会被删除。",clear)
-            else clear() end
+            else
+                StaticPopupDialogs.DFUI_CLEAR_ERRORS={text=DFUI.L("清空全部错误记录？筛选隐藏的记录也会被删除。"),
+                    button1=DFUI.L("清空全部"),button2=CANCEL,OnAccept=clear,timeout=0,whileDead=1,hideOnEscape=1}
+                StaticPopup_Show("DFUI_CLEAR_ERRORS")
+            end
         end)
 
         local btnCopyAll = DFUI.tools.CreateButton(self.toolbarFrame, "选中结果", 90, 22, true)
@@ -271,7 +275,7 @@ DFUI:NewMod("Gui-bugs", 5, function()
         self.countText:SetPoint("TOPRIGHT", self.toolbarFrame, "TOPRIGHT", -10, -5)
 
         -- ============ 第二行：诊断 ============
-        local ROW2_Y = -78
+        local ROW2_Y = -58
         local diagLabel = T.CreateText(self.toolbarFrame, "note", "诊断:", "LEFT")
         diagLabel:SetPoint("TOPLEFT", self.toolbarFrame, "TOPLEFT", 0, ROW2_Y - 4)
 
@@ -364,7 +368,7 @@ DFUI:NewMod("Gui-bugs", 5, function()
         container:SetHeight(self.ROW_HEIGHT * self.MAX_ROWS_VISIBLE + 62)
         container:SetPoint("TOPLEFT", self.toolbarFrame, "BOTTOMLEFT", 440, -10)
 
-        local header = DFUI.tools.CreateCategoryHeader(nil, DFUI.L("详情 (Ctrl+A 全选 / Ctrl+C 复制)"), nil, 380)
+        local header = DFUI.tools.CreateCategoryHeader(nil, DFUI.L("详情"), nil, 380)
         header:SetParent(container)
         header:SetPoint("TOPLEFT", container, "TOPLEFT", 0, 0)
 
@@ -383,6 +387,11 @@ DFUI:NewMod("Gui-bugs", 5, function()
         scroll:SetBackdropBorderColor(0.3, 0.3, 0.3, 1)
 
         local edit = CreateFrame("EditBox", "DFUIBugDetailEdit", scroll)
+        edit:SetScript("OnEnter",function()
+            T.ShowPanelTip(edit,"ANCHOR_RIGHT",DFUI.L("详情 (Ctrl+A 全选 / Ctrl+C 复制)"))
+        end)
+        edit:SetScript("OnLeave",T.LeavePanelTip)
+        edit:SetScript("OnHide",T.LeavePanelTip)
         edit:SetMultiLine(true)
         edit:SetMaxLetters(99999)
         edit:SetWidth(360)
@@ -441,13 +450,13 @@ DFUI:NewMod("Gui-bugs", 5, function()
         self.toolbarFrame:ClearAllPoints()
         self.toolbarFrame:SetPoint("TOPLEFT",panel,"TOPLEFT",0,-10)
         panel:SetWidth(work.listWidth)
-        panel:SetHeight(h+204)
+        panel:SetHeight(h+184)
         work:Skin(self.clear)
         work:Skin(self.copy)
         work:Font(self.detailEdit,13)
         work:Font(self.cbOnlyDFUI.label,13)
         work:Font(self.cbAutoToast.label,13)
-        self.settings=work:PageButton(self.toolbarFrame,"通知设置",665,43,125,function() work:Open("诊断") end)
+        self.settings=work:PageButton(self.toolbarFrame,"通知设置",665,23,125,function() work:Open("诊断") end)
         self:RefreshList()
     end
     panel.diagnostics=Setup

@@ -1093,6 +1093,9 @@ function E:BuildExtra()
     self.extra=p
     self.extraClose=I:PanelClose(p,function() E:Panel(nil) E:Refresh() end)
     self.caption=I:Text(p,"",15,42,232,"groupTitle",nil,"CENTER")
+    self.gridHelp=DFUI.tools.HelpButton(p,DFUI.L("网格与对齐"),DFUI.L("按住 Alt 自由移动。方向键微调时不会自动对齐。"))
+    self.gridHelp:SetPoint("TOPRIGHT",p,"TOPRIGHT",-10,-39)
+    self.gridHelp:Hide()
     self.actions={}
     for i=1,10 do
         local y=66+(i-1)*31
@@ -1321,6 +1324,7 @@ end
 function E:Options()
     if not self.extra:IsShown() or self.drag or not self.items then return end
     local a,k,m=self.selected,self.page,self.meta
+    if k=="grid" then self.gridHelp:Show() else self.gridHelp:Hide() end
     local count=0
     local function row(label,fn,step)
         count=count+1
@@ -1357,7 +1361,7 @@ function E:Options()
         go("越界检查","limit") go("团队预览","raid") go("我的布局","library")
     elseif k=="grid" then
         local usable=self.grid:IsShown() and self.snap
-        hint("网格与对齐",usable and "按住 Alt 自由移动。方向键微调时不会自动对齐。"
+        hint("网格与对齐",usable and ""
             or "对齐网格需要先显示网格并开启贴附。")
         row(DFUI.L("显示网格").." · "..toggle(self.grid:IsShown()),function()
             E:SetGrid(not E.grid:IsShown())
@@ -2861,7 +2865,6 @@ function E:Build()
         self.details[i]=line
     end
     self.link=I:Button(r,"相对锚定",12,397,184,function() E:Page("anchor") end)
-    self.helper=I:Text(r,"",14,430,181,"note")
     self.boxes={}
     local timer=0
     v:SetScript("OnUpdate",function()
@@ -3260,7 +3263,9 @@ function E:Refresh()
     if a.meter or a.chat then self.pinBtn:Disable() self.link:Disable()
     else self.pinBtn:Enable() self.link:Enable() end
     self.lockBtn.text:SetText(locked(a) and DFUI.L("解锁位置") or DFUI.L("锁定位置"))
-    self.helper:SetText(a.chat and DFUI.L("拖动右下角调整宽高，方向键移动。") or DFUI.L("选中后滚轮缩放，方向键移动，Shift 加速。"))
+    self.gridHelp:SetHelp(DFUI.L("网格与对齐"),DFUI.L("按住 Alt 自由移动。方向键微调时不会自动对齐。").."\n"..
+        DFUI.L(a.chat and "拖动右下角调整宽高，方向键移动。" or "选中后滚轮缩放，方向键移动，Shift 加速。"))
+    if self.page~="grid" then self.gridHelp:Hide() end
     self.link.text:SetText(parent(a) and DFUI.L("调整跟随位置") or DFUI.L("相对锚定"))
     if self.props:IsShown() and not self.drag then
         local x,y=factors(a.pin)
@@ -3418,7 +3423,7 @@ function E:Key(key)
         return
     end
     if key=="ESCAPE" then
-        if DFUI.tools.CloseHelp(self.managerHelp) or DFUI.tools.CloseHelp(self.editHelp) then return end
+        if DFUI.tools.CloseHelp(self.managerHelp) or DFUI.tools.CloseHelp(self.editHelp) or DFUI.tools.CloseHelp(self.gridHelp) then return end
         if self.drag then self:EndDrag(true)
         elseif self.slide then self:EndSlide(true)
         elseif self.trial then self:EndTrial(false)

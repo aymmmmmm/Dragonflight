@@ -66,6 +66,13 @@ function R:Plan(db,groups,compact,head,party)
     local flow=0
     for i,name in ipairs(N.raidFlows) do if db.flow==name then flow=i-1 break end end
     local across,flipX,flipY=flow>=4,math.mod(flow,2)==1,math.mod(flow,4)>=2
+    -- The compact *raid* style keeps its 12-unit cells and resource policy.
+    -- Only the installed geometry may wrap its otherwise fixed 40-cell line.
+    if compact and db.rows==5 and DFUI.Presets then
+        local layout=DFUI.Presets:State().raidLayout
+        if across and layout=="compact" then rows=5
+        elseif not across and (layout=="classic" or layout=="expedition") then rows=20 end
+    end
     local gap=db.gap or 1
     local side=head and compact and 18 or 0
     local extra=head and not compact and 14 or 0

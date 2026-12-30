@@ -138,18 +138,11 @@ DFUI:NewMod("Gui-mods", 3, function()
 
         local yPos = 10
 
-        -- 描述
-        local descFont = T.CreateText(panel, "note", "模块开关在重载界面后生效")
-        descFont:SetPoint("TOP", panel, "TOP", 0, -yPos)
-        yPos = yPos + SS(13) + 9
-
-        -- 装饰线
-        T.GradientLine(panel, "TOP", -yPos, 1, 500)
-        yPos = yPos + 18
-
         -- 重载按钮
         local reloadBtn = DFUI.tools.CreateButton(panel, "重载界面", 160, 28, false, DFUI.Typography.gold)
         reloadBtn:SetPoint("TOP", panel, "TOP", 0, -yPos)
+        local help=T.HelpButton(panel,DFUI.L("模块开关"),DFUI.L("模块开关在重载界面后生效"))
+        help:SetPoint("LEFT",reloadBtn,"RIGHT",4,0)
         reloadBtn:SetScript("OnClick", function()
             ReloadUI()
         end)
@@ -194,8 +187,7 @@ DFUI:NewMod("Gui-mods", 3, function()
 
                 -- 模块数量标签
                 local countFont = T.CreateText(catPanel, "note", "(" .. modCount .. ")")
-                local help=DFUI.gui.Settings:GroupHelp(catPanel,headerFont,cat.name,cat.desc)
-                countFont:SetPoint("LEFT", help, "RIGHT", 8, 0)
+                countFont:SetPoint("LEFT", headerFont, "RIGHT", 8, 0)
 
                 -- 全选/全不选按钮
 

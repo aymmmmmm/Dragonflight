@@ -299,7 +299,7 @@ function P:Tips(mode)
         if mode==i then box(x-4,4,44,44,1,.81,.22,1,"BORDER") end
         local tex=item(t[1],x,0,36,42,t[3])
         if i>1 then label(t[7],x,-20,34,nil,"RIGHT",12,true) end
-        self:Hit(tex,i,selectMode)
+        self:Hit(tex,i,selectMode,"点击图标切换物品")
     end
     local lines={}
     local function add(title,value,color)
@@ -323,7 +323,7 @@ function P:Tips(mode)
         label(row[1],15,y,95,gold)
         label(tostring(row[2]),112,y,143,row[3],"RIGHT")
     end
-    return d.enabled and "点击图标切换物品" or "物品增强已关闭"
+    return d.enabled and v[2] or "物品增强已关闭"
 end
 
 local rings={
@@ -420,7 +420,7 @@ local function characterGear()
         local q=borders and slot[3]>0 and (math.mod(i,2)==1 and 4 or 3) or 1
         if idx==i and not P.hideGearFocus then box(x-3,y+3,30,30,1,.84,.22,1,"BORDER") end
         local art=item("INV_"..slot[2],x,y,24,28,q)
-        P:Hit(art,i,gearPick)
+        P:Hit(art,i,gearPick,"选择装备预览")
         if levels and slot[3]>0 then label(slot[3],x,y-10,23,nil,"RIGHT",10,true) end
     end
     if not P.hideGearStats then
@@ -619,19 +619,23 @@ function P:Xprep(mode)
     local d=(self.profile or DFUI.tempDB).Xprep
     local xp=d.showXpBar and mode~=5
     if xp then experience(self,d,mode) end
-    if self.static then return end
-    local portrait=tile(-147,83,39,39,"Interface\\Icons\\Spell_Frost_FrostArmor02")
-    if SetPortraitTexture then SetPortraitTexture(portrait,"player") end
-    label("玩家",-98,82,92,gold)
-    label((mode==5 and "60" or "42").." 级  ·  法师",-98,62,116,muted)
-    label(mode==5 and "已满级" or mode==4 and "+500 声望" or not xp and "经验条已隐藏" or mode==3 and "+2400 经验" or "休息充足",18,72,129,mode==4 and green or blue,"RIGHT")
+    if self.static and mode~=5 then return end
+    if not self.static then
+        local portrait=tile(-147,83,39,39,"Interface\\Icons\\Spell_Frost_FrostArmor02")
+        if SetPortraitTexture then SetPortraitTexture(portrait,"player") end
+        label("玩家",-98,82,92,gold)
+        label((mode==5 and "60" or "42").." 级  ·  法师",-98,62,116,muted)
+        label(mode==5 and "已满级" or mode==4 and "+500 声望" or not xp and "经验条已隐藏" or mode==3 and "+2400 经验" or "休息充足",18,72,129,mode==4 and green or blue,"RIGHT")
 
+    end
     local gain=mode==4 and d.autoTrack
     local val,max=mode==4 and 4820 or 4320,12000
     local w,h,size,a=d.repBarWidth,d.repBarHeight,d.repBarTextSize,d.repBarAlpha
     local x,y=-w/2,xp and -d.xpBarHeight-76 or 0
-    label(gain and "暴风城  ·  +500" or mode==4 and "铁炉堡  ·  +500" or "铁炉堡  ·  尊敬",x,y+23,w-62,gold)
-    label(pct(val/max),w/2-62,y+23,62,nil,"RIGHT")
+    if not self.static then
+        label(gain and "暴风城  ·  +500" or mode==4 and "铁炉堡  ·  +500" or "铁炉堡  ·  尊敬",x,y+23,w-62,gold)
+        label(pct(val/max),w/2-62,y+23,62,nil,"RIGHT")
+    end
     local art=DFUI.XprepArt
     local half,eh,top=art.Layout(w,h)
     local bg=tile(x,y,w,h,"Interface\\TargetingFrame\\UI-StatusBar","BACKGROUND")

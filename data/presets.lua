@@ -8,7 +8,7 @@ K.classes={"WARRIOR","PALADIN","HUNTER","ROGUE","PRIEST","SHAMAN","MAGE","WARLOC
 K.scopes={"raid","plates","meter","combat","units","bars","bags","chat","layout","fonts","other"}
 K.automatic={"autoSell","autoRepair","autoloot","autoAttack","autoDismount","autoStand","autoLearnReplace"}
 K.names={
-    classic={"巨龙经典","Classic"},expedition={"巨龙远征","Expedition"},compact={"紧凑布局","Compact"},
+    classic={"经典旧世","Classic Era"},expedition={"巨龙时代","Dragonflight"},compact={"紧凑布局","Compact"},
     tank={"坦克","Tank"},healer={"治疗","Healer"},melee={"近战输出","Melee"},ranged={"远程输出","Ranged"},pvp={"PvP","PvP"},
     level={"练级","Leveling"},dungeon={"五人副本","Dungeon"},raid={"团队框架","Raid frames"},arena={"PvP 战场","Battleground"},
     WARRIOR={"战士","Warrior"},PALADIN={"圣骑士","Paladin"},HUNTER={"猎人","Hunter"},ROGUE={"盗贼","Rogue"},

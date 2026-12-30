@@ -354,6 +354,7 @@ click(W.styles)
 local review=W.candidate
 click(W.saveCurrent)
 assert(W.saveShade:IsShown() and W.review=="styles" and W.candidate==review)
+assert(W.saveHint:GetText()==DFUI.L("账号共享") and W.saveHelp.body)
 W.saveBox:SetText("取消") W.escape:Hide()
 assert(not W.saveShade:IsShown() and W.candidate==review and not DFUI_PlatesAccount.profiles["取消"])
 click(W.saveCurrent)
@@ -397,6 +398,7 @@ for _,key in ipairs({"sceneDamage","sceneTank"}) do
 end
 click(W.historyButton)
 assert(W.review=="history" and table.getn(DFUI_PlatesCharacter.styleHistory)==2)
+assert(W.visible[1].contextHelp:IsShown() and string.find(W.visible[1].contextHelp.body,"10",1,true))
 assert(W.historyRail:IsShown() and W.historyRail.rows[1].marker:IsShown())
 click(W.historyRail.rows[3])
 assert(W.candidate.historyKey==DFUI_PlatesCharacter.styleHistory[1] and W.historyRail:IsShown())

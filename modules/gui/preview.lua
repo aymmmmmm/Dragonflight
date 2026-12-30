@@ -306,13 +306,18 @@ DFUI_Libs.libnameplate.onVisibilityChanged=function()
     if P.shown and P.kind=="Plate" then P:Repaint() end
 end
 
-function P:Hit(region,index,action)
+function P:Hit(region,index,action,hint)
     self.hits=self.hits or {}
     self.hitCount=self.hitCount+1
     local b=self.hits[self.hitCount]
     if not b then
         b=CreateFrame("Button",nil,self.canvas)
         self.hits[self.hitCount]=b
+        b:SetScript("OnEnter",function()
+            if b.hint and P.shown then T.ShowPanelTip(b,"ANCHOR_RIGHT",DFUI.L(b.hint)) end
+        end)
+        b:SetScript("OnLeave",T.LeavePanelTip)
+        b:SetScript("OnHide",T.LeavePanelTip)
         local flash=b:CreateTexture(nil,"HIGHLIGHT")
         flash:SetAllPoints(b)
         flash:SetTexture(1,.84,.48,.21)
@@ -326,7 +331,8 @@ function P:Hit(region,index,action)
             refresh()
         end)
     end
-    b.index,b.action=index,action
+    if GameTooltip:IsOwned(b) then GameTooltip:Hide() end
+    b.index,b.action,b.hint=index,action,hint
     b:SetAllPoints(region)
     b:Show()
 end
@@ -745,13 +751,6 @@ function P:PageLayout(kind)
         end
         self.raidDock:Show()
     elseif self.raidDock then self.raidDock:Hide() end
-    if side and (group or self.detailView=="gear") then
-        if not dock.hint then dock.hint=T.CreateText(dock,"note") end
-        dock.hint:ClearAllPoints()
-        dock.hint:SetPoint("BOTTOM",panel,"BOTTOM",0,bottom+6)
-        fit(dock.hint,group and "点击成员查看所在小队" or "调整设置时，预览会切换到对应的装备",11,w-34)
-        dock.hint:Show()
-    elseif dock.hint then dock.hint:Hide() end
     dock:Show()
 end
 function P:Viewport(show)
