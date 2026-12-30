@@ -77,7 +77,7 @@ assert(player:GetScript("OnDragStart")==noop and player:GetScript("OnDragStop")=
 assert(SLASH_DFUIEDIT1=="/dfedit" and SLASH_DFUIBIND1=="/dfbind")
 local function checkCloseButtons()
     for _,pair in ipairs({{E.managerClose,E.tools},{E.closeQuick,E.quick},{E.listClose,E.list},
-                          {E.propsClose,E.props},{E.extraClose,E.extra}}) do
+                          {E.extraClose,E.extra}}) do
         local b,p=pair[1],pair[2]
         assert(b:GetParent()==p and b.currentType=="close" and b.normalTex and b.pushedTex)
         assert(b.anchorPoint=="TOPRIGHT" and b.relativePoint=="TOPRIGHT" and b.anchorTarget==p)
@@ -160,7 +160,7 @@ end
 local registered=table.getn(frames)
 SlashCmdList.DFUIEDIT()
 assert(I.mode==E and not n and E.raid==0 and previews==0 and not E.selected and not E.quick:IsShown())
-assert(not E.list:IsShown() and not E.props:IsShown() and E.tools:IsShown())
+assert(not E.list:IsShown() and not E.props and E.tools:IsShown())
 checkCloseButtons()
 assert(E.samples[1] and E.boxes[focus]:IsShown() and not focus:IsShown())
 assert(E.snap and E.gridSnap and not E.grid:IsShown() and not DFUI_CUR_PROFILE.__editPreview)
@@ -210,8 +210,8 @@ assert(E.managerHelp:IsVisible())
 assert(E.selected.f==player and E.gridSlider:IsShown() and E.snapCheck.areaGlow:GetWidth()==230)
 assert(E.saveButton.label:GetText()==DFUI.L("保存"))
 log("PASS: edit manager, non-overlapping compact controls, grid steps and groups")
-call(E.propsToggle,"OnClick") call(E.propsClose,"OnClick")
-assert(not E.props:IsShown() and E.quick:IsShown())
+assert(E.inspector:IsVisible() and not E.propsToggle)
+assert(not E.props and E.quick:IsShown())
 call(E.closeQuick,"OnClick") assert(not E.selected and I.mode==E)
 E:Page("grid") call(E.extraClose,"OnClick")
 assert(not E.extra:IsShown() and not E.page)
@@ -226,15 +226,16 @@ assert(not E.samples[1] and not E.boxes[focus]:IsShown() and E.grid:IsShown() an
 call(E.gridCheck,"OnClick") call(E.snapCheck,"OnClick")
 log("PASS: five red close controls, default preview, grid and snap preferences across reopen")
 call(E.listToggle,"OnClick")
-assert(E.list:IsShown() and not E.props:IsShown())
+assert(E.list:IsShown() and not E.props)
 call(E.rows[2],"OnEnter")
 assert(E.hovered.f==target and not E.selected and string.find(E.status:GetText(),DFUI.L("目标框体"),1,true))
 call(E.rows[2],"OnClick")
 assert(E.selected.f==target and not E.list:IsShown() and not E.hovered)
-call(E.propsToggle,"OnClick")
-assert(E.props:IsShown() and not E.list:IsShown())
-E:Key("ESCAPE")
-assert(not E.props:IsShown() and E.quick:IsShown())
+assert(E.inspector:IsVisible() and not E.list:IsShown())
+E:SetEditTab("锚点")
+assert(E.inspector.anchors:IsVisible() and not E.position:IsVisible())
+E:SetEditTab("基础")
+assert(E.position:IsVisible() and E.quick:IsShown())
 E:Select(E.boxes[player].item)
 assert(not rawget(E.selected.box,"label") and not E.boxes[focus]:IsShown())
 E:Select(E.boxes[focus].item)
@@ -243,7 +244,7 @@ E:Select(E.boxes[player].item)
 assert(exits==1 and not E.boxes[focus]:IsShown())
 log("PASS: uncluttered entry, one tool panel, list hover and selection without floating labels")
 local box=E.selected.box
-assert(E.saveButton.dfDisabled and E.restore.disabled)
+assert(E.saveButton.dfDisabled and E.inspector.reset.disabled)
 E:Change(300,330)
 assert(not E.history[1] and E.saveButton.dfDisabled)
 call(box,"OnMouseDown","LeftButton")
@@ -264,8 +265,8 @@ call(I.root,"OnKeyDown","ESCAPE")
 assert(I.mode==E and player.x==300 and not E.drag)
 call(box,"OnMouseDown","LeftButton") cursorX=400
 call(box,"OnMouseUp","LeftButton")
-assert(player.x~=300 and not E.saveButton.dfDisabled and not E.restore.disabled)
-E:Undo() assert(player.x==300 and E.saveButton.dfDisabled and E.restore.disabled)
+assert(player.x~=300 and not E.saveButton.dfDisabled and not E.inspector.reset.disabled)
+E:Undo() assert(player.x==300 and E.saveButton.dfDisabled and E.inspector.reset.disabled)
 shift=true E:Key("DOWN") shift=false
 assert(player.y==-340)
 E:Zoom(1) assert(player.scale==1.1 and DFUI.tempDB.Player.frameScale==1)
@@ -478,7 +479,11 @@ do
     start()
     for _,k in ipairs({"more","anchor","grid","group","members","mirror","raid","limit","library","pins","save","exit"}) do
         E:Page(k)
-        assert(E.page==k and (k=="exit" and E.exitShade:IsShown() or k~="exit" and E.extra:IsShown()))
+        if k=="anchor" or k=="pins" then
+            assert(E.inspector.tab=="锚点" and E.inspector.anchors:IsVisible() and not E.extra:IsShown())
+        else
+            assert(E.page==k and (k=="exit" and E.exitShade:IsShown() or k~="exit" and E.extra:IsShown()))
+        end
     end
     E:Panel(nil)
     E:Page("grid")
@@ -519,7 +524,7 @@ do
     start()
     E:Pin(5) assert(player.x==88 and E.selected.pin=="CENTER")
     E:Undo()
-    E:Page("pins") call(E.actions[9].btn,"OnClick")
+    E:Page("pins") call(E.inspector.anchors.pins[9],"OnClick")
     assert(E.selected.pin=="BOTTOMRIGHT")
     E:Exit() assert(E.page=="exit")
     I:Close()
@@ -540,7 +545,7 @@ do
     assert(p.x==240 and target.x==860 and target.y==-220)
     E:Change(250,235)
     assert(target.x==850 and target.y==-235)
-    call(E.lockBtn,"OnClick")
+    call(E.inspector.lock,"OnClick")
     E:Change(260,270) assert(p.x==250)
     E:Undo()
     E:Change(260,270) assert(p.x==260)
@@ -771,13 +776,13 @@ do
         assert(not E.selected and not E.quick:IsShown() and not E.grid:IsShown())
         local a=E.byId.DFUI_MainBar
         call(a.box,"OnMouseDown","LeftButton") call(a.box,"OnMouseUp","LeftButton")
-        assert(E.quick:IsShown() and E.grip:IsShown() and not E.props:IsShown())
+        assert(E.quick:IsShown() and E.grip:IsShown() and not E.props)
         assert(E.sliders[1].def[1]=="icon" and E.sliders[3].def[6]==12)
         local function slide(i,n,abort)
             local f=E.sliders[i]
             function f:GetLeft() return 0 end
             local d=f.def
-            cursorX=4+142*(n-d[3])/(d[4]-d[3])
+            cursorX=4+(f:GetWidth()-8)*(n-d[3])/(d[4]-d[3])
             call(f,"OnMouseDown","LeftButton")
             if abort then E:Key("ESCAPE") else call(f,"OnMouseUp","LeftButton") end
         end
@@ -812,7 +817,7 @@ do
         ly=left.y E:Key("UP") near(left.y,ly+1)
         E:Undo() E:Undo()
         assert(not E.linked and not E.meta.stack)
-        call(E.freeze,"OnClick")
+        call(E.inspector.lock,"OnClick")
         assert(not E.grip:IsShown())
         E:Arrange() assert(not E.trial)
         E:Undo()
@@ -847,7 +852,7 @@ do
         I:Open("editor")
         for _,id in ipairs({"MultiBarLeft","MultiBarRight"}) do
             E:Select(E.byId[id])
-            for _,control in ipairs({E.sliders[1],E.sliders[2],E.minor,E.resetOne,E.freeze,E.propsToggle,E.pick[1][1]}) do
+            for _,control in ipairs({E.sliders[1],E.sliders[2],E.minor,E.position,E.pick[1][1]}) do
                 assert(control.anchorTarget==E.quick and control:IsShown(),id.." context anchor")
                 assert(-control.y+control:GetHeight()<=E.quick:GetHeight(),id.." control below panel")
             end
@@ -985,7 +990,7 @@ do
         E:Select(a) E:Change(460,80)
         near(debuff:GetLeft(),460) near(weapon:GetTop(),548)
         E:Select(meter)
-        assert(E.pinBtn.disabled and E.link.disabled)
+        assert(not E.inspector.sections["锚点"])
         local alt=IsAltKeyDown
         IsAltKeyDown=function() return true end
         E:BeginDrag(meter)
@@ -1043,7 +1048,7 @@ do
                     assert(E.samples[6] and E.samples[7])
                     E:Select(E.byId.MultiBarLeft)
                     local slider=E.sliders[1]
-                    assert(slider.anchorTarget==E.quick and E.freeze.anchorTarget==E.quick and slider.thumb.anchorTarget==slider)
+                    assert(slider.anchorTarget==E.quick and E.inspector.lock.anchorTarget==E.inspector and slider.thumb.anchorTarget==slider)
                     assert(E.quick.x>=0 and E.quick.x+E.quick.width<=E.sw and -E.quick.y+E.quick.height<=E.sh)
                     local bar=E.byId.DFUI_BuffBar_Buffs
                     local win=E.byId.DFUI_MeterWindow1
@@ -1120,7 +1125,7 @@ do
     near(a.w,108) near(a.h,32) near(a.x,475)
     call(E.major,"OnClick") near(a.x+a.w/2,E.sw/2)
     E:Undo() near(a.x,475)
-    call(E.details[3].right,"OnClick")
+    call(E.sliders[1].more,"OnClick")
     near(a.w,111) near(a.gap*a.value,6)
     E:Undo()
     E:Adjust("cols",1)

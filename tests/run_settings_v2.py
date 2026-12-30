@@ -69,7 +69,7 @@ def main():
             cases.extend(('ui_combos', lang, '1.0', 'all') for lang in LANGS)
             cases.extend(('ui_plate_tiers', lang, '1.0', 'all') for lang in LANGS)
             cases.append(('ui_edit_panels','zhCN','1.0','all'))
-            for test in ('ui_hud_parts','ui_hud_settings'):
+            for test in ('ui_hud_parts','ui_hud_settings','ui_hud_unified'):
                 cases.extend((test,lang,font,'all') for lang,font in
                              (itertools.product(LANGS,FONTS) if args.matrix else [('zhCN','1.0')]))
             cases.extend(('ui_installer_cards', lang, '1.0', 'all') for lang in LANGS)

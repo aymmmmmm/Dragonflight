@@ -562,8 +562,6 @@ function I:OpenAt(frame)
         if a.f==frame then
             if self.settingsOrigin then self.settingsOrigin.frameID=a.id end
             e:Select(a)
-            if self.settingsOrigin and e.selected==a and e.panelSpecs and e.panelSpecs[a.id]
-                and not e.meta.locks[a.id] then e:Inspect(a) end
             return a
         end
     end
@@ -1141,11 +1139,11 @@ function E:Marks()
         local b=self.byId.DFUI_MainBar
         x,y,w,h=b.x+b.w+8,b.y-(self.meta.space or 8)*self.pixel,0,(self.meta.space or 8)*self.pixel
         label="间距 "..(self.meta.space or 8)
-    elseif self.page=="anchor" and parent(a) then
+    elseif self.inspector and self.inspector:IsVisible() and self.inspector.tab=="锚点" and a and parent(a) then
         local p,l=parent(a)
         x,y=a.x+a.w/2,a.y+a.h/2 w,h=p.x+p.w/2-x,p.y+p.h/2-y
         label="间距 "..round(l.gap)
-    elseif self.props:IsShown() then
+    elseif self.inspector and self.inspector:IsVisible() and self.inspector.tab=="锚点" and a then
         x,y,w,h=a.x,a.y-6,a.w,0 label=round(a.w/self.pixel).." × "..round(a.h/self.pixel)
     end
     if x then
@@ -1158,6 +1156,10 @@ function E:Marks()
 end
 function E:Page(k)
     self:Panel(nil)
+    if (k=="anchor" or k=="pins") and self.inspector then
+        self:SetEditTab("锚点")
+        return
+    end
     self.page=k
     if k=="exit" then
         if not self.exitShade then
@@ -1326,6 +1328,31 @@ function E:OptionText(button,text)
         DFUI.tools.FitCaption(fs,button:GetWidth()-8,path,fs.dfEditSize,flags or "")
     end
 end
+function E:FollowRows(a,row)
+    local p,l=parent(a)
+    local pick=self.byId[self.followId] or p or self.byId.PlayerFrame or self.items[1]
+    local candidates,index={},1
+    for _,other in ipairs(self.items) do
+        if other~=a and not other.meter and not other.chat and not depends(other,a) then
+            table.insert(candidates,other)
+            if other==pick then index=table.getn(candidates) end
+        end
+    end
+    pick=candidates[index]
+    if not pick and not l then return end
+    if pick then
+        row(DFUI.L("参照").." · "..DFUI.L(pick.name),function(d)
+            E.followId=candidates[cycle(index+d,table.getn(candidates))].id
+            E:Refresh()
+        end,true)
+        local side=self.side or l and l.side or 1
+        local gap=self.followGap or l and l.gap or 14
+        row(({"上方靠左","下方靠左","左侧靠上","右侧靠上"})[side],function(d) E.side=cycle(side+d,4) E:Refresh() end,true)
+        row(DFUI.L("间距").." "..round(gap),function(d) E.followGap=clamp(gap+d,-100,300) E:Refresh() end,true)
+        row(not l and pick==self.byId.PlayerFrame and "跟着玩家框体移动" or "应用跟随",function() E:Link(a,pick,side,gap) end)
+    end
+    if l then row(DFUI.L("解除跟随").." · "..(p and DFUI.L(p.name) or DFUI.L("未加载")),function() E:Unlink(a) end) end
+end
 function E:Options()
     if not self.extra:IsShown() or self.drag or not self.items then return end
     local a,k,m=self.selected,self.page,self.meta
@@ -1342,21 +1369,7 @@ function E:Options()
     local function go(text,key) row(text,function() E:Page(key) end) end
     local function hint(title,line) E.caption:SetText(DFUI.L(title)) E.info:SetText(DFUI.L(line) or "") end
     local function set(key,v) local s=capture() m[key]=v reflow() E:Complete(s) end
-    if k=="teamTools" and a and a.virtual then
-        self:TeamTools(a,row,hint)
-    elseif k=="barTools" and a then
-        hint(a.name,"只在主动选择后建立联动。")
-        row("精确位置和整体缩放",function() E:Panel("props") E:Refresh() end)
-        row("水平居中",function() E:Change((E.sw-a.w)/2,a.y) end)
-        if bottom(a) then
-            row(DFUI.L("底栏一起移动").." · "..toggle(group(a)),function()
-                if group(a) then E:Group(nil) else E.members[a.id]=true E:Group("move") end
-            end)
-            go("选择底栏成员","members")
-        end
-        go("指定跟随框体","anchor") go("网格与对齐","grid")
-        row("返回",function() E:Panel(nil) E:Refresh() end)
-    elseif k=="more" then
+    if k=="more" then
         hint("更多工具",a and "仅在主动选择后建立关联。" or "先选中框体，可调整跟随和组合。")
         if a and not a.meter and not a.chat then go("指定跟随框体","anchor") end
         if a then go("底部组合","group") go("对称布局","mirror") end
@@ -1377,29 +1390,6 @@ function E:Options()
         row(DFUI.L("贴附到界面元素上").." · "..toggle(self.snap),function() E:ToggleSnap() end)
         row(DFUI.L("框体中心对齐网格").." · "..(self.gridSnap and not usable and DFUI.L("未生效") or toggle(self.gridSnap)),function() E.gridSnap=not E.gridSnap E:RememberPreview("gridSnap",E.gridSnap) E:Refresh() end)
         row(DFUI.L("对齐距离").." "..self.dist,function(d) E.dist=clamp(E.dist+d,1,12) E:RememberPreview("distance",E.dist) E:Refresh() end,true)
-        go("返回更多工具","more")
-    elseif k=="pins" then
-        hint(DFUI.L(a.name).." · "..DFUI.L("屏幕锚点"),"切换锚点保留当前位置。改变大小时固定金色标记。")
-        for i,p in ipairs(pins) do local idx=i row((p==a.pin and DFUI.L("当前").." · " or "")..DFUI.L(pinNames[i]),function() E:Pin(idx) end) end
-        row("返回更多设置",function() E:Panel("props") E:Refresh() end)
-    elseif k=="anchor" then
-        local p,l=parent(a)
-        local pick=self.byId[self.followId] or p or self.byId.PlayerFrame or self.items[1]
-        if pick==a then pick=self.byId.TargetFrame or self.items[2] or pick end
-        hint(DFUI.L(a.name).." · "..DFUI.L("相对锚定"),"先选要跟随移动的框体，再选择参照物。解除后保留当前位置。")
-        row(DFUI.L("参照").." · "..DFUI.L(pick.name),function(d)
-            local n=table.getn(E.items)
-            for i=1,n do if E.items[i]==pick then
-                local idx=cycle(i+d,n) if E.items[idx]==a then idx=cycle(idx+d,n) end
-                E.followId=E.items[idx].id break
-            end end E:Refresh()
-        end,true)
-        local side=self.side or l and l.side or 1
-        local gap=self.followGap or l and l.gap or 14
-        row(({"上方靠左","下方靠左","左侧靠上","右侧靠上"})[side],function(d) E.side=cycle(side+d,4) E:Refresh() end,true)
-        row("间距 "..round(gap),function(d) E.followGap=clamp(gap+d,-100,300) E:Refresh() end,true)
-        row("应用跟随",function() E:Link(a,pick,side,gap) end)
-        if l then row(DFUI.L("解除跟随").." · "..(p and DFUI.L(p.name) or DFUI.L("未加载")),function() E:Unlink(a) end) end
         go("返回更多工具","more")
     elseif k=="group" then
         hint("底部组合","主动作条下沿固定，其他成员向上排列。解散后保留当前位置。")
@@ -1471,7 +1461,7 @@ function E:Options()
         local shown=0
         for _,b in ipairs(self.items) do
             if b.dirty and changed(b) and shown<5 then local target=b
-                row(b.name.." · "..round(b.w/self.pixel).." × "..round(b.h/self.pixel),function() E:Select(target) E:Panel("props") end)
+                row(b.name.." · "..round(b.w/self.pixel).." × "..round(b.h/self.pixel),function() E:Select(target) E:SetEditTab("基础") end)
                 shown=shown+1
             end
         end
@@ -1655,11 +1645,19 @@ function E:Sample(on)
         if on then DFUI.ShowRollPreview() else DFUI.HideRollPreview() end
     end
 end
+function E:ToggleLock()
+    local a=self.selected
+    if not a or self.trial or self.multi or self.slide or self.drag or I:Busy() then return end
+    remember(capture(a))
+    self.meta.locks[a.id]=not locked(a) or nil
+    self:Refresh()
+end
 function E:ClearSelection()
     if self.trial or self.drag or self.slide or self.clean then return end
     if self.selected and self.selected.f==DFUIRollAnchor and DFUI.HideRollPreview then DFUI.HideRollPreview() end
     if self.selected and self.selected.f==DFUIFocusFrame and DFUI.HideFocusPreview then DFUI.HideFocusPreview() end
-    self.panelSample,self.panelOwner=nil,nil
+    self.panelSample,self.panelOwner,self.childOrigin=nil,nil,nil
+    self.dot:Hide()
     self.selected,self.hovered,self.multi,self.single,self.expanded=nil,nil,nil,false,false
     self:Panel(nil)
     for _,a in ipairs(self.items) do self:Draw(a) end
@@ -1835,13 +1833,86 @@ function E:RevertMoves()
 end
 
 -- Quick edits share the same pixel conversion and undo path as the property sheet.
+-- All precise controls share the HUD glyph and the same hit area.
+local function arrows(row,input,left,right,y,fn)
+    local skin=DFUI.gui.SettingsSkin
+    if skin and skin.Steppers then
+        local less,more=skin.Steppers(row,input,true)
+        for _,b in ipairs({less,more}) do
+            local dir=b==less and -1 or 1
+            b:SetWidth(24)
+            point(b,dir<0 and left or right,y,row)
+            b:SetScript("OnClick",function() fn(dir) end)
+        end
+        return less,more
+    end
+    return I:Button(row,"-",left,y,24,function() fn(-1) end),I:Button(row,"+",right,y,24,function() fn(1) end)
+end
+function E:BuildAnchorTools(p)
+    local box=CreateFrame("Frame",nil,p)
+    p.anchors=box
+    p.team=CreateFrame("Frame",nil,p)
+    p.team:SetWidth(304) p.team.rows={}
+    box:SetWidth(304) box:SetHeight(320)
+    box.pins,box.rows={},{}
+    for i,name in ipairs(pinNames) do
+        local idx=i
+        local b=I:Button(box,name,math.mod(i-1,3)*103,math.floor((i-1)/3)*30,98,function() E:Pin(idx) end)
+        self:OptionText(b,name)
+        box.pins[i]=b
+    end
+    I:Button(box,"水平居中",0,94,150,function()
+        local a=E.selected
+        if a then E:Change((E.sw-a.w)/2,a.y) end
+    end)
+    I:Button(box,DFUI.gui.EditPanelText("垂直居中"),154,94,150,function()
+        local a=E.selected
+        if a then E:Change(a.x,(E.sh-a.h)/2) end
+    end)
+end
+function E:ShowTools(a,y,anchor)
+    local box=anchor and self.inspector.anchors or self.inspector.team
+    local pad=anchor and 130 or 0
+    point(box,16,y,self.inspector)
+    for i,b in ipairs(box.pins or {}) do DFUI.tools.ButtonRole(b,"subTab",pins[i]==a.pin) end
+    for _,b in ipairs(box.rows) do b:Hide() end
+    local n=0
+    local function row(label,fn,step)
+        n=n+1
+        local b=box.rows[n]
+        if not b then
+            b=CreateFrame("Frame",nil,box)
+            b:SetWidth(304) b:SetHeight(26)
+            point(b,0,pad+30*(n-1),box)
+            b.btn=I:Button(b,"",0,0,304,function() b.fn(1) end)
+            box.rows[n]=b
+        end
+        if step then
+            if not b.less then b.less,b.more=arrows(b,b.btn,0,280,0,function(d) b.fn(d) end) end
+            b.less:Show() b.more:Show()
+        elseif b.less then b.less:Hide() b.more:Hide() end
+        b.btn:SetWidth(step and 244 or 304)
+        point(b.btn,step and 30 or 0,0,b)
+        b.fn=fn
+        E:OptionText(b.btn,label)
+        b:Show()
+    end
+    if anchor then
+        self:FollowRows(a,row)
+        if bottom(a) then row("底部组合",function() E:Page("group") end) end
+        if a.f==PlayerFrame or a.f==TargetFrame then row("对称布局",function() E:Page("mirror") end) end
+    else self:TeamTools(a,row) end
+    box:SetHeight(pad+30*n)
+    box:Show()
+    return y+box:GetHeight()
+end
 function E:BuildPosition(p)
     local row=CreateFrame("Frame",nil,p)
     self.position=row
-    row:SetWidth(310) row:SetHeight(60)
+    row:SetWidth(304) row:SetHeight(60)
     local function axis(k,title,y)
         I:Text(row,title,3,y+5,103)
-        local input=I:Input(row,145,y,116,true)
+        local input=I:Input(row,138,y,138,true)
         row[k.."Input"]=input
         input:SetScript("OnEnterPressed",function()
             local a=E.selected
@@ -1852,15 +1923,12 @@ function E:BuildPosition(p)
                 E:Change(k=="x" and v*E.pixel or a.x,k=="y" and v*E.pixel or a.y)
             end
         end)
-        for _,d in ipairs({-1,1}) do
-            local step=d
-            I:Button(row,d<0 and "-" or "+",d<0 and 108 or 272,y,32,function()
-                local a=E.selected
-                if not a then return end
-                local delta=step*E.pixel*(IsShiftKeyDown() and 10 or 1)
-                E:Change(a.x+(k=="x" and delta or 0),a.y+(k=="y" and delta or 0))
-            end)
-        end
+        row[k.."Less"],row[k.."More"]=arrows(row,input,110,280,y,function(step)
+            local a=E.selected
+            if not a then return end
+            local delta=step*E.pixel*(IsShiftKeyDown() and 10 or 1)
+            E:Change(a.x+(k=="x" and delta or 0),a.y+(k=="y" and delta or 0))
+        end)
     end
     axis("x","水平位置",0)
     axis("y","垂直位置",30)
@@ -1909,6 +1977,7 @@ function E:Suggestion(a)
     return hit,bx,by
 end
 
+local trackWidth=84 -- 92 UI units with four units of inset at either end
 function E:BuildContext()
     local p=I:Panel(self.view,"",336,256,"RIGHT",-16,0)
     self.shield=CreateFrame("Frame",nil,self.view)
@@ -1925,23 +1994,16 @@ function E:BuildContext()
     self.sliders={}
     for i=1,4 do
         local r=CreateFrame("Frame",nil,p)
-        r:SetWidth(150) r:SetHeight(26) r:EnableMouse(true)
-        r.label=I:Text(r,"",-109,5,78)
-        r.less=I:Button(r,"-", -27,0,24,function() E:Step(r,-1) end)
-        r.more=I:Button(r,"+",151,0,24,function() E:Step(r,1) end)
-        r.number=I:Text(r,"",176,5,39,"value",nil,"CENTER")
-        local rail=stripe(r,146,6,{.06,.06,.06})
+        r:SetWidth(trackWidth+8) r:SetHeight(26) r:EnableMouse(true)
+        r.label=I:Text(r,"",-131,5,103)
+        r.less,r.more=arrows(r,r,-24,146,0,function(d) E:Step(r,d) end)
+        r.number=I:Text(r,"",92,5,52,"value",nil,"RIGHT")
+        local rail=stripe(r,trackWidth+4,6,{.06,.06,.06})
         point(rail,2,10,r)
         r.fill=stripe(r,1,4,{.74,.55,.22}) point(r.fill,2,11,r)
         r.thumb=r:CreateTexture(nil,"OVERLAY")
         r.thumb:SetTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
         r.thumb:SetWidth(19) r.thumb:SetHeight(23) point(r.thumb,-5,1,r)
-        for _,b in ipairs({r.less,r.more}) do
-            b.text:SetText("")
-            local arrow=b:CreateTexture(nil,"OVERLAY")
-            arrow:SetTexture("Interface\\Buttons\\UI-SpellbookIcon-"..(b==r.less and "Prev" or "Next").."Page-Up")
-            arrow:SetWidth(23) arrow:SetHeight(23) arrow:SetPoint("CENTER",b,"CENTER",0,0)
-        end
         r:SetScript("OnMouseDown",function() if arg1=="LeftButton" then E:BeginSlide(r) end end)
         r:SetScript("OnMouseUp",function() if arg1=="LeftButton" and E.slide then E:Slide() E:EndSlide(false) end end)
         r:EnableMouseWheel(true)
@@ -1964,14 +2026,9 @@ function E:BuildContext()
     self.major=I:Button(p,"",170,0,148,function() E.major.fn() end)
     self.accept=I:Button(p,"采用调整",170,0,148,function() E:EndTrial(true) end,true)
     self.decline=I:Button(p,"保持原样",16,0,140,function() E:EndTrial(false) end)
-    self.propsToggle=I:Button(p,"更多设置",16,0,99,function()
-        if E.selected.virtual then E:Page("teamTools")
-        elseif E.selected.grid then E:Page("barTools")
-        else E:Panel("props") E:Refresh() end
-    end)
     self.resetOne=I:Button(p,"撤销变更",124,0,94,function() E:Restore(E.selected) end)
     self.room=I:Button(p,"预览调整",16,0,304,function() E:FitBottom() end)
-    self.freeze=I:Button(p,"锁定",228,0,91,function() E.lockBtn:GetScript("OnClick")() end)
+    self.freeze=I:Button(p,"锁定",228,0,91,function() E:ToggleLock() end)
 
     self.teamButtons={}
     for i,n in ipairs({10,20,25,40}) do
@@ -1995,8 +2052,8 @@ function E:Dock(p,target)
     if target==self.panelOwner and not self.trial and not self.multi then
         local side=math.max(a.x,sw-a.x-a.w)-16
         local above=math.max(a.y,sh-a.y-a.h)-16
-        scale=math.min(1,math.max(side/w,above/h))
-        if scale<=0 then scale=1 end
+        scale=math.min(1,(sw-8)/w,(sh-8)/h,math.max(side/w,above/h))
+        if scale<=0 then scale=math.min(1,(sh-8)/h) end
         p:SetScale(scale)
         w,h=w*scale,h*scale
     end
@@ -2171,10 +2228,9 @@ end
 function E:Wheel(a,delta,row)
     if not a or self.selected~=a or not delta or delta==0 or self.drag or self.slide or self.trial or self.multi
         or self.clean or locked(a) or I.editing or I:Busy() then return end
-    if self.props:IsVisible() and not row then self:Zoom(delta>0 and 1 or -1) return end
     if not self.quick:IsVisible() then return end
     local r=row or self:SizeRow()
-    if not r or not r.def or not r:IsVisible() or r.def[1]=="partyGap" and not row then return end
+    if not r or not r.def or (row and not r:IsVisible()) or (not row and r.def[1]=="partyGap") then return end
     local key=r.def[1]
     local step=(key=="zoom" or key=="scale" or key=="partyScale") and 5 or 1
     self:Step(r,delta>0 and step or -step)
@@ -2195,10 +2251,10 @@ end
 function E:Context()
     local p,a,t=self.quick,self.selected or self.panelSample,self.trial
     if self.inspector then
-        self.inspector:Hide() self.inspectButton:Hide()
-        if p:GetScale()~=1 then p:SetScale(1) p.owner=nil end
+        self.inspector:Hide()
+        if not self.slide and p:GetScale()~=1 then p:SetScale(1) p.owner=nil end
     end
-    if not a or self.drag or self.clean or self.list:IsShown() or self.extra:IsShown() or self.props:IsShown() then
+    if not a or self.drag or self.clean or self.list:IsShown() or self.extra:IsShown() then
         p:Hide() self.grip:Hide() return
     end
     local y=46
@@ -2213,21 +2269,26 @@ function E:Context()
         show(E.option,16,fn)
     end
     local function note(text)
+        point(E.note,17,y,p)
         E.note:SetText(DFUI.L(text)) E.note:Show()
         local h=E.note.GetStringHeight and E.note:GetStringHeight()
         y=y+math.max(43,(h or 0)+10)
     end
-    for _,b in ipairs({self.note,self.room,self.option,self.minor,self.major,self.accept,self.decline,self.propsToggle,self.resetOne,self.freeze}) do b:Hide() end
+    for _,b in ipairs({self.note,self.room,self.option,self.minor,self.major,self.accept,self.decline,self.resetOne,self.freeze}) do b:Hide() end
     for _,b in ipairs(self.teamButtons) do b:Hide() end
     for i,row in ipairs(self.pick) do
         self.labels[i]:Hide()
         for _,b in ipairs(row) do b:Hide() end
     end
     self.summary:Hide() self.decor:Hide()
-    if self.inspector and not t and not self.multi and not locked(a) and self.panelOwner==a then
-        for _,r in ipairs(self.sliders) do r:Hide() end
+    local unified=self.inspector and self.panelSpecs and not t and not self.multi and not locked(a)
+    local spec=unified and self.panelSpecs[a.id]
+    if unified then y=self:PrepareTabs(a,spec) end
+    local basic=not unified or self.inspector.tab=="基础"
+    if unified and a.panelOnly then
+        for _,r in ipairs(self.sliders) do r:Hide() r.def=nil end
         self.grip:Hide()
-        self:ShowEditPanel(a)
+        self:ShowEditPanel(a,y,spec)
         return
     end
     local def={}
@@ -2246,16 +2307,17 @@ function E:Context()
         y=y+34
     elseif locked(a) then note("已锁定。解锁后可以移动和调整大小。")
     else
-        if a.virtual or a.party or a.grid then y,def=self:Controls(a,y) end
+        if a.virtual or a.party or a.grid then y,def=self:Controls(a,y,not basic,spec) end
         if not a.virtual and not a.party then def=params(a) end
     end
+    if unified and a.party then title=DFUI.L(title).." · "..a.party end
     if not t and not self.multi and (a.virtual or a.party) and self:SampleVisible(a) then
         title=DFUI.L(title).." · "..DFUI.L("模拟成员")
     end
     p.dfHeading:SetText(DFUI.L(title))
     DFUI.tools.FitCaption(p.dfHeading,260,DFUI.tools.GUIFont(),DFUI.tools.ScaledSize(15),"")
-    if not t and not self.multi and not locked(a) then
-        point(self.position,14,y,p)
+    if basic and not t and not self.multi and not locked(a) then
+        point(self.position,16,y,p)
         for _,key in ipairs({"x","y"}) do
             local input=self.position[key.."Input"]
             if input~=I.editing then input:SetText(round(a[key]/self.pixel)) end
@@ -2265,11 +2327,15 @@ function E:Context()
     end
     for i,r in ipairs(self.sliders) do
         local v=def[i] r.def=v
-        if v then
-            point(r,115,y,p)
+        -- Keep the geometry descriptor for wheel/grip input even when a
+        -- registered setting supplies the single visible size control.
+        if v and basic and (not spec or a.chat or a.localScale or v[1]=="cols" or v[1]=="partyGap") then
+            point(r,150,y,p)
             r.label:SetText(DFUI.L(v[2])) r.number:SetText(v[6] or v[5])
+            DFUI.tools.FitCaption(r.label,103,DFUI.tools.GUIFont(),DFUI.tools.ScaledSize(12),"")
+            DFUI.tools.FitCaption(r.number,52,DFUI.tools.GUIFont(),DFUI.tools.ScaledSize(12),"")
             local u=clamp((v[5]-v[3])/math.max(1,v[4]-v[3]),0,1)
-            r.fill:SetWidth(math.max(1,u*142)) point(r.thumb,142*u-5,1,r)
+            r.fill:SetWidth(math.max(1,u*trackWidth)) point(r.thumb,trackWidth*u-5,1,r)
             if v[1]=="grid" then r:Hide() else r:Show() y=y+34 end
         else r:Hide() end
     end
@@ -2286,7 +2352,7 @@ function E:Context()
         self.accept:SetLabel(DFUI.L(t.kind=="load" and "放入草稿" or "采用调整"))
         self.accept:SetEnabledDF(not t.invalid)
         y=y+34
-    elseif not self.multi then
+    elseif not self.multi and basic then
         if not locked(a) then
             if a.chat then
                 show(self.minor,16,function() E:DefaultChat(a) end,"恢复默认布局")
@@ -2296,15 +2362,19 @@ function E:Context()
                 y=y+34
             elseif a.virtual then
                 local party=a.id=="DFUIPartyGrid"
-                local db=self:TeamDB(a)
-                local k=party and "pets" or db.combineGroups and "combineGroups" or "headers"
-                option(party and "显示小队宠物" or db.combineGroups and "合并小队" or "显示小队标题",db[k],function()
-                    E:TeamStep(k,not db[k])
-                end)
+                if not unified then
+                    local db=self:TeamDB(a)
+                    local k=party and "pets" or db.combineGroups and "combineGroups" or "headers"
+                    option(party and "显示小队宠物" or db.combineGroups and "合并小队" or "显示小队标题",db[k],function()
+                        E:TeamStep(k,not db[k])
+                    end)
+                end
                 show(self.major,201,function() if party then E:ChooseParty(false) else E:ChooseRaid(0) end end,"关闭预览")
                 y=y+34
             elseif (bottom(a) and a.id~="DFUI_XPBar" and a.id~="DFUI_RepBar") or a.id=="DFUICastbar" then
-                if a.id=="DFUI_MainBar" then
+                if a.id=="DFUI_MainBar" and self.gryphons then
+                    show(self.minor,16,function() E:OpenChild(E.gryphons) end,DFUI.gui.EditPanelText("狮鹫"))
+                elseif a.id=="DFUI_MainBar" then
                     self.decor:SetChecked(self.prefs.Bars.showGryphoon and true or false)
                     show(self.decor,16)
                 else
@@ -2322,7 +2392,7 @@ function E:Context()
                 option("移动时保持对称",self.meta.mirror,function() E:Mirror(not E.meta.mirror) end)
                 show(self.major,201,function() E:Mirror(nil) end,"立即对齐")
                 y=y+40
-            elseif a.f==DFUIFocusFrame and self.byId.PlayerFrame then
+            elseif not unified and a.f==DFUIFocusFrame and self.byId.PlayerFrame then
                 option("跟着玩家框体移动",parent(a)==self.byId.PlayerFrame,function()
                     if parent(a)==E.byId.PlayerFrame then E:Unlink(a) else E:Link(a,E.byId.PlayerFrame,1,14) end
                 end) y=y+36
@@ -2353,19 +2423,23 @@ function E:Context()
                 y=y+34
             end
         end
-        show(self.propsToggle,16) show(self.resetOne,124) show(self.freeze,228,nil,locked(a) and "解锁" or "锁定")
-        self.propsToggle.text:SetText(DFUI.L("更多设置"))
-        if (a.dirty or self:HasOptions(a)) and not locked(a) then self.resetOne:Enable() else self.resetOne:Disable() end
-        y=y+34
+        if locked(a) then
+            show(self.freeze,16,nil,"解锁")
+        elseif not unified then
+            show(self.resetOne,16) show(self.freeze,124,nil,"锁定")
+            if a.dirty or self:HasOptions(a) then self.resetOne:Enable() else self.resetOne:Disable() end
+            y=y+34
+        end
     end
     self.major:SetWidth((t or self.multi) and 148 or 118)
     if def[1] and not t and def[1][1]~="partyGap" then
         self:PlaceGrip(a) self.grip:Show()
     else self.grip:Hide() end
+    if unified then
+        self:ShowEditPanel(a,y,spec)
+        return
+    end
     if not t then
-        if self.inspector and not self.multi and not locked(a) and self.panelSpecs[a.id] then
-            show(self.inspectButton,16)
-        end
         show(self.done,170) y=y+32
     end
     p:SetHeight(y+10)
@@ -2409,7 +2483,7 @@ function E:Slide(forced)
         local w,h=s.axes[1],s.axes[2]
         local u,v=w[5],h[5]
         if forced or not s.grip then
-            n=forced or round(d[3]+(x/s.scale-s.left)*(d[4]-d[3])/142)
+            n=forced or round(d[3]+(x/s.scale-s.left)*(d[4]-d[3])/trackWidth)
             if d[1]=="chatWidth" then u=n else v=n end
         else
             u=u+round((x-s.start)*self.cursor/a.chat.scale)
@@ -2434,7 +2508,7 @@ function E:Slide(forced)
             local _,_,cols=barInfo(a)
             n=d[5]+dx/self.pixel/cols
         else n=d[5]*(1+dx/math.max(1,s.width)) end
-    else n=d[3]+(x/s.scale-s.left)*(d[4]-d[3])/142 end
+    else n=d[3]+(x/s.scale-s.left)*(d[4]-d[3])/trackWidth end
     -- d[8] 为该项的档位，与设置校验一致，否则保存会被拒绝。
     if d[8] then n=round(n/d[8])*d[8] end
     n=forced or clamp(round(n),d[3],d[4])
@@ -2831,52 +2905,6 @@ function E:Build()
     self.only=I:Button(l,"全部状态",12,440,178,function()
         E.onlyIndex=cycle(E.onlyIndex+1,3) E.offset=0 E:Filter()
     end)
-    local r=I:Panel(v,"更多设置",209,474,"RIGHT",-12,0)
-    self.propsClose=I:PanelClose(r,function() E:Panel(nil) E:Refresh() end)
-    self.props=r
-    self.title=I:Text(r,"",16,42,180,"groupTitle")
-    self.dim=I:Text(r,"",16,67,179)
-    for i,k in ipairs({"x","y"}) do
-        local y=92+(i-1)*32
-        I:Text(r,i==1 and "水平位置 X" or "垂直位置 Y",15,y+5,92)
-        self[k]=I:Input(r,115,y,72,true)
-        self[k]:SetScript("OnEnterPressed",function()
-            local x,y=tonumber(E.x:GetText()),tonumber(E.y:GetText())
-            I:Blur()
-            local a=E.selected
-            if a and x and y and x-x==0 and y-y==0 then
-                E:Change(x==round(a.x/E.pixel) and a.x or x*E.pixel,y==round(a.y/E.pixel) and a.y or y*E.pixel)
-            else E:Refresh() end
-        end)
-    end
-    self.less=I:Button(r,"-",14,160,33,function() E:Zoom(-1) end)
-    self.more=I:Button(r,"+",160,160,33,function() E:Zoom(1) end)
-    self.size=I:Text(r,"",48,166,111,"value",nil,"CENTER")
-    I:Button(r,"水平居中",12,202,90,function()
-        if E.selected then E:Change((E.sw-E.selected.w)/2,E.selected.y) end
-    end)
-    self.restore=I:Button(r,"还原位置",106,202,90,function()
-        local a=E.selected
-        if a then E:Restore(a) end
-    end)
-    self.pinBtn=I:Button(r,"屏幕锚点",12,236,184,function() E:Page("pins") end)
-    self.lockBtn=I:Button(r,"锁定位置",12,267,184,function()
-        local a=E.selected
-        remember(capture(a))
-        E.meta.locks[a.id]=not locked(a) or nil
-        E:Refresh()
-    end)
-    self.details={}
-    for i=1,3 do
-        local y=299+(i-1)*31
-        local line={}
-        line.left=I:Button(r,"-",14,y,33,function() line.fn(-1) end)
-        line.right=I:Button(r,"+",160,y,33,function() line.fn(1) end)
-        line.value=I:Text(r,"",48,y+6,111,"value",nil,"CENTER")
-        self.details[i]=line
-    end
-    self.link=I:Button(r,"相对锚定",12,397,184,function() E:Page("anchor") end)
-    self.helper=I:Text(r,"",14,430,181,"note")
     self.boxes={}
     local timer=0
     v:SetScript("OnUpdate",function()
@@ -2901,7 +2929,7 @@ function E:Panel(kind)
     I:Blur()
     if self.exitShade then self.exitShade:Hide() end
     if kind and self[kind]:IsShown() then kind=nil end
-    self.list:Hide() self.props:Hide() self.extra:Hide() self.quick:Hide() self.grip:Hide() self.tip:Hide()
+    self.list:Hide() self.extra:Hide() self.quick:Hide() self.grip:Hide() self.tip:Hide()
     if kind~="extra" then self.page=nil end
     if self.dot then self.dot:Hide() end
     if kind then
@@ -2920,7 +2948,6 @@ function E:Panel(kind)
     if not kind and self.items then self:Context() end
     self:Marks()
     DFUI.tools.ButtonRole(self.listToggle,"subTab",kind=="list")
-    I:Tint(self.propsToggle,kind=="props" and I.goldTint or I.blueTint,kind=="props" and .20 or .07)
 end
 function E:Hover(a)
     if a and a.panelOnly then return end
@@ -3235,7 +3262,7 @@ function E:Select(a)
         self:Inspect(a)
         return
     end
-    self.panelSample=nil
+    self.panelSample,self.childOrigin=nil,nil
     if self.panelOwner~=a then self.panelOwner=nil end
     I:Blur()
     if a.f==DFUIRaidFrame and self.raid==0 and DFUI.ShowRaidPreview then
@@ -3280,61 +3307,11 @@ function E:Refresh()
     self:Context()
     if not a then self:Options() self:Marks() self:Status() return end
     self:Draw(a)
-    local idx=5
-    for i,p in ipairs(pins) do if p==a.pin then idx=i end end
-    self.pinBtn.text:SetText(DFUI.L("屏幕锚点").." · "..DFUI.L(pinNames[idx]))
-    -- Meter slots belong to the character, not the shared frame-position registry.
-    if a.meter or a.chat then self.pinBtn:Disable() self.link:Disable()
-    else self.pinBtn:Enable() self.link:Enable() end
-    self.lockBtn.text:SetText(locked(a) and DFUI.L("解锁位置") or DFUI.L("锁定位置"))
-    self.helper:SetText(a.chat and DFUI.L("拖动右下角调整宽高，方向键移动。") or DFUI.L("选中后滚轮缩放，方向键移动，Shift 加速。"))
-    self.link.text:SetText(parent(a) and DFUI.L("调整跟随位置") or DFUI.L("相对锚定"))
-    if self.props:IsShown() and not self.drag then
+    if self.inspector and self.inspector:IsVisible() and self.inspector.tab=="锚点" and not self.drag then
         local x,y=factors(a.pin)
         point(self.dot,a.x+x*a.w-3,a.y+y*a.h-3) self.dot:Show()
     else self.dot:Hide() end
-    local function detail(i,label,fn)
-        local row=E.details[i]
-        row.fn=fn row.value:SetText(label or "")
-        if label then row.left:Show() row.right:Show() else row.left:Hide() row.right:Hide() end
-    end
-    detail(1) detail(2) detail(3)
-    if a.height then
-        detail(1,"高度 "..round(a.h/self.pixel),function(d) E:Adjust("height",clamp(a.height+d,10,30)) end)
-    elseif a.gap then
-        local _,n=shortBar(a)
-        local cols=a.grid and ({12,6,4,3,2,1})[a.grid] or math.min(n or 1,a.cols or 1)
-        local icon=(a.w-(cols-1)*a.gap*factor(a))/math.max(1,cols)
-        detail(3,"按钮 "..round(icon/self.pixel),function(d)
-            if icon<=0 or locked(a) then return end
-            local s=capture(a)
-            local v=clamp(a.value*(icon+d*E.pixel)/icon,a.range[1],a.range[2])
-            if v==a.value then return end
-            local gap=clamp(a.gap*a.value/v,0,20)
-            scaleBy(a,"value",v) scaleBy(a,"gap",gap)
-            if group(a) then reflow() end
-            E:Complete(s)
-        end)
-        detail(1,"间距 "..round(a.gap*factor(a)/self.pixel),function(d)
-            E:Adjust("gap",clamp(a.gap+d*E.pixel/factor(a),0,20))
-        end)
-        if a.grid then
-            detail(2,"每行 "..({12,6,4,3,2,1})[a.grid].." 个",function(d) E:Adjust("grid",cycle(a.grid-d,6)) end)
-        elseif a.cols then
-            local _,n=shortBar(a)
-            detail(2,"每行 "..math.min(n,a.cols).." 个",function(d) E:Adjust("cols",cycle(math.min(n,a.cols)+d,math.max(1,n))) end)
-        end
-    end
     self:Options() self:Marks()
-    self.title:SetText(DFUI.L(a.name))
-    self.dim:SetText(round(a.w/self.pixel).." × "..round(a.h/self.pixel)..DFUI.L(" 像素"))
-    self.x:SetText(round(a.x/self.pixel)) self.y:SetText(round(a.y/self.pixel))
-    local linkedScale=a.virtual and self:TeamDB(a).scale or a.party and self.prefs.Mini.partyFrameScale
-    if (a.scale or linkedScale) and not locked(a) then
-        self.less:Enable() self.more:Enable()
-        self.size:SetText((a.id=="DFUICastbar" or a.id=="Minimap") and DFUI.L("宽度 ")..round(a.w/self.pixel) or DFUI.L("缩放 ")..round((linkedScale or a.value)*100).."%")
-    else self.less:Disable() self.more:Disable() self.size:SetText(locked(a) and DFUI.L("已锁定") or a.chat and DFUI.L("单独调整宽高") or DFUI.L("仅移动位置")) end
-    if a.dirty and not locked(a) then self.restore:Enable() else self.restore:Disable() end
     self:Status()
 end
 -- 每次从原始鼠标位移求解。每轴独立保留上一吸附，拉开 4 像素再释放。
@@ -3463,9 +3440,8 @@ function E:Key(key)
         elseif self.slide then self:EndSlide(true)
         elseif self.trial then self:EndTrial(false)
         elseif self.clean then self:Preview(false)
-        elseif self.extra:IsShown() or self.list:IsShown() or self.props:IsShown() then self:Panel(nil) self:Refresh()
-        elseif self.panelOwner and not self.panelSample then self.panelOwner=nil self:Refresh()
-        elseif self.selected or self.panelSample then self:ClearSelection()
+        elseif self.extra:IsShown() or self.list:IsShown() then self:Panel(nil) self:Refresh()
+        elseif self.selected or self.panelSample then self:FinishSelection()
         else self:Exit() end
         return
     end
@@ -3667,7 +3643,7 @@ function E:Start()
         if next(self.meta.group) then self.members[a.id]=self.meta.group[a.id]
         elseif a.id=="DFUICastbar" or a.id~="DFUI_XPBar" and a.id~="DFUI_RepBar" and bottom(a) and a.f:IsVisible() then self.members[a.id]=true end
     end
-    DFUI.hudParts:Begin()
+    DFUI.hudParts:Begin(frames,labels)
     self:RestorePreviews()
     self:Filter() self:Refresh()
     if self.paused and self.paused.settings then self:ResumeMoves() end
@@ -5282,9 +5258,10 @@ function E:BuildChoices(p)
         E:Decoration() E:Complete(s)
     end)
 end
-function E:Controls(a,y)
+function E:Controls(a,y,hidden,spec)
     local k=0
     local function line(label,options,index,fn)
+        if hidden or spec and (a.grid or a.virtual and (label=="排列方向" or label=="每行人数" or label=="每列人数")) then return end
         k=k+1
         local row=E.pick[k]
         row.action=fn
@@ -5299,6 +5276,7 @@ function E:Controls(a,y)
         y=y+33
     end
     local function hint(text)
+        if hidden or spec and a.grid then return end
         E.summary:SetText(DFUI.L(text)) show(E.summary,16,y+2)
         y=y+27
     end
@@ -5367,21 +5345,19 @@ function E:Controls(a,y)
     end
     return y,def
 end
-function E:TeamTools(a,row,hint)
+function E:TeamTools(a,row)
     local db=self:TeamDB(a)
-    hint("更多设置",db.compact and "紧凑模式下高度与容量固定，隐藏资源条。" or "仅调整所选框体，不改变团队编组。")
     local function change(k,v) E:TeamStep(k,v) E:Refresh() end
     local function toggle(k,label)
         row(DFUI.L(label).." · "..(db[k] and DFUI.L("开") or DFUI.L("关")),function() change(k,not db[k]) end)
     end
-    row(db.flow,function(d)
-        for i,v in ipairs(flows) do
-            if v==db.flow then change("flow",flows[math.mod(i+7+d,8)+1]) return end
-        end
-    end,true)
-    row(DFUI.L("整体大小").." "..math.floor(db.scale*100+.5).."%",function(d)
-        change("scale",math.min(200,math.max(50,math.floor(db.scale*100+.5)+5*d)))
-    end,true)
+    if not self.inspector or not self.panelSpecs[a.id] then
+        row(db.flow,function(d)
+            for i,v in ipairs(flows) do
+                if v==db.flow then change("flow",flows[math.mod(i+7+d,8)+1]) return end
+            end
+        end,true)
+    end
     toggle("smartCenter","按满团居中")
     toggle("compact","紧凑模式")
     if a.id=="DFUIRaidFrame" then
@@ -5397,8 +5373,6 @@ function E:TeamTools(a,row,hint)
     end
     if a.id=="DFUIPartyGrid" or not db.combineGroups then toggle("headers","显示小队标题") end
     if a.id=="DFUIPartyGrid" then toggle("pets","小队宠物") end
-    row("精确位置",function() E:Panel("props") E:Refresh() end)
-    row("返回",function() E:Panel(nil) E:Refresh() end)
 end
 
 function E:ApplyOptions(t)
@@ -5418,7 +5392,7 @@ function E:HasOptions(a)
     if not self.prefs then return end
     if (a.part or a.hudRoot) and DFUI.hudParts:Changed(a) then return true end
     if self:ChangedPanel(a) then return true end
-    if a.id=="DFUI_MainBar" or a==self.gryphons then return self.prefs.Bars.showGryphoon~=self.basePrefs.Bars.showGryphoon end
+    if a==self.gryphons or (a.id=="DFUI_MainBar" and not self.gryphons) then return self.prefs.Bars.showGryphoon~=self.basePrefs.Bars.showGryphoon end
     local raid,base=self.prefs.Raid,self.basePrefs.Raid
     local party=a.party or a.id=="DFUIPartyGrid"
     if party and (self.prefs.Mini.partyFrameScale~=self.basePrefs.Mini.partyFrameScale
@@ -5466,7 +5440,7 @@ function E:ResetOptions(a)
             end
             t.Raid[k]=self.basePrefs.Raid[k]
         end
-    elseif a.id=="DFUI_MainBar" or a==self.gryphons then t.Bars=self.basePrefs.Bars end
+    elseif a==self.gryphons or (a.id=="DFUI_MainBar" and not self.gryphons) then t.Bars=self.basePrefs.Bars end
     if a.part or a.hudRoot then self.meta.parts[a.id]=self.original.parts[a.id] end
     if a.party and not self.single then
         for i=1,4 do
@@ -5695,6 +5669,7 @@ function E:FinishEditPanels()
     self.plateSample,self.fromPlate=nil,nil
     self.panelBase,self.panelSpecs,self.plateOrigin,self.hudFields=nil,nil,nil,nil
     if self.inspector then
+        self.inspector.owner,self.inspector.spec,self.inspector.sections=nil,nil,nil
         self.inspector.scene.canvas:SetScript("OnUpdate",nil)
         self.inspector.scene.profile,self.inspector.scene.styleOverride=nil,nil
         self.inspector:Hide()
@@ -5707,7 +5682,8 @@ function E:ChangedPanel(a,reset)
     if not spec then return end
     for _,row in ipairs(spec.rows) do
         for _,id in ipairs(row.keys) do
-            local key=self:PanelEntry(id).colorID or id
+            local r=self:PanelEntry(id)
+            local key=r.colorID or r.switch or id
             if self.prefs.panel[key]~=nil then
                 if not reset then return true end
                 reset.panel[key]=nil
@@ -6157,12 +6133,37 @@ local shortLabels={
     ["减益图标大小与位置"]="减益图标",
     ["团队标记大小与位置"]="团队标记",
     ["目标放大与非目标透明度"]="放大与淡化",
-    ["HealPredict.showPlayer"]="玩家治疗预读",
-    ["HealPredict.showTarget"]="目标治疗预读",
-    ["HealPredict.showParty"]="小队治疗预读",
-    ["HealPredict.showFocus"]="焦点治疗预读",
 }
 local visible=7
+local tabs={"基础","外观","排列","文字","锚点"}
+-- Classify stable setting IDs once. A grouped row and its individual
+-- children always live in the same section, regardless of locale.
+function E:EditTab(row)
+    local k=string.lower(row.keys[1])
+    local function has(pattern) return string.find(k,pattern) end
+    if row.keys[2] and (has("^micro%.") or has("^xprep%.") or has("^bags%.")) then return "基础" end
+    if has("colour") or has("color") or has("buffs$") or has("showbuttons$") or has("uicombatalert$") or has("uitargetarrow$") then return "外观" end
+    if has("font") or has("dynamicsize") or has("text") or has("percent") or has("timer") or has("namesize")
+        or has("healthsize") or has("hotkey") or has("macro") or has("showtime")
+        or has("showspell") or has("reagentcount") then return "文字" end
+    if has("spacing") or has("%.per$") or has("perrow") or has("layout") or has("grid$") or has("flow$")
+        or has("gap$") or has("limit$") or has("count$") or has("buttons$") or has("rows$")
+        or has("aurax$") or has("aurasize$") or has("debuffsize$") or has("raidicon")
+        or has("direction") or has("headerbelow") or has("powerside") or has("grow") then return "排列" end
+    if has("alpha") or has("opacity") or has("show") or has("hide") or has("glow") or has("portrait")
+        or has("visibility") or has("empty") or has("style") or has("hover") or has("fade")
+        or has("square") or has("darkmode") or has("bg$") or has("gryphoon$") then return "外观" end
+    return "基础"
+end
+function E:SetEditTab(name)
+    local p=self.inspector
+    if not p or not p:IsShown() or not p.sections or not p.sections[name] or name==p.tab
+        or I:Busy() or self.drag or self.slide then return end
+    if self.rangePreview then self.rangePreview.cancelRange() end
+    I:Blur()
+    p.tab,p.offset,p.open,self.panelKey=name,0,nil,nil
+    self:Refresh()
+end
 -- Resolve after Start has collected live frames and built the child panels.
 -- Only a missing component requests a fallback. Busy/locked states never
 -- bypass the editor guard or change a saved lock.
@@ -6172,13 +6173,13 @@ function E:FocusSetting(panel,key)
         for _,v in ipairs(E.panelSamples or {}) do if v.id==panel then a=v break end end
     end
     local spec=a and E.panelSpecs and E.panelSpecs[panel]
-    local line,index,entry
+    local line,entry,match
     if spec and key then
         for i,row in ipairs(spec.rows) do
             for j,id in ipairs(row.keys) do
                 local r=E:PanelEntry(id)
-                if id==key or r.colorID==key then
-                    line,index,entry=row,i+(row.keys[2] and j or 0),r
+                if id==key or r.colorID==key or r.switch==key then
+                    line,entry,match=row,r,id
                     break
                 end
             end
@@ -6190,12 +6191,11 @@ function E:FocusSetting(panel,key)
     if not a.panelOnly then
         if E.selected~=a then return false end
         if E.meta.locks[a.id] then return a end
-        E:Inspect(a)
     end
     if line and E.panelOwner==a then
         local p=E.inspector
         p.open=line.keys[2] and line or nil
-        p.offset=math.max(0,index-visible)
+        p.tab,p.reveal,p.offset=E:EditTab(line),match,0
         E.panelKey=entry.field and entry.field.def.key or entry.k
         E:Refresh()
     end
@@ -6220,7 +6220,8 @@ function I:OpenSetting(panel,key)
 end
 local function scroll(delta)
     local p=E.inspector
-    local offset=math.max(0,math.min(p.offset+delta,table.getn(p.lines)-visible))
+    if not p.lines or I:Busy() or E.slide or E.rangePreview or E.drag then return end
+    local offset=math.max(0,math.min(p.offset+delta,table.getn(p.lines)-p.capacity))
     if offset==p.offset then return end
     p.offset=offset
     E:Context()
@@ -6417,19 +6418,45 @@ local function arrangeRow(row,r,v)
     align(row.value,start,right-start)
     row.value:SetJustifyH(range and "RIGHT" or "CENTER")
 end
+function E:OpenChild(part)
+    if not part or not self.panelOwner or I:Busy() or self.drag or self.slide or self.rangePreview then return end
+    local p=self.inspector
+    local back={owner=self.panelOwner,child=part,tab=p.tab,open=p.open,offset=p.offset,key=self.panelKey}
+    self:Select(part)
+    if self.panelSample==part then
+        self.childOrigin=back
+        self:Context()
+    end
+end
+function E:FinishSelection()
+    if self.drag or self.slide then return end
+    local back=self.childOrigin
+    if not back or back.child~=self.panelSample then self:ClearSelection() return end
+    self.childOrigin=nil
+    self:Select(back.owner)
+    local p=self.inspector
+    if self.panelOwner==back.owner and p.sections[back.tab] then
+        p.tab,p.open,p.offset,self.panelKey=back.tab,back.open,back.offset,back.key
+        self:Refresh()
+    end
+end
 function E:BuildEditPanel(parent)
     local g=DFUI.gui
-    if not g.EditPanels or not g.EditPanelText or not g.Settings or not g.Base then return end
+    if not g.EditPanels or not g.EditPanelText or not g.Settings then return end
     local p=CreateFrame("Frame",nil,parent)
     self.inspector=p
     p:SetAllPoints(parent) p:Hide()
     p:EnableMouseWheel(true)
     p:SetScript("OnMouseWheel",function() scroll(arg1>0 and -1 or 1) end)
-    self.inspectButton=I:Button(parent,L("框体设置"),16,0,140,function() E:Inspect(E.selected) end)
-    self:OptionText(self.inspectButton,L("框体设置"))
-    self.inspectButton:Hide()
+    p.tabs={}
+    for i,name in ipairs(tabs) do
+        local b=DFUI.tools.CreateButton(p,"",60,26,true)
+        b:SetScript("OnClick",function() E:SetEditTab(b.section) end)
+        p.tabs[i]=b
+    end
+    self:BuildAnchorTools(p)
     local host=CreateFrame("Frame",nil,p)
-    host:SetPoint("TOPLEFT",p,"TOPLEFT",16,-37)
+    p.host=host
     host:SetWidth(304) host:SetHeight(112)
     -- Separate the sample from editable values without shrinking the canvas.
     g.SettingsSkin.Inset(host,.065)
@@ -6439,11 +6466,10 @@ function E:BuildEditPanel(parent)
     p.scene.canvas:SetAllPoints(host)
     p.note=I:Text(p,"",16,155,304,"note",nil,"CENTER")
     p.guide=I:Button(p,"",16,151,304,function() E:OpenPanelPage(p.guide.page) end)
-    p.location=I:Button(p,"",16,178,206,function() E.panelOwner=nil E:Refresh() end)
     p.lock=I:Button(p,"锁定",228,178,92,function()
         if not E.selected or E.selected~=E.panelOwner or I:Busy() then return end
         E.panelOwner=nil
-        E.lockBtn:GetScript("OnClick")()
+        E:ToggleLock()
     end)
     p.controls={}
     for i=1,visible do
@@ -6483,26 +6509,21 @@ function E:BuildEditPanel(parent)
             b:SetScript("OnHide",hideTip)
         end
     end
-    p.prev=I:Button(p,"上一页",16,0,108,function() scroll(-visible) end)
-    p.next=I:Button(p,"下一页",212,0,108,function() scroll(visible) end)
-    p.count=I:Text(p,"",124,0,88,"note",nil,"CENTER")
-    p.summary=I:Text(p,"",16,0,304,"note")
+    p.count=I:Text(p,"",50,0,236,"note",nil,"CENTER")
+    p.up,p.down=g.SettingsSkin.Steppers(p,p.count,true)
+    p.up:SetScript("OnClick",function() scroll(-1) end)
+    p.down:SetScript("OnClick",function() scroll(1) end)
+    p.up:SetWidth(26) p.down:SetWidth(26)
     p.links={}
-    p.back=I:Button(p,"返回",16,0,68,function()
-        local back=E.childOrigin
-        if back and back.child==E.panelSample then
-            E.childOrigin=nil
-            E:Select(back.owner)
-            if E.selected==back.owner then E:Inspect(back.owner) end
-        elseif E.panelSample then E:ClearSelection() E:Panel("list")
-        else E.panelOwner=nil E:Refresh() end
+    p.back=I:Button(p,"完成",16,0,68,function()
+        if not I:Busy() then E:FinishSelection() end
     end)
     p.reset=I:Button(p,L("恢复此框体"),89,0,106,function()
         local a=E.panelOwner
         if a and not I:Busy() and not E.drag and not E.slide then E:Restore(a) end
     end)
     p.settings=I:Button(p,L("打开设置页"),200,0,120,function() E:OpenPanelPage() end)
-    for _,b in ipairs({p.location,p.lock,p.guide,p.prev,p.next,p.back,p.reset,p.settings}) do
+    for _,b in ipairs({p.lock,p.guide,p.back,p.reset,p.settings}) do
         g.SettingsSkin.Button(b,true)
     end
     self:OptionText(p.reset,L("恢复此框体"))
@@ -6515,7 +6536,7 @@ function E:Inspect(a)
     I:Blur()
     self.panelOwner,self.panelKey=a,nil
     self.childOrigin=nil
-    self.inspector.offset,self.inspector.open=0,nil
+    self.inspector.owner=nil
     self:Refresh()
 end
 local function place(b,x,y)
@@ -6523,37 +6544,80 @@ local function place(b,x,y)
     b:SetPoint("TOPLEFT",E.inspector,"TOPLEFT",x,-y)
     b:Show()
 end
-function E:ShowEditPanel(a)
-    local p,q,spec=self.inspector,self.quick,self.panelSpecs[a.id]
-    local title=L(a.name)
-    if a.party then title=L("小队框体").." · "..a.party end
-    q.dfHeading:SetText(title)
-    DFUI.tools.FitCaption(q.dfHeading,260,DFUI.tools.GUIFont(),DFUI.tools.ScaledSize(15),"")
-    local top=178
-    if a==self.gryphons then
+function E:PrepareTabs(a,spec)
+    local p=self.inspector
+    if p.owner~=a or self.panelOwner~=a or p.spec~=spec then
+        p.owner,self.panelOwner,p.spec=a,a,spec
+        p.open,p.tab,p.reveal,p.offset,self.panelKey=nil,nil,nil,0,nil
+        p.sections,p.rows,p.order={},spec and spec.rows or {},{}
+        if not a.panelOnly or a==self.gryphons then p.sections["基础"]={} end
+        if not a.panelOnly and not a.chat and not a.meter then p.sections["锚点"]={} end
+        if a.virtual then p.sections["排列"]={} end
+        for _,row in ipairs(p.rows) do
+            local key=self:EditTab(row)
+            if not p.sections[key] then p.sections[key]={} end
+            table.insert(p.sections[key],row)
+        end
+        for _,key in ipairs(tabs) do
+            if p.sections[key] then table.insert(p.order,key) end
+        end
+        p.tab=p.order[1]
+    end
+    local top=36
+    local count=table.getn(p.order)
+    for i,b in ipairs(p.tabs) do
+        b.section=p.order[i]
+        if b.section and count>1 then
+            local w=math.floor(308/count)
+            b:SetWidth(w-3)
+            DFUI.gui.SettingsSkin.Tab(b,p.tab==b.section)
+            self:OptionText(b,L(b.section))
+            place(b,16+(i-1)*w,top)
+        else b:Hide() end
+    end
+    if count>1 then top=top+32 end
+    p.anchors:Hide() p.team:Hide()
+    if p.tab=="锚点" then top=self:ShowTools(a,top,true) end
+    p.host:Hide() p.note:Hide() p.guide:Hide()
+    if spec and p.tab~="锚点" then
+        place(p.host,16,top)
+        place(p.note,16,top+118)
+        place(p.guide,16,top+114)
+        top=top+144
+    end
+    return top
+end
+function E:ShowEditPanel(a,top,spec)
+    local p,q=self.inspector,self.quick
+    if a.panelOnly then
+        q.dfHeading:SetText(L(a.name))
+        DFUI.tools.FitCaption(q.dfHeading,260,DFUI.tools.GUIFont(),DFUI.tools.ScaledSize(15),"")
+    end
+    if a==self.gryphons and p.tab=="基础" then
         self.decor:SetChecked(self.prefs.Bars.showGryphoon and true or false)
         place(self.decor,16,top)
         top=top+30
     end
-    if a.panelOnly then p.location:Hide() p.lock:Hide()
-    else
-        local x,y=math.floor(a.x/self.pixel+.5),math.floor(a.y/self.pixel+.5)
-        self:OptionText(p.location,DFUI.L("位置").."  X "..x.."   Y "..y)
-        p.location:Show() p.lock:Show()
-        top=top+30
-    end
-    p.rows,p.lines=spec.rows,{}
-    for i,row in ipairs(p.rows) do
+    if a.virtual and p.tab=="排列" then top=self:ShowTools(a,top,false) end
+    p.lines={}
+    for i,row in ipairs(p.sections[p.tab] or {}) do
         table.insert(p.lines,{data=row,keys=row.keys,index=i})
         if row==p.open then
             for _,id in ipairs(row.keys) do table.insert(p.lines,{keys={id}}) end
         end
     end
     local n=table.getn(p.lines)
-    p.offset=math.max(0,math.min(p.offset,n-visible))
+    p.capacity=math.max(2,math.min(visible,math.floor((self.sh-top-128)/30)))
+    if p.reveal then
+        for i,line in ipairs(p.lines) do
+            if not line.keys[2] and line.keys[1]==p.reveal then p.offset=math.max(0,i-p.capacity) break end
+        end
+        p.reveal=nil
+    end
+    p.offset=math.max(0,math.min(p.offset,n-p.capacity))
     local canAdjust,external=false,false
     for i,row in ipairs(p.controls) do
-        local line=p.lines[p.offset+i]
+        local line=i<=p.capacity and p.lines[p.offset+i]
         if not line then row:Hide() else
             row.keys,row.data,row.index=line.keys,line.data,line.index
             local r=E:PanelEntry(row.keys[1])
@@ -6592,23 +6656,14 @@ function E:ShowEditPanel(a)
             row:Show()
         end
     end
-    local y=top+30*math.min(n,visible)
-    p.summary:Hide()
-    if n>visible then
-        if p.offset>0 then place(p.prev,16,y) else p.prev:Hide() end
-        if p.offset+visible<n then place(p.next,212,y) else p.next:Hide() end
-        place(p.count,124,y+4)
-        fit(p.count,(p.offset+1).."-"..(p.offset+visible).."/"..n,86)
-        y=y+32
-    else
-        p.prev:Hide() p.next:Hide() p.count:Hide()
-        local keys=0
-        for _,row in ipairs(p.rows) do keys=keys+table.getn(row.keys) end
-        if keys>table.getn(p.rows) then
-            place(p.summary,20,y+2)
-            fit(p.summary,string.format(L("%d 行 · %d 项设置"),table.getn(p.rows),keys),296)
-            y=y+26
-        end
+    local y=top+30*math.min(n,p.capacity)
+    p.up:Hide() p.down:Hide() p.count:Hide()
+    if n>p.capacity then
+        if p.offset>0 then place(p.up,16,y) end
+        if p.offset+p.capacity<n then place(p.down,294,y) end
+        place(p.count,50,y+4)
+        fit(p.count,L("滚轮滚动设置").."  "..(p.offset+1).."-"..(p.offset+p.capacity).."/"..n,234)
+        y=y+30
     end
     local children={}
     for _,child in ipairs(DFUI.hudParts.parts) do
@@ -6622,12 +6677,7 @@ function E:ShowEditPanel(a)
         for i,child in ipairs(children) do
             local button=p.links[i]
             if not button then
-                button=I:Button(p,"",16,0,width-4,function()
-                    if I:Busy() or E.drag or E.slide then return end
-                    local owner,part=E.panelOwner,button.part
-                    E:Select(part)
-                    E.childOrigin={owner=owner,child=part}
-                end)
+                button=I:Button(p,"",16,0,width-4,function() E:OpenChild(button.part) end)
                 DFUI.gui.SettingsSkin.Button(button,true)
                 p.links[i]=button
             end
@@ -6639,36 +6689,47 @@ function E:ShowEditPanel(a)
         y=y+32
     end
     y=y+6
-    place(p.back,16,y)
-    place(p.reset,89,y)
-    if a.dirty or self:HasOptions(a) then p.reset:Enable() else p.reset:Disable() end
     local base=DFUI.gui.Base
-    if spec.page and base and base.OpenConfig and (base.enableWorkspace or base.workspace and base.workspace.v2) then
-        self:OptionText(p.settings,L(I.settingsOrigin and I.settingsOrigin.frameID==a.id and "返回原设置" or "打开设置页"))
-        place(p.settings,200,y)
+    local related=spec and spec.page and base and base.OpenConfig and (base.enableWorkspace or base.workspace and base.workspace.v2)
+    local width=math.floor(308/(2+(a.panelOnly and 0 or 1)+(related and 1 or 0)))
+    local x=16
+    local function action(b,label)
+        b:SetWidth(width-4)
+        E:OptionText(b,label)
+        place(b,x,y)
+        x=x+width
+    end
+    if not a.panelOnly then action(p.lock,"锁定") else p.lock:Hide() end
+    action(p.reset,L("恢复此框体"))
+    if a.dirty or self:HasOptions(a) then p.reset:Enable() else p.reset:Disable() end
+    if related then
+        action(p.settings,L(I.settingsOrigin and I.settingsOrigin.frameID==a.id and "返回原设置" or "打开设置页"))
     else p.settings:Hide() end
-    local hint="仅预览，尚未应用"
-    for _,row in ipairs(p.rows) do if row.keys[2] then hint="点行名展开，左右箭头调整整组" break end end
-    if spec.kind=="Plate" then hint="保存后请在设置页确认姓名板改动" end
-    if a.part then hint="拖动调整位置，滚轮缩放" end
-    if a.enhanced and self.prefs.panel["Auras.partyEnhanced"] then hint="自定义排列将启用增强小队光环" end
-    local page=preview(p.scene,a,spec)
-    if not canAdjust and external then hint="外部插件控制 · 只读" page=nil end
-    p.guide.page=page
-    if page and p.settings:IsShown() and DFUI.gui.Settings.entries[page] then
-        local w=DFUI.gui.Base.workspace
-        local label=w and w.HUDTarget and w:HUDTarget(page) and DFUI.Presets.L("在 HUD 编辑") or L("仅为样例，前往设置")
-        self:OptionText(p.guide,label.." · "..DFUI.gui.Settings:Title(DFUI.gui.Settings.entries[page]))
-        p.note:Hide() p.guide:Show()
-    else
-        local label=L(hint)
-        if a.part and not a.enhanced then label=label.."  X "..math.floor(a.value.x+.5).."  Y "..math.floor(a.value.y+.5) end
-        fit(p.note,label,300)
-        p.note:Show() p.guide:Hide()
+    action(p.back,self.childOrigin and self.childOrigin.child==a and "返回" or "完成")
+    if p.host:IsShown() then
+        local hint="仅预览，尚未应用"
+        for _,row in ipairs(p.sections[p.tab]) do if row.keys[2] then hint="点行名展开，左右箭头调整整组" break end end
+        if spec.kind=="Plate" then hint="保存后请在设置页确认姓名板改动" end
+        if a.part then hint="拖动调整位置，滚轮缩放" end
+        if a.enhanced and self.prefs.panel["Auras.partyEnhanced"] then hint="自定义排列将启用增强小队光环" end
+        local page=preview(p.scene,a,spec)
+        if not canAdjust and external then hint="外部插件控制 · 只读" page=nil end
+        p.guide.page=page
+        if page and p.settings:IsShown() and DFUI.gui.Settings.entries[page] then
+            local w=DFUI.gui.Base.workspace
+            local label=w and w.HUDTarget and w:HUDTarget(page) and DFUI.Presets.L("在 HUD 编辑") or L("仅为样例，前往设置")
+            self:OptionText(p.guide,label.." · "..DFUI.gui.Settings:Title(DFUI.gui.Settings.entries[page]))
+            p.note:Hide() p.guide:Show()
+        else
+            local label=L(hint)
+            if a.part and not a.enhanced then label=label.."  X "..math.floor(a.value.x+.5).."  Y "..math.floor(a.value.y+.5) end
+            fit(p.note,label,300)
+            p.note:Show() p.guide:Hide()
+        end
     end
     q:SetHeight(y+42)
     q.owner=nil
-    self:Dock(q,a)
+    if not self.slide or not q:IsShown() then self:Dock(q,a) end
     p:Show() q:Show()
 end
 end
@@ -6807,17 +6868,15 @@ function H:Bind(a)
     apply(a,saved[a.id] or origin)
 end
 
--- Keep the inspector's normal slider, stepper, tooltip and paging paths.
+-- Reuse the inspector's slider, stepper, tooltip and scroll paths.
 -- Geometry is layout-local. Existing preferences still use PanelEdits.
-local heal=" HealPredict.predictAlpha HealPredict.showPlayer HealPredict.showTarget HealPredict.showParty HealPredict.showFocus"
-local portrait=" Shield.shieldAlpha Shield.shieldGlowWidth Shield.shieldGlowOffset"..heal
 local hotkeys=" Bars.hotkeyShow Bars.macroShow Cooldowns.showText Cooldowns.fontSize Bars.hotkeyFont Bars.hotkeyColour Bars.macroColour Bars.macroIcons Bars.reagentCount Bars.barsDarkMode Bars.barsColor Bars.highlightColor"
 local extra={
-    PlayerFrame="Player.textShow Player.textMaxShow Player.noPercent Player.combatGlow"..portrait,
-    TargetFrame="Target.textShow Target.textMaxShow Target.noPercent"..portrait,
-    PetFrame="Mini.miniTextShow Mini.noPetPercent Mini.miniPetTextMaxShow",
-    TargetofTargetFrame="Mini.miniTextShow Mini.noTotPercent Mini.miniTotTextMaxShow",
-    DFUIFocusFrame="Focus.focusShowDebuffs"..heal,
+    PlayerFrame="Player.textShow Player.textMaxShow Player.noPercent Player.combatGlow",
+    TargetFrame="Target.textShow Target.textMaxShow Target.noPercent",
+    PetFrame="Mini.noPetPercent Mini.miniPetTextMaxShow",
+    TargetofTargetFrame="Mini.noTotPercent Mini.miniTotTextMaxShow",
+    DFUIFocusFrame="Focus.focusShowDebuffs",
     DFUI_BuffBar_Buffs="Auras.buffBarShowBuffs Auras.buffBarShowDebuffs Auras.buffBarShowWeapons Auras.buffBarTimerFontSize Auras.buffBarShowSpiral",
     DFUI_MainBar="Bars.mainBarBG Bars.pagingShow Bars.multiBarOneShow Bars.multiBarTwoShow Bars.multiBarThreeShow Bars.multiBarFourShow"..hotkeys,
     MultiBarBottomLeft="Bars.multiBarOneShow"..hotkeys,MultiBarBottomRight="Bars.multiBarTwoShow"..hotkeys,
@@ -6825,23 +6884,23 @@ local extra={
     DFUI_PetBar=hotkeys,DFUI_ShapeshiftBar=hotkeys,
     DFUI_GryphonContainer="Bars.altGryphoon Bars.flipGryphoon",
     DFUICastbar="Cast.showIcon Cast.showSpell Cast.showTime Cast.setFillDirection",
-    DFUIRaidFrame="Raid.rangeAlpha Raid.buffLayout Raid.hidePower Raid.prediction Raid.buffs Raid.debuffs",
+    DFUIRaidFrame="Raid.rangeAlpha Raid.buffLayout Raid.hidePower Raid.buffs Raid.debuffs",
     Minimap="Map.mapSquare Map.alphaShadow Map.headerBelow",MinimapTopPanel="Map.headerBelow Map.showTopPanel",
     DFUI_XPBar="Xprep.showXpText Xprep.hoverXP",DFUI_RepBar="Xprep.showRepText Xprep.hoverRep",
     ChatFrame1="Chat.showButtons Chat.dockStyle Chat.fadeChat",
     MainMenuBarBackpackButton="Bags.showBags Bags.hoverShow"
 }
-for i=1,4 do extra["PartyMemberFrame"..i]="Mini.miniTextShow Mini.noPartyPercent Mini.miniPartyTextMaxShow Auras.partyEnhanced"..heal end
+for i=1,4 do extra["PartyMemberFrame"..i]="Mini.noPartyPercent Mini.miniPartyTextMaxShow" end
 -- Only divert keys actually represented by a loaded component. Shared
 -- defaults, behavior switches and combat scope stay on the settings page.
 local sharedSettings={
     ["Auras.partyEnhanced"]=true,["Raid.prediction"]=true,
     ["Mini.miniTextShow"]=true,
 }
-function H:SettingsTargets()
+function H:SettingsTargets(frames,labels)
     local panels=DFUI.gui.EditPanels
     local names,targets={},{}
-    local frames,labels=E:PanelFrames()
+    if not frames then frames,labels=E:PanelFrames() end
     for _,f in ipairs(frames) do
         local id=f:GetName()
         if id and panels[id] and labels[f] and (f~=DFUIRaidFrame or DFUI.ShowRaidPreview)
@@ -6881,7 +6940,8 @@ function H:SettingsTargets()
         if not part.root and part.settings then
             names[part.id]=part.name
             add(part.id,part.settings)
-            if part.id=="WeaponEnchants" then add(part.id,"Auras.buffBarShowWeapons",true)
+            if part.id=="FocusDebuffs" then add(part.id,"Focus.focusShowDebuffs",true)
+            elseif part.id=="WeaponEnchants" then add(part.id,"Auras.buffBarShowWeapons",true)
             elseif part.id=="BuffBarDebuffs" then add(part.id,part.settings,true)
             elseif string.find(part.id,"Debuffs$") then
                 for key in string.gfind(part.settings,"%S+") do
@@ -6895,7 +6955,7 @@ end
 
 local meterFields={{"width","窗口宽度",0,140,600},{"height","窗口高度",0,52,460},
     {"bar","条形高度",0,14,40},{"gap","条形间距",0,0,10},{"font","文字大小",0,10,20},{"alpha","不透明度",0,20,100}}
-local function panel(a)
+local function panel(a,targets)
     local base=E.panelSpecs[a.id]
     if not base and not a.meter and not a.part then return end
     local spec={rows={},kind="HUD",page=a.page}
@@ -6935,7 +6995,14 @@ local function panel(a)
     for _,def in ipairs(a.meter and meterFields or a.fields or {}) do field(def) end
     for id in string.gfind(extra[a.id] or a.settings or "","%S+") do
         local r=DFUI.gui.Settings.entries[id]
-        if r and DFUI:GetTempDB(r.m,r.k)~=nil then
+        -- A side bar's visibility selector also owns its legacy boolean.
+        -- Keep the original binding for save/reset and search, without a
+        -- second checkbox which could contradict "combat only" or "hidden".
+        local owner=targets[id]
+        if r and id==barFrames[a.id] then
+            E.panelBase[id]=DFUI:GetTempDB(r.m,r.k)
+        elseif r and not sharedSettings[id] and (not owner or owner==a.id or a.party and owner=="PartyMemberFrame1")
+            and DFUI:GetTempDB(r.m,r.k)~=nil then
             E.panelBase[id]=DFUI:GetTempDB(r.m,r.k)
             local row={keys={id},name=id=="Bars.mainBarBG" and "单排底板" or r.title}
             if DFUI.defaults[r.m][r.k][2]=="colour" then
@@ -6953,18 +7020,21 @@ local function panel(a)
     end
     if spec.rows[1] then E.panelSpecs[a.id]=spec end
 end
-function H:Panels()
+function H:Panels(frames,labels)
     if not E.panelSpecs then return end
     E.hudFields={}
+    local targets=self:SettingsTargets(frames,labels)
+    E.panelBase["Auras.partyEnhanced"]=DFUI:GetTempDB("Auras","partyEnhanced")
     for _,a in ipairs(E.items) do
         if self.roots[a.id] then
             a.hudRoot=true
             a.fields=self.roots[a.id].fields
         end
-        panel(a)
+        panel(a,targets)
     end
-    if E.gryphons then panel(E.gryphons) end
-    for _,a in ipairs(self.parts) do panel(a) end
+    if E.gryphons then panel(E.gryphons,targets) end
+    -- Roots were already attached to their live movers above.
+    for _,a in ipairs(self.parts) do if not a.root then panel(a,targets) end end
 end
 function H:SaveMeters()
     local dirty={}
@@ -7002,10 +7072,10 @@ function H:Preview(scene,a)
     end
     d.fitBlock(0,0,0,0,292,99,1)
 end
-function H:Begin()
+function H:Begin(frames,labels)
     if not E.inspector or not E.panelSpecs then return end
     self.active=true
-    self:Panels()
+    self:Panels(frames,labels)
     E.panelSamples=E.panelSamples or {}
     for _,a in ipairs(self.parts) do
         if a.combo and E.comboSample then

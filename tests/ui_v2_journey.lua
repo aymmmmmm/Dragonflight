@@ -191,7 +191,7 @@ do
     E.position.xInput:SetText("340") fire(E.position.xInput,"OnEnterPressed")
     assert(a.x==340 and a.y==oldY and E.tools:GetHeight()==58 and not E.optionsBorder:IsShown())
     keys("RIGHT")
-    click(E.done)
+    click(E.inspector.back)
     assert(not E.selected and I.mode==E)
     click(E.back)
     assert(a.x==oldX and a.y==oldY)
@@ -220,7 +220,7 @@ do
             click(E.advancedCheck)
             assert(E.optionsBorder:GetHeight()==158)
             E:Select(a) inside(E.tools) inside(E.quick)
-            click(E.done)
+            click(E.inspector.back)
             runs=runs+1
         end
     end

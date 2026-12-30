@@ -219,7 +219,7 @@ do
         for _,row in ipairs(spec.rows) do
             for _,key in ipairs(row.keys) do
                 local r=E:PanelEntry(key)
-                all[r.colorID or key]=true
+                all[r.colorID or r.switch or key]=true
             end
         end
     end
@@ -263,7 +263,14 @@ do
     end
     pick(target,"portrait",-1)
     assert(H:ClassIcon(target.id,false) and not H:ClassIcon("PlayerFrame",false))
-    assert(E:PanelValue(target,"Shield.shieldAlpha")==DFUI.tempDB.Shield.shieldAlpha)
+    for _,spec in pairs(E.panelSpecs) do
+        for _,row in ipairs(spec.rows) do
+            for _,key in ipairs(row.keys) do
+                assert(not string.find(key,"^Shield%.") and not string.find(key,"^HealPredict%.") and
+                    key~="Mini.miniTextShow" and key~="Raid.prediction" and key~="Auras.partyEnhanced",key)
+            end
+        end
+    end
     for _,frame in ipairs({"PlayerFrame","TargetofTargetFrame","DFUIFocusFrame","PartyMemberFrame1"}) do
         assert(E.hudFields["HUD."..frame..".portrait"],frame)
     end
@@ -295,13 +302,13 @@ end
 
 do
     local expected={
-        PlayerFrame="Player.textShow Player.textMaxShow Player.noPercent Player.combatGlow Shield.shieldAlpha Shield.shieldGlowWidth Shield.shieldGlowOffset HealPredict.predictAlpha HealPredict.showPlayer HealPredict.showTarget HealPredict.showParty HealPredict.showFocus",
+        PlayerFrame="Player.textShow Player.textMaxShow Player.noPercent Player.combatGlow",
         TargetFrame="Target.textShow Target.textMaxShow Target.noPercent",
-        DFUI_MainBar="Bars.mainBarBG Bars.hotkeyFont Bars.macroIcons Bars.reagentCount Bars.barsDarkMode Bars.multiBarOneShow Bars.multiBarTwoShow Bars.multiBarThreeShow Bars.multiBarFourShow Bars.hotkeyShow Bars.macroShow Bars.pagingShow Cooldowns.showText Cooldowns.fontSize",
+        DFUI_MainBar="Bars.mainBarBG Bars.hotkeyFont Bars.macroIcons Bars.reagentCount Bars.barsDarkMode Bars.hotkeyShow Bars.macroShow Bars.pagingShow Cooldowns.showText Cooldowns.fontSize",
         DFUI_GryphonContainer="Bars.altGryphoon Bars.flipGryphoon",
         DFUICastbar="Cast.showIcon Cast.showSpell Cast.showTime Cast.setFillDirection",
         DFUIRaidFrame="Raid.rangeAlpha Raid.buffLayout Raid.hidePower",
-        Minimap="Map.mapSquare Map.alphaShadow Map.headerBelow",
+        Minimap="Map.mapSquare Map.alphaShadow",MinimapTopPanel="Map.headerBelow",
         DFUI_XPBar="Xprep.showXpText Xprep.hoverXP",DFUI_RepBar="Xprep.showRepText Xprep.hoverRep",
         ChatFrame1="Chat.showButtons Chat.dockStyle Chat.fadeChat",
         MainMenuBarBackpackButton="Bags.showBags Bags.hoverShow",
@@ -311,7 +318,7 @@ do
     for _,prefix in ipairs({"player","target","pet","party"}) do
         for _,kind in ipairs({"Buff","Debuff"}) do
             local k="Auras."..prefix
-            expected[prefix..kind.."s"]=k..kind.."s "..k.."Show"..kind.."Timer "..k.."TimerFontSize "..k.."ShowSpiral"
+            expected[prefix..kind.."s"]=k..kind.."s "..k.."Show"..kind.."Timer "..k..(kind=="Buff" and "TimerFontSize" or "ShowSpiral")
         end
     end
     local n=0
@@ -320,15 +327,10 @@ do
         local item=byId[id] or E.byId[id] or id=="DFUI_GryphonContainer" and E.gryphons
         assert(item,id)
         E:Select(item)
-        if not item.part and not item.panelOnly then click(E.inspectButton) end
         assert(E.panelOwner==item,id)
         for key in string.gfind(keys,"%S+") do
             E.inspector.offset=0 E:Context()
             local row=find(E.inspector,key,false)
-            if GetLocale()=="zhCN" and string.find(key,"^HealPredict.show") then
-                local label=row.label.text:GetText()
-                assert(string.find(label,"治疗预读",1,true),label)
-            end
             local old=E:PanelValue(item,key)
             assert(not row.readOnly,key)
             click(row.more.disabled and row.less or row.more)
@@ -346,7 +348,7 @@ do
     selectPart(item)
     click(find(E.inspector,"Assist.targetArrowStyle",false).more)
     local style=E.prefs.panel["Assist.targetArrowStyle"]
-    E:Select(E.byId.PlayerFrame) click(E.inspectButton)
+    E:Select(E.byId.PlayerFrame)
     local old=DFUI.tempDB.Player.textShow
     local row=find(E.inspector,"Player.textShow",false)
     click(old and row.less or row.more)
@@ -358,7 +360,6 @@ end
 do
     I:Open("editor")
     E:Select(E.byId.PlayerFrame)
-    click(E.inspectButton)
     local p=E.inspector
     assert(p.links[1].part==a and p.links[2].part==b)
     click(p.links[2]) assert(E.panelOwner==b)
@@ -384,7 +385,7 @@ end
 do
     I:Open("editor")
     local root=assert(E.byId.DFUI_BuffBar_Buffs)
-    E:Select(root) click(E.inspectButton)
+    E:Select(root)
     adjust(root,"limit",6)
     assert(DFUI_BuffBar_Buffs.layoutSlots==6)
     selectPart(byId.BuffBarDebuffs)
@@ -412,7 +413,7 @@ do
     local function edit()
         I:Open("editor")
         local item=assert(E.byId.DFUI_MeterWindow1)
-        E:Select(item) click(E.inspectButton)
+        E:Select(item)
         for k,n in pairs({width=250,height=170,bar=23,gap=6,font=15,alpha=73}) do adjust(item,k,n) end
         assert(one.width==200 and two.width==200)
     end
@@ -446,16 +447,17 @@ for _,r in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440}}) do
             "DFUI_PetBar","DFUI_ShapeshiftBar","PlayerFrame","TargetFrame","TargetofTargetFrame","DFUIFocusFrame","PartyMemberFrame1"}) do
             local item=assert(E.byId[id],id)
             E:Select(item)
-            if E.panelOwner~=item then click(E.inspectButton) end
             assert(E.panelOwner==item,id)
             local p=E.inspector
-            p.offset=0 E:Context()
-            checkPanel(id)
-            while p.next:IsShown() do
-                local offset=p.offset
-                click(p.next)
-                assert(p.offset>offset)
+            for _,tab in ipairs(p.order) do
+                E:SetEditTab(tab)
                 checkPanel(id)
+                while p.down:IsShown() do
+                    local offset=p.offset
+                    click(p.down)
+                    assert(p.offset==offset+1)
+                    checkPanel(id)
+                end
             end
         end
         I:Close()

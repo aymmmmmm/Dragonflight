@@ -83,7 +83,7 @@ local function checkSelected(key)
     assert(I.mode==E and E.panelOwner and E.panelOwner.id==id and present(E.inspector),key.." "..tostring(id))
     if key=="Bars.showGryphoon" then assert(present(E.decor)) return end
     for _,c in ipairs(E.inspector.controls) do
-        if present(c) and not c.keys[2] and (c.keys[1]==key or E:PanelEntry(c.keys[1]).colorID==key) then return c end
+        if present(c) and not c.keys[2] and (c.keys[1]==key or E:PanelEntry(c.keys[1]).colorID==key or E:PanelEntry(c.keys[1]).switch==key) then return c end
     end
     error("wrong inspector line "..key)
 end

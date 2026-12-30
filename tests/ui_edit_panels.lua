@@ -123,7 +123,6 @@ local function open(id)
         assert(a,id)
         E:Select(a)
         assert(E.selected==a,id)
-        click(E.inspectButton)
     end
     local p=E.inspector
     assert(E.panelOwner==a and p:IsShown() and E.quick:IsShown(),id)
@@ -158,12 +157,19 @@ local function stored(id)
     return DFUI:GetTempDB(r.m,r.k)
 end
 local function find(p,key,child)
-    for page=1,table.getn(p.lines) do
-        for _,line in ipairs(p.controls) do
-            if line:IsShown() and line.keys[1]==key and (not line.data)==child then return line end
+    for _,row in ipairs(p.rows) do
+        for _,id in ipairs(row.keys) do
+            if id==key then E:SetEditTab(E:EditTab(row)) end
         end
-        if not p.next:IsShown() then break end
-        click(p.next)
+    end
+    for i,l in ipairs(p.lines) do
+        if l.keys[1]==key and (not l.data)==child then
+            while p.offset>=i do click(p.up) end
+            while i>p.offset+p.capacity do click(p.down) end
+            local line=p.controls[i-p.offset]
+            assert(line:IsShown() and line.keys[1]==key,key)
+            return line
+        end
     end
     error("missing control "..key)
 end
@@ -184,7 +190,7 @@ local function checkGeometry(a,p)
         end
     end
     assert(-p.back.y>=bottom and -p.back.y+p.back.h<=q.h)
-    for _,s in ipairs(E.sliders) do assert(not s:IsShown()) end
+    for _,s in ipairs(E.sliders) do assert(not s:IsShown() or s.def[1]=="partyGap" or s.def[1]=="cols" or a.chat or a.localScale and s.def[1]=="zoom") end
 end
 local function change(line)
     local b=line.more.disabled and line.less or line.more
@@ -270,7 +276,7 @@ local function exercise(id,row)
             if p.open~=row then click(find(p,lead,false).label) end
             assert(E:PanelValue(a,k)==old[k],k)
         end
-        if p.prev:IsShown() then click(p.prev) end
+        if p.up:IsShown() then click(p.up) end
         click(find(p,lead,false).label)
         assert(not p.open)
     end
@@ -503,7 +509,7 @@ do
     local id="Player.healthSize"
     local a,p=open("PlayerFrame")
     local group=find(p,id,false)
-    assert(p.next:IsShown() and not group.slider:IsShown())
+    assert(p.tab=="文字" and not group.slider:IsShown())
     click(group.label)
     local row=find(p,id,true)
     local slider=row.slider
@@ -524,7 +530,7 @@ do
     assert(E:PanelValue(a,id)==old)
     fire(slider,"OnMouseDown")
     slider:SetValue(next)
-    click(p.next:IsShown() and p.next or p.prev)
+    click(p.tabs[1])
     fire(slider,"OnMouseUp")
     assert(table.getn(E.history)==0 and stored(id)==old)
     I:Close()
@@ -574,12 +580,11 @@ do
     local a,p=open(player)
     change(find(p,hp,false))
     local new=E:PanelValue(a,hp)
-    click(p.back)
-    assert(E.position:IsShown() and E.sliders[1]:IsShown())
-    click(E.sliders[1].more)
+    click(p.tabs[1])
+    assert(E.position:IsShown() and not E.sliders[1]:IsShown())
+    click(find(p,size,false).more)
     local zoom=a.value
     assert(zoom~=beforeScale)
-    click(E.inspectButton)
     assert(E:PanelValue(a,size)==zoom)
     click(p.settings)
     assert(not I.mode and E.paused and E.paused.settings)
@@ -589,8 +594,7 @@ do
     a=I:OpenAt(PlayerFrame)
     assert(not E.paused and a.value==zoom and E:PanelValue(a,hp)==new)
     assert(E.panelOwner==a and p:IsShown())
-    click(p.back)
-    click(E.resetOne)
+    click(p.reset)
     assert(a.value==beforeScale and E:PanelValue(a,hp)==initial)
     E:Undo()
     assert(a.value==zoom and E:PanelValue(a,hp)==new)
@@ -639,7 +643,7 @@ end
 print("PASS inactive aura sample, prerequisite link and draft recovery without live changes")
 do
     local a,p=open(player)
-    assert(p.location:IsShown() and p.lock:IsShown() and p.reset.disabled)
+    assert(E.position:IsShown() and p.lock:IsShown() and p.reset.disabled and not p.location)
     local group=find(p,hp,false)
     click(group.readout)
     group=find(p,hp,false)
@@ -662,9 +666,7 @@ do
     click(p.lock)
     assert(E.meta.locks[player] and not p:IsShown())
     click(E.freeze)
-    click(E.inspectButton)
-    click(p.location)
-    assert(not p:IsShown() and E.position:IsShown())
+    assert(p:IsShown() and E.position:IsShown())
     I:Close()
     a,p=open("PlateSample")
     local sample=E.platePreview
@@ -672,7 +674,7 @@ do
     assert(a.w>0 and a.h>0 and sample~=p.scene and sample.profile~=DFUI.tempDB)
     if GetLocale()=="zhCN" then
         for i,label in pairs({[1]="减益图标",[2]="团队标记",[5]="放大与淡化"}) do
-            assert(p.controls[i].label.text:GetText()=="> "..label,label)
+            assert(find(p,p.rows[i].keys[1],false).label.text:GetText()=="> "..label,label)
         end
     end
     local alpha="full.nameplates.notargalpha"
@@ -714,7 +716,7 @@ do
     assert(sample.styleOverride.width>old and stored(width)==old)
     E:Undo()
     GetCursorPosition=cursor
-    assert(not p.location:IsShown() and not p.lock:IsShown())
+    assert(not E.position:IsShown() and not p.lock:IsShown())
     local id="full.nameplates.heightcast"
     local value=E:PanelValue(a,id)
     change(find(p,id,false))
@@ -837,7 +839,7 @@ for _,resolution in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440}}) do
         checkGeometry(a,p)
         click(find(p,"Bars.hotkeyScale",false).label)
         checkGeometry(a,p)
-        click(p.next)
+        click(p.down)
         checkGeometry(a,p)
         I:Close()
         a,p=open("DFUI_GryphonContainer")
@@ -925,7 +927,7 @@ do
             assert(expected[id]~=original[id] and stored(id)==original[id],id)
             n=n+1
         end
-        if p.prev:IsShown() then click(p.prev) end
+        if p.up:IsShown() then click(p.up) end
         click(find(p,lead,false).label)
     end
     assert(n==18 and not W.draft)
