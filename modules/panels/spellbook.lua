@@ -2466,8 +2466,9 @@ DFUI:NewMod("SpellBook", 5, function()
     end
 
     DFUI.Tweaks:Login(function()
-        DFUI.Tweaks:RegisterCommand("/dfsbtabs","DFSBTABS",dumpTabs,true)
-        DFUI.Tweaks:RegisterCommand("/sbdbg","DFSBDBG",toggleDebug,true)
+        local owners=DFUI.Tweaks:CommandConflicts({"/dfsbtabs","/sbdbg"})
+        DFUI.Tweaks:RegisterCommand("/dfsbtabs","DFSBTABS",dumpTabs,true,owners)
+        DFUI.Tweaks:RegisterCommand("/sbdbg","DFSBDBG",toggleDebug,true,owners)
     end)
 
     -- 供 trainerdata.lua 采集后即时刷新（法术书开着时访问训练师）

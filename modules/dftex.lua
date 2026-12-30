@@ -287,8 +287,9 @@ local function wm_size()
 end
 
 DFUI.Tweaks:Login(function()
-    DFUI.Tweaks:RegisterCommand("/wmdump","DFUIWMDUMP",wm_dump,true)
-    DFUI.Tweaks:RegisterCommand("/wmsize","DFUIWMSIZE",wm_size,true)
+    local owners=DFUI.Tweaks:CommandConflicts({"/wmdump","/wmsize"})
+    DFUI.Tweaks:RegisterCommand("/wmdump","DFUIWMDUMP",wm_dump,true,owners)
+    DFUI.Tweaks:RegisterCommand("/wmsize","DFUIWMSIZE",wm_size,true,owners)
 end)
 
 -- ============================================================

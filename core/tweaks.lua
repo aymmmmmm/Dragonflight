@@ -205,23 +205,39 @@ function N:Login(fn)
     end)
 end
 
+-- Only adjacent silent registrations in a single login callback can share a
+-- scan. Other listeners (and even a chat notice) can register more commands.
+local function commandConflicts(aliases)
+    local owners={}
+    for _,alias in ipairs(aliases) do owners[alias]=false end
+    local kind,find,lower=type,string.find,string.lower
+    for name,value in pairs(_G) do
+        if kind(value)=="string" and kind(name)=="string" and find(name,"^SLASH_") then
+            local alias=lower(value)
+            if owners[alias]==false then owners[alias]=name end
+        end
+    end
+    return owners
+end
+
+function N:CommandConflicts(aliases)
+    -- A third-party registration hook can add another alias synchronously.
+    if type(getmetatable)=="function" and (getmetatable(SlashCmdList)~=nil or getmetatable(_G)~=nil) then return end
+    return commandConflicts(aliases)
+end
+
 -- Check both the alias and the internal key after the other addons load.
-function N:RegisterCommand(aliases,key,handler,quiet)
+function N:RegisterCommand(aliases,key,handler,quiet,owners)
     if not SlashCmdList then return end
     self.commandOwners=self.commandOwners or {}
     if type(aliases)=="string" then aliases={aliases} end
     local prefix="SLASH_"..key
-    local busy,owners=SlashCmdList[key],{}
+    local busy=SlashCmdList[key]
     for i,alias in ipairs(aliases) do
         busy=busy or _G[prefix..i]
-        owners[alias]=false
+        if owners and owners[alias]==nil then owners=nil end
     end
-    for name,value in pairs(_G) do
-        if type(value)=="string" and type(name)=="string" and string.find(name,"^SLASH_") then
-            local alias=string.lower(value)
-            if owners[alias]==false then owners[alias]=name end
-        end
-    end
+    owners=owners or commandConflicts(aliases)
     -- FrameXML stops at the first missing alias. Pack only free slots.
     local count=0
     for _,alias in ipairs(aliases) do
@@ -232,6 +248,7 @@ function N:RegisterCommand(aliases,key,handler,quiet)
         else
             count=count+1
             _G[prefix..count]=alias
+            owners[alias]=prefix..count
         end
     end
     if count>0 then SlashCmdList[key]=handler end

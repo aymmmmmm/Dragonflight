@@ -125,6 +125,53 @@ local function same(got,want,label)
     if got~=want then error(label..": expected "..tostring(want)..", got "..tostring(got),2) end
 end
 
+case("startup frame scripts and font lookups",function()
+    local frame,reads=CreateFrame(),{}
+    frame:SetScript("OnEvent",noop)
+    frame:SetScript("OnUpdate",noop)
+    function frame:GetScript(key)
+        reads[key]=(reads[key] or 0)+1
+        if key=="OnDoubleClick" then error("unsupported script") end
+        return self._scripts[key]
+    end
+    DFUI.env.KillFrame(frame)
+    assert(not next(frame._scripts) and reads.OnDoubleClick==1 and reads.OnUpdate==1 and reads.OnEvent==1)
+    local get,calls=GetLocale,0
+    GetLocale=function() calls=calls+1 return get() end
+    local font=DFUI.tools.GUIFont()
+    GetLocale=get
+    assert(font and calls==1,"expected one live locale lookup per font")
+end)
+
+case("login commands respect earlier and later owners",function()
+    local N=DFUI.Tweaks
+    SLASH_PROBEOLD1="/ProbeOld"
+    local owners=N:CommandConflicts({"/probeold","/probefree","/probebusy"})
+    N:RegisterCommand({"/probeold","/probefree"},"PROBEA",noop,true,owners)
+    N:RegisterCommand("/probefree","PROBEB",noop,true,owners)
+    SLASH_PROBEC1="/other"
+    N:RegisterCommand("/probebusy","PROBEC",noop,true,owners)
+    assert(SLASH_PROBEA1=="/probefree" and not SLASH_PROBEA2 and SlashCmdList.PROBEA==noop)
+    assert(not SlashCmdList.PROBEB and not SlashCmdList.PROBEC and SLASH_PROBEC1=="/other")
+    SLASH_PROBELATE1="/ProbeBusy"
+    N:RegisterCommand("/probebusy","PROBED",noop,true)
+    assert(not SLASH_PROBED1 and N.commandOwners["/probebusy"]=="SLASH_PROBELATE1")
+    SLASH_PROBEOLD1,SLASH_PROBEA1,SLASH_PROBEC1,SLASH_PROBELATE1,SlashCmdList.PROBEA=nil,nil,nil,nil,nil
+end)
+
+case("command hook can take the next alias",function()
+    local N,commands=DFUI.Tweaks,SlashCmdList
+    SlashCmdList=setmetatable({},{__newindex=function(t,k,v)
+        rawset(t,k,v)
+        if k=="PROBEFIRST" then SLASH_HOOK1="/probesecond" end
+    end})
+    local owners=N:CommandConflicts({"/probefirst","/probesecond"})
+    N:RegisterCommand("/probefirst","PROBEFIRST",noop,true,owners)
+    N:RegisterCommand("/probesecond","PROBESECOND",noop,true,owners)
+    assert(SlashCmdList.PROBEFIRST==noop and not SlashCmdList.PROBESECOND and not SLASH_PROBESECOND1)
+    SlashCmdList,SLASH_PROBEFIRST1,SLASH_HOOK1=commands,nil,nil
+end)
+
 -- A theme is now a preview. No live callbacks, writes or action changes.
 case("welcome theme",function()
     local K=DFUI.Presets

@@ -1,5 +1,11 @@
 setfenv(1, DFUI:GetEnv())
 
+local scriptTypes = {
+    "OnShow", "OnHide", "OnEnter", "OnLeave", "OnMouseDown", "OnMouseUp",
+    "OnClick", "OnDoubleClick", "OnDragStart", "OnDragStop", "OnUpdate",
+    "OnEvent", "OnLoad", "OnSizeChanged", "OnValueChanged"
+}
+
 function KillFrame(frame)
     if not frame then return end
 
@@ -12,17 +18,10 @@ function KillFrame(frame)
     end
 
     if frame.GetScript and frame.SetScript then
-        local scriptTypes = {
-            "OnShow", "OnHide", "OnEnter", "OnLeave", "OnMouseDown", "OnMouseUp",
-            "OnClick", "OnDoubleClick", "OnDragStart", "OnDragStop", "OnUpdate",
-            "OnEvent", "OnLoad", "OnSizeChanged", "OnValueChanged"
-        }
-
         for _, scriptType in ipairs(scriptTypes) do
-            local success = pcall(function() return frame:GetScript(scriptType) end)
-            if success and frame:GetScript(scriptType) then
-            frame:SetScript(scriptType, nil)
-            end
+            -- The client rejects unsupported script types. Read each only once.
+            local ok, script = pcall(frame.GetScript, frame, scriptType)
+            if ok and script then frame:SetScript(scriptType, nil) end
         end
     end
 
@@ -326,9 +325,12 @@ DFUI_FONT_PATHS = {
 -- 汉化配置页即使在英文客户端也包含中文。只过滤显示列表，不改旧档或导入枚举。
 local chineseFonts = {["FRIZQT__.TTF"]=true, Prototype=true, BigNoodleTitling=true}
 local textFonts = {globalFont=true, castFont=true, frameFont=true, topPanelFont=true, hotkeyFont=true, barFont=true}
+local function chineseLocale(locale)
+    return locale == "zhCN" or locale == "zhTW"
+end
+
 local function needsChinese(key)
-    local locale = GetLocale()
-    return key == "globalFont" or locale == "zhCN" or locale == "zhTW"
+    return key == "globalFont" or chineseLocale(GetLocale())
 end
 
 local function resolvedFont(value, key)
@@ -366,10 +368,11 @@ end
 -- 繁体客户端沿用随附字体，其中缺少一部分繁体专用字。
 local bundledGaps = {koKR=true, ruRU=true}
 function GetFontPath(fontName, fallback)
-    if needsChinese() and DFUI_FONT_PATHS[fontName] and not chineseFonts[fontName] then
+    local locale = GetLocale()
+    if chineseLocale(locale) and DFUI_FONT_PATHS[fontName] and not chineseFonts[fontName] then
         fontName = "BigNoodleTitling"
     end
-    if bundledGaps[GetLocale()] and (fontName == "BigNoodleTitling" or fontName == "Prototype") then
+    if bundledGaps[locale] and (fontName == "BigNoodleTitling" or fontName == "Prototype") then
         return STANDARD_TEXT_FONT or DFUI_FONT_PATHS["FRIZQT__.TTF"]
     end
     return DFUI_FONT_PATHS[fontName] or fallback or "Fonts\\FRIZQT__.TTF"

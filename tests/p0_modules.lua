@@ -434,7 +434,27 @@ if mode=="off" then
 end
 if mode=="plates" or enhanced then start("Nameplates") end
 if mode=="target" then start("TargetCast") end
-if mode=="range" then start("RangeIndicator") end
+if mode=="range" then
+    local dbRange=db.RangeIndicator
+    dbRange.indicatorAlpha,dbRange.indicatorDark,dbRange.indicatorFade,dbRange.indicatorSimple=.7,true,false,false
+    local button=CreateFrame("Button","ActionButton1")
+    local alpha,tint,hides=0,0,0
+    function button:CreateTexture()
+        local mark=CreateFrame("Texture")
+        function mark:SetAlpha(v) self.alpha=v alpha=alpha+1 end
+        function mark:SetVertexColor(r) self.red=r tint=tint+1 end
+        function mark:Hide() self.hidden=true hides=hides+1 end
+        return mark
+    end
+    start("RangeIndicator")
+    local mark=assert(button.rangeIndicator)
+    assert(alpha==1 and tint==1 and hides==1 and mark.hidden,"range style initialized more than once")
+    assert(mark.alpha==.7 and mark.red==0 and mark.useFade==false)
+    DFUI:SetTempDB("RangeIndicator","indicatorAlpha",.3)
+    DFUI:SetTempDB("RangeIndicator","indicatorDark",false)
+    DFUI:SetTempDB("RangeIndicator","indicatorFade",true)
+    assert(mark.alpha==.3 and mark.red==1 and mark.useFade)
+end
 if mode=="predict" then start("HealPredict") end
 if mode=="combined" then start("Nameplates") start("HealPredict") end
 fire("PLAYER_LOGIN","libs/libcast.lua")

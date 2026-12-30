@@ -43,10 +43,19 @@ DFUI:NewMod("RangeIndicator", 1, function()
     -- Regions cannot be destroyed in this client. Keep at most one of each
     -- style on a button, and never leave a hidden style in the fade queue.
     local alternate = {}
+    local initializing = true
+    local function applyStyle(mark, db)
+        mark.useFade = db.indicatorFade
+        colorMark(mark, db.indicatorDark)
+        settle(mark, db.indicatorAlpha)
+    end
     function Setup:CreateIndicatorTexture(button)
         local old = button.rangeIndicator
         local db = DFUI.tempDB.RangeIndicator
-        if old and old.isSimple == db.indicatorSimple then return end
+        if old and old.isSimple == db.indicatorSimple then
+            if initializing then applyStyle(old, db) end
+            return
+        end
 
         local mark = alternate[button]
         if not mark then
@@ -71,9 +80,7 @@ DFUI:NewMod("RangeIndicator", 1, function()
         end
         alternate[button] = old
         button.rangeIndicator = mark
-        mark.useFade = db.indicatorFade
-        colorMark(mark, db.indicatorDark)
-        settle(mark, db.indicatorAlpha)
+        applyStyle(mark, db)
     end
 
     function Setup:UpdateIndicatorVisibility(button, attackable, alpha)
@@ -139,33 +146,26 @@ DFUI:NewMod("RangeIndicator", 1, function()
         end
     end
 
-    function Setup:RangeIndicator()
-        self:ProcessAllButtons(self.CreateIndicatorTexture)
-    end
-
-    -- =================
-    -- INIT
-    -- =================
-    Setup:RangeIndicator()
-
-    -- =================
-    -- CALLBACKS
-    -- =================
+    -- NewCallbacks runs each initial value synchronously in arbitrary order.
+    -- The style callback creates every mark with all four options in one pass.
     local callbacks = {}
 
     callbacks.indicatorAlpha = function(value)
+        if initializing then return end
         Setup:ProcessAllButtons(function(self, button)
             if button.rangeIndicator then settle(button.rangeIndicator, value) end
         end)
     end
 
     callbacks.indicatorDark = function(value)
+        if initializing then return end
         Setup:ProcessAllButtons(function(self, button)
             if button.rangeIndicator then colorMark(button.rangeIndicator, value) end
         end)
     end
 
     callbacks.indicatorFade = function(value)
+        if initializing then return end
         Setup:ProcessAllButtons(function(self, button)
             local mark = button.rangeIndicator
             if not mark then return end
@@ -205,4 +205,5 @@ DFUI:NewMod("RangeIndicator", 1, function()
     DFUI.activeScripts["RangeIndicatorScript"] = false
 
     DFUI:NewCallbacks("RangeIndicator", callbacks)
+    initializing = false
 end)
