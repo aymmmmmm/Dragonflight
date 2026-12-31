@@ -1353,6 +1353,49 @@ do
     onShow()
     assert(not next(lines))
     UnitName,UnitExists,UnitIsPlayer,GameTooltip.Show=oldName,oldExists,oldPlayer,oldShow
+    do
+        local oldTime,oldTarget=GetTime,DFUI.tempDB.Tooltip.showTargetTarget
+        local clock,target=100,"Vendor"
+        GetTime=function() return clock end
+        UnitName=function(u) if u=="playertarget" then return target end return oldName(u) end
+        UnitExists=function(u) if u=="playertarget" then return target~=nil end return oldExists(u) end
+        set("Tooltip","showTargetTarget",true)
+        lines={} GameTooltip:SetUnit("player")
+        local line=GameTooltipTextLeft5
+        assert(line and strfind(line:GetText(),"Vendor",1,true))
+        UnitHealth=function() return 350 end
+        local changed=find("Tooltip","PLAYER_TARGET_CHANGED")
+        target=oldName("player")
+        changed:GetScript("OnEvent")()
+        assert(strfind(line:GetText(),target,1,true),"player target change waited for polling")
+        clock=101
+        update()
+        assert(strfind(line:GetText(),target,1,true) and strfind(GameTooltipTextLeft4:GetText(),"350",1,true))
+        target=nil
+        changed:GetScript("OnEvent")()
+        assert((line:GetText() or "")=="","target lingered after clearing")
+        clock,target=103,"Replacement"
+        update()
+        assert(strfind(line:GetText(),target,1,true) and table.getn(lines)==4)
+        line:SetText("foreign")
+        clock,target=104,"Other"
+        update()
+        assert(line:GetText()=="foreign")
+        set("Tooltip","unitDetails",false)
+        target=nil
+        lines={} GameTooltip:SetUnit("player")
+        assert(not next(lines))
+        clock,target=105,"NewTarget"
+        update()
+        assert(table.getn(lines)==1 and strfind(GameTooltipTextLeft2:GetText(),target,1,true))
+        GameTooltipTextLeft1:SetText("unrelated item")
+        clock,target=106,"Enemy"
+        update()
+        assert(strfind(GameTooltipTextLeft2:GetText(),"NewTarget",1,true))
+        GetTime,UnitName,UnitExists,UnitHealth=oldTime,oldName,oldExists,hp
+        set("Tooltip","showTargetTarget",oldTarget)
+        log("PASS: stationary tooltip target switches, loss, acquisition, HP and line reuse")
+    end
     set("Tooltip","unitDetails",false)
     lines={} GameTooltip:SetUnit("player")
     assert(not next(lines))

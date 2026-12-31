@@ -454,7 +454,10 @@ function P:Tooltip(mode)
     local w=214
     local h=65+(d.unitDetails and 49 or 0)+(d.showTargetTarget and 21 or 0)+(d.showDistance and 21 or 0)
     tile(0,0,27,27,"Interface\\Cursor\\Point")
+    local wspace=DFUI.gui.Workspace
+    local fixedHUD=not d.toolTipMouse and wspace and wspace.hudTargets and wspace.hudTargets["Tooltip.toolTipX"]=="DFUITooltipAnchor"
     local x,y=d.toolTipX,d.toolTipY
+    if fixedHUD then x,y=0,0 end
     if d.toolTipMouse then y=y+h else x=x+42 y=y+15 end
     frame(x,y,w,h)
     local npc=mode==2
@@ -470,7 +473,8 @@ function P:Tooltip(mode)
     end
     if d.showTargetTarget then label(npc and "目标    玩家" or "目标    敌对生物",x+10,row,w-20,gold) row=row-21 end
     if d.showDistance then label("距离    12 码",x+10,row,w-20,gold) end
-    return (d.toolTipMouse and "跟随鼠标" or "固定位置").."  ·  "..d.toolTipX..", "..d.toolTipY..(d.showDistance and "  ·  模拟距离（需 UnitXP）" or "")
+    local position=fixedHUD and "固定位置  ·  HUD" or (d.toolTipMouse and "跟随鼠标" or "固定位置").."  ·  "..d.toolTipX..", "..d.toolTipY
+    return position..(d.showDistance and "  ·  模拟距离（需 UnitXP）" or "")
 end
 
 local mapRoot=D.root.."minimap\\"

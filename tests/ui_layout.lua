@@ -888,6 +888,8 @@ do
     DFUI_Libs.libtipscan=scan
     DFUI.Focus:SetFocusUnit("party1")
     local f=DFUIFocusFrame
+    assert(f.point[1]=="LEFT" and f.point[4]*f:GetEffectiveScale()/UIParent:GetEffectiveScale()>=1.5*(120+10)+8,
+        "legacy focus anchor overlaps the party column")
     fire(f,"OnUpdate",.3)
     local name,lvl=f._dfName,f._dfLevel
     assert(name:GetStringWidth()<=name.w and string.find(name.text,"…"))

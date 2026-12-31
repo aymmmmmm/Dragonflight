@@ -12,7 +12,7 @@ do
     tip.GetPoint=unsafe
     local writes=0
     function tip:SetPoint(p,ref,rp,x,y)
-        self.p,self.x,self.y=p,x,y
+        self.p,self.ref,self.rp,self.x,self.y=p,ref,rp,x,y
         writes=writes+1
     end
     CONTAINER_OFFSET_X,CONTAINER_OFFSET_Y=44,68
@@ -46,6 +46,43 @@ do
     call(tip,"OnUpdate",.016)
     assert(tip.p=="BOTTOMLEFT" and tip.x==263 and tip.y==247)
     log("PASS: default tooltip, offsets, changed container and cursor tracking")
+    local anchor=assert(DFUITooltipAnchor)
+    anchor:PrepareHUD()
+    assert(anchor.x==-100 and anchor.y==90 and not anchor:IsShown())
+    DFUI_FRAMEPOS.DFUITooltipAnchor={point="TOPLEFT",ox=125,oy=-150}
+    anchor:SetScale(1.5)
+    assert(DFUI:ApplyFramePos(anchor,DFUI_FRAMEPOS.DFUITooltipAnchor))
+    DFUI:SetTempDB("Tooltip","toolTipMouse",false)
+    for i=1,3 do
+        GameTooltip_SetDefaultAnchor(tip,UIParent)
+        assert(tip.p=="TOPLEFT" and tip.rp==tip.p and tip.ref==anchor and tip.x==0 and tip.y==0)
+        assert(math.abs(tip:GetScale()-1.2)<.0001)
+    end
+    tip:SetOwner(UIParent,"ANCHOR_RIGHT")
+    assert(tip:GetScale()==.8)
+    GameTooltip_SetDefaultAnchor(tip,UIParent)
+    tip:Hide()
+    assert(tip:GetScale()==.8)
+    GameTooltip_SetDefaultAnchor(tip,UIParent)
+    tip:SetScale(.9)
+    tip:SetOwner(UIParent,"ANCHOR_LEFT")
+    assert(tip:GetScale()==.9)
+    local other=CreateFrame("GameTooltip")
+    other.GetPoint=unsafe
+    GameTooltip_SetDefaultAnchor(other,UIParent)
+    assert(other.anchorTarget~=anchor and other:GetScale()==1)
+    DFUI:SetTempDB("Tooltip","toolTipMouse",true)
+    tip:SetScale(1)
+    GameTooltip_SetDefaultAnchor(tip,UIParent)
+    call(tip,"OnUpdate",.016)
+    assert(tip:GetScale()==1.5 and tip.p=="BOTTOMLEFT" and tip.x==123 and tip.y==142)
+    DFUI:SetTempDB("Tooltip","toolTipMouse",false)
+    GameTooltip_SetDefaultAnchor(tip,UIParent)
+    assert(tip.ref==anchor and tip:GetScale()==1.5)
+    DFUI_FRAMEPOS.DFUITooltipAnchor=nil
+    GameTooltip_SetDefaultAnchor(tip,UIParent)
+    assert(tip.ref==UIParent and tip.x==-100 and tip.y==90 and tip:GetScale()==1)
+    log("PASS: HUD tooltip fixed pin, scoped scale, owner handoff, follow and reset")
 end
 do
     DEFAULT_CHAT_FRAME=CreateFrame()

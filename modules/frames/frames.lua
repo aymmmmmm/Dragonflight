@@ -69,6 +69,7 @@ DFUI:NewMod("Frames", 2, function()
             end
             add(DFUI.PWB_Panel,"世界增益")
             add(DFUI.lootFrame,"拾取窗口") add(DFUIRollAnchor,"投骰窗口")
+            add(DFUITooltipAnchor,"鼠标提示")
             add(DFUI_TrackBtn,"小地图追踪")
             if DFUI.tempDB.Auras and DFUI.tempDB.Auras.watchBars then add(DFUIWatchBars,"重要增益条") end
             if DFUI.tempDB.Map.showWear then add(DFUIWear,"最低装备耐久") end
@@ -3617,6 +3618,10 @@ function E:Add(f,label,meter)
     elseif f==DFUI.lootFrame then
         a.alias=" 拾取 战利品 loot Loot "..DFUI.L(label)
     end
+    if f==DFUITooltipAnchor then
+        a.common=true
+        a.alias=DFUI.L(label).." 提示框 鼠标指向 悬停信息 tooltip Tooltip"
+    end
     if meter then
         a.pin="TOPRIGHT"
         a.alias="伤害治疗仇恨统计dps meter"
@@ -3700,6 +3705,7 @@ function E:Start()
     self:Panel(nil)
     self:Raid(0)
     self.items={}
+    if DFUITooltipAnchor then DFUITooltipAnchor:PrepareHUD() end
     local frames,labels=self:PanelFrames()
     for _,f in ipairs(frames) do
         if labels[f] and (f~=DFUIRaidFrame or DFUI.ShowRaidPreview) then
@@ -4549,6 +4555,7 @@ local function paint(b,p)
     end
 end
 function E:SampleVisible(a)
+    if a.id=="DFUITooltipAnchor" then return true end
     if self.trial and self.trial.reveal and self.trial.reveal[a] then return true end
     if a.virtual then
         if a.id=="DFUIPartyGrid" then return self.party and self.prefs.Raid.partyMode end
@@ -4742,7 +4749,25 @@ function E:Illustrate(a,sim)
     end
     s.art.used=0 s.labels.used=0 s.borders.used=0
     local tag
-    if (a.party or a.f==TargetFrame or a.f==TargetofTargetFrame or a.f==DFUIFocusFrame or a.f==PetFrame) and w>=60 and h>=22 then
+    if a.id=="DFUITooltipAnchor" then
+        local k=a.value
+        local pad=9*k
+        region(s.art,"BACKGROUND",0,0,w,h-9*k):SetTexture(.62,.62,.66)
+        tile(s,1,1,w-2,h-9*k-2,.045,.045,.09)
+        region(s.art,"BACKGROUND",0,h-7*k,w,7*k):SetTexture(.025,.035,.025)
+        tile(s,1,h-7*k+1,w-2,7*k-2,.1,.82,.13)
+        local db,y=DFUI.tempDB.Tooltip,8
+        local function line(text,size,r,g,b)
+            local l=caption(s,text,pad,y*k,w-2*pad,18*k,size*k)
+            l:SetTextColor(r,g,b)
+            y=y+18
+        end
+        line(DFUI.L("鼠标提示").." · "..DFUI.L("示例"),16,1,.32,.2)
+        line("33  "..DFUI.L("人型生物"),13,1,1,1)
+        if db.showDistance then line(string.format(DFUI.L("距离: %.1f 码"),55.9),13,.6,.8,1) end
+        if db.unitDetails then line(DFUI.L("生命").."  1667 / 1667",13,.5,1,.6) end
+        if db.showTargetTarget then line(string.format(DFUI.L("目标: %s"),DFUI.L("友方玩家")),13,1,.83,.25) end
+    elseif (a.party or a.f==TargetFrame or a.f==TargetofTargetFrame or a.f==DFUIFocusFrame or a.f==PetFrame) and w>=60 and h>=22 then
         unit(s,a,w,h)
     elseif a.f==DFUI.castbar or a.id=="DFUIAssistAttackBar" then
         local cast=a.f==DFUI.castbar
@@ -5648,7 +5673,11 @@ function E:BeginEditPanels()
     self.gryphons=sample("DFUI_GryphonContainer","狮鹫",DFUI_GryphonContainer,3)
     self.comboSample=sample("DFUI_ComboPoints","连击点",DFUI_ComboPoints,3)
     sample("InventorySample","背包窗口")
-    sample("TooltipSample","鼠标提示")
+    -- 固定位置直接用通用拖动、坐标和缩放控件，只有跟随模式需要光标偏移。
+    local tip=self.panelSpecs.DFUITooltipAnchor
+    if tip and not DFUI:GetTempDB("Tooltip","toolTipMouse") then
+        self.panelSpecs.DFUITooltipAnchor={page=tip.page,rows={},fixedTooltip=true}
+    end
     if plate then self.plateSample=sample("PlateSample","姓名板样例",g.EditPanels.PlateSample) end
 end
 -- Both wings edit the same offsets relative to the bar. Never register a
@@ -6298,6 +6327,7 @@ function E:FocusSetting(panel,key)
     end
     local spec=a and E.panelSpecs and E.panelSpecs[panel]
     local line,entry,match
+    if spec and spec.fixedTooltip and (key=="Tooltip.toolTipX" or key=="Tooltip.toolTipY") then key=nil end
     if spec and key then
         for i,row in ipairs(spec.rows) do
             for j,id in ipairs(row.keys) do
@@ -6703,7 +6733,7 @@ function E:PrepareTabs(a,spec)
     p.anchors:Hide() p.team:Hide()
     if p.tab=="锚点" then top=self:ShowTools(a,top,true) end
     p.host:Hide() p.note:Hide() p.guide:Hide()
-    if spec and p.tab~="锚点" then
+    if spec and not spec.fixedTooltip and p.tab~="锚点" then
         place(p.host,16,top)
         place(p.note,16,top+118)
         place(p.guide,16,top+114)
@@ -6834,6 +6864,7 @@ function E:ShowEditPanel(a,top,spec)
         local hint="仅预览，尚未应用"
         for _,row in ipairs(p.sections[p.tab]) do if row.keys[2] then hint="点行名展开，左右箭头调整整组" break end end
         if spec.kind=="Plate" then hint="保存后请在设置页确认姓名板改动" end
+        if a.id=="DFUITooltipAnchor" then hint="关闭跟随鼠标后使用固定位置" end
         if a.part then hint="拖动调整位置，滚轮缩放" end
         if a.enhanced and not DFUI:GetTempDB("Auras","partyEnhanced") then hint="开启增强小队光环后生效" end
         local page=preview(p.scene,a,spec)
@@ -7056,7 +7087,7 @@ function H:SettingsTargets(frames,labels)
     end
     if ChatFrame1 and DFUI.ChatDock then names.ChatFrame1=DFUI.L("聊天窗口") end
     for id,title in pairs({DFUI_GryphonContainer="狮鹫",DFUI_ComboPoints="连击点",
-        InventorySample="背包窗口",TooltipSample="鼠标提示",PlateSample="姓名板样例"}) do
+        InventorySample="背包窗口",PlateSample="姓名板样例"}) do
         if panels[id] then names[id]=DFUI.gui.EditPanelText(title) end
     end
     local function add(id,keys,prefer)

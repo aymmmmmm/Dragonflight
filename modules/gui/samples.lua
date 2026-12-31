@@ -1520,7 +1520,7 @@ local function classicSample(lib,c,mode,selected,visible,scale,actor)
         local progress=tile(-w/2,cy,w*progressValue,g.castH,DFUI.PlateSettings:BarPath(c.healthTexture))
         progress:SetVertexColor(r,green,b,1)
         local art=actor and actor.art or important and "Interface\\Icons\\Spell_Holy_Heal02" or icon(channel and 6 or 9)
-        DFUI.ItemArt.Icon(tile(-w/2-g.icon/2,cy+(g.icon-g.castH)/2,g.icon,g.icon,art,"OVERLAY"))
+        DFUI.ItemArt.Icon(tile(-w/2-g.castIconGap-g.icon,cy+(g.icon-g.castH)/2,g.icon,g.icon,art,"OVERLAY"))
         local size=g.castFont
         local y=cy+(size+2-g.castH)/2
         text(timeLeft,g.sideX,y,4*size,size+2,size,font,"LEFT")

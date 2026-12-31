@@ -305,6 +305,7 @@ function W:HUDLinks(name,y)
         if name=="外观与字体" and self:HUDTarget("Xprep.showXpBar")==id then b.key="Xprep.showXpBar" end
         b.target=self.hudTargets[id] or id
         b.title=self.hudNames[id]
+        if name=="鼠标提示" and id=="DFUITooltipAnchor" then b.title=localized("大小与位置") end
         if name=="战斗提示" and b.key then b.title=localized("冷却数字") end
         at(b,panel,9+x+math.mod(i-1,columns)*step,(inline and 4 or 31)+math.floor((i-1)/columns)*35,step-6,32)
         b.text:SetText(b.title)

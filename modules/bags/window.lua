@@ -180,6 +180,56 @@ function I:OpenHistory(area)
 end
 
 
+-- Search only the edges of occupied rectangles, in UIParent units. Keep
+-- the pack still across target switches, even when it was opened without a target.
+local obstacles={n=0}
+local function protect(f,hidden)
+    local l,b,r,t=DFUI.HUDBounds(f,hidden)
+    if not l then return end
+    local n=obstacles.n+1
+    local box=obstacles[n] or {}
+    box.l,box.b,box.r,box.t=l,b,r,t
+    obstacles[n],obstacles.n=box,n
+end
+local function autoPack(x,y,w,h,sw,sh)
+    obstacles.n=0
+    protect(TargetFrame,true)
+    local target=obstacles.n
+    protect(MultiBarRight) protect(MultiBarLeft)
+    local bars=obstacles.n
+    protect(MultiBarBottomLeft) protect(MultiBarBottomRight) protect(DFUI.mainBar)
+    protect(PlayerFrame) protect(DFUI.castbar) protect(DFUI.targetCastbar)
+    local combat=obstacles.n
+    if DFUI.HUDFree(obstacles,x,y,w,h,sw,sh,8) then return x,y end
+    protect(TargetofTargetFrame) protect(DFUIFocusFrame)
+    protect(Minimap) protect(MerchantFrame) protect(DFUI_ProfessionFrame)
+    local bestX,bestY,best
+    local function search()
+        for i=0,obstacles.n do
+            local left=i==0 and x or obstacles[i].l-w-8
+            if left>=20 and left<=x then
+                for j=0,obstacles.n do
+                    local bottom=j==0 and y or obstacles[j].t+8
+                    if bottom>=y and bottom+h<=sh-32 then
+                        local cost=(x-left)^2+(bottom-y)^2
+                        if (not best or cost<best) and DFUI.HUDFree(obstacles,left,bottom,w,h,sw,sh,8) then
+                            bestX,bestY,best=left,bottom,cost
+                        end
+                    end
+                end
+            end
+        end
+    end
+    search()
+    -- A tall inventory may not clear everything. Prefer the target and side
+    -- actions over the original position without changing configured scale.
+    for _,n in ipairs({combat,bars,target}) do
+        if best then break end
+        if n>0 and n<obstacles.n then obstacles.n=n search() end
+    end
+    return bestX or x,bestY or y
+end
+
 -- This client reports unscaled UIParent dimensions. Use the same scaled
 -- coordinate extent for layout and drag release, then apply child scale once.
 local function fit(w,height)
@@ -231,6 +281,10 @@ local function fit(w,height)
         end
         left=math.min(right,math.max(minX,left or right))
         top=math.min(maxY,math.max(height+20/scale,top or height+bottom/scale))
+        if not dual and not w.moved then
+            local x,y=autoPack(left*scale,(top-height)*scale,w:GetWidth()*scale,height*scale,width,screen)
+            left,top=x/scale,y/scale+height
+        end
     end
     w:ClearAllPoints()
     w:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",left,top)

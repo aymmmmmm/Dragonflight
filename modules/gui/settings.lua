@@ -14,6 +14,15 @@ function S:Detail(r)
     if r.field and r.m=="full" then
         return DFUI.Lang(r.note,DFUI.PlateSettings:SceneLanguage())
     end
+    local w=DFUI.gui.Workspace
+    if r.m=="Tooltip" and w and w.hudTargets and w.hudTargets["Tooltip.toolTipX"]=="DFUITooltipAnchor" then
+        if r.k=="toolTipMouse" then
+            return L(r.note).."\n"..DFUI.gui.EditPanelText("关闭跟随鼠标后使用固定位置")
+        elseif r.k=="toolTipX" or r.k=="toolTipY" then
+            if DFUI:GetTempDB("Tooltip","toolTipMouse") then return DFUI.gui.EditPanelText("光标偏移") end
+            return L("拖动调整位置，滚轮缩放")
+        end
+    end
     if r.m=="Raid" and self:PartyLayout(r.k)~=nil then
         return L("小队使用编辑模式中的单独布局，此项只影响团队。")..(r.note~="" and "\n"..L(r.note) or "")
     end
@@ -60,6 +69,7 @@ local tags = {
     ["Ui.hideErrorMessage"]="屏幕红字 错误红字",
     ["Mini.totFrameScale"]="目标的目标头像 tot",
     ["Tooltip.toolTipMouse"]="鼠标跟随 跟随鼠标 提示框位置",
+    ["Tooltip.toolTipX"]="鼠标指向 提示框大小 提示框缩放 鼠标提示缩放 鼠标提示位置 tooltip scale",
     ["Bars.hotkeyShow"]="快捷键显示 按键文字",
     ["Micro.smallFPS"]="精简帧率和延迟显示",
     ["Bars.mainBarGrid"]="技能栏布局 动作条行数 按钮排列",

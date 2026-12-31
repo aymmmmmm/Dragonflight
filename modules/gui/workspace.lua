@@ -1072,8 +1072,8 @@ local function localControl(row,r)
     local kind,spec
     if data then
         kind,spec=data.elementType,data.elementTypeMeta
-    elseif r.widget and (r.tab==4 or r.tab==16 or r.tab==17) and type(S:Values(r))=="boolean" then
-        -- Module, diagnostic and Assist checkboxes are not in elements.controls.
+    elseif r.widget and (r.tab==4 or r.tab==6 or r.tab==16 or r.tab==17) and type(S:Values(r))=="boolean" then
+        -- Module, SuperWoW, diagnostic and Assist toggles are outside elements.controls.
         -- Use the same guarded write path. Changed/Sync updates the original
         -- control and the diagnostic preferences used by the legacy tabs.
         kind="checkbox"

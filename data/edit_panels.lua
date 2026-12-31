@@ -138,8 +138,8 @@ panel("MainMenuBarBackpackButton","BagButtons",1,"Bags.bagScale",{
 panel("InventorySample","Bags",1,"Bags.inventoryScale",{
     row("窗口大小","Bags.inventoryScale"),
 })
-panel("TooltipSample","Tooltip",1,"Tooltip.toolTipX",{
-    row("位置","Tooltip.toolTipX","Tooltip.toolTipY"),
+panel("DFUITooltipAnchor","Tooltip",1,"Tooltip.toolTipMouse",{
+    row("光标偏移","Tooltip.toolTipX","Tooltip.toolTipY"),
 })
 panel("Minimap","Map",1,"Map.mapSize",{
     row("大小与不透明度","Map.mapAlpha","Map.mapSize"),

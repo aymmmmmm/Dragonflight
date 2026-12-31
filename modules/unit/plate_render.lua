@@ -667,6 +667,7 @@ function P:ClassicGeometry(g,c,pixel,zoom,fs,bar,guild,raid,points,skull,importa
     g.castH=math.max(pixel,snap(castTop,pixel)-snap(bottom,pixel))
     g.castGap=snap(healthBase,pixel)-snap(castTop,pixel)
     g.icon=snap(important and 14 or 10,pixel)
+    g.castIconGap=math.max(pixel,snap(2,pixel))
     g.castFont=math.min(10,fs)
     g.labelWidth=math.max(1,g.width-g.icon-4)
     g.nameBottom=bar and snap(-c.healthOffset,pixel) or 0
@@ -685,7 +686,8 @@ function P:ClassicGeometry(g,c,pixel,zoom,fs,bar,guild,raid,points,skull,importa
     g.raidCX=snap(c.raidX,pixel)
     g.raidCY=snap(c.raidY,pixel)-g.height/2
     if left or right then
-        local reserve=right and (fs*4+(skull and fs+3 or 0)) or g.icon/2+2
+        -- Leave room for the full spell icon between the left marker and the cast bar.
+        local reserve=right and (fs*4+(skull and fs+3 or 0)) or g.icon+2*g.castIconGap
         g.raidCX=g.raidCX+(right and 1 or -1)*(g.width/2+reserve+g.mark/2)
         if string.find(side,"TOP") then g.raidCY=g.raidCY+g.height/2
         elseif string.find(side,"BOTTOM") then g.raidCY=g.raidCY-g.height/2 end
@@ -782,7 +784,7 @@ function P:ClassicDecorations(d,casting,count)
         local b=d.combatCast
         size(b,g.width,g.castH)
         anchor(b,"TOP",v,"TOP",0,-g.hitTop-g.height-g.castGap)
-        anchor(b.icon,"CENTER",b,"LEFT",0,0)
+        anchor(b.icon,"RIGHT",b,"LEFT",-g.castIconGap,0)
         size(b.icon,g.icon,g.icon)
         anchor(b.clock,"LEFT",b,"RIGHT",g.sideX-g.width/2,0)
         size(b.label,g.labelWidth,g.castFont+2)

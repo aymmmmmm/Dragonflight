@@ -27,19 +27,57 @@ DFUI:NewMod("Tooltip", 1, function()
         Setup.yOffset = value
     end
 
-    -- Hook default anchor to support X/Y offset without mouse follow
-    local origSetDefaultAnchor = _G.GameTooltip_SetDefaultAnchor
-    _G.GameTooltip_SetDefaultAnchor = function(tooltip, parent)
-        origSetDefaultAnchor(tooltip, parent)
-        if DFUI:GetTempDB("Tooltip","toolTipMouse") or
-            (Setup.xOffset==0 and Setup.yOffset==0) then return end
-        -- Stock GameTooltip_SetDefaultAnchor sets default after positioning.
-        -- Leave independently owned tooltips alone.
-        if tooltip.default and CONTAINER_OFFSET_X and CONTAINER_OFFSET_Y then
-            tooltip:SetPoint("BOTTOMRIGHT",UIParent,"BOTTOMRIGHT",
-                -CONTAINER_OFFSET_X-13+Setup.xOffset,CONTAINER_OFFSET_Y+Setup.yOffset)
+    -- HUD 只读写独立的定位框。GameTooltip 会被单位、物品和按钮轮流接管，
+    -- 不能把它的动态锚点当成布局，也不能对它调用 GetPoint。
+    local anchor
+    local function legacyOffset()
+        return -(CONTAINER_OFFSET_X or 0)-13+Setup.xOffset,(CONTAINER_OFFSET_Y or 0)+Setup.yOffset
+    end
+    if DFUI.tempDB.Frames.enabled then
+        anchor=CreateFrame("Frame","DFUITooltipAnchor",UIParent)
+        anchor:SetWidth(176)
+        anchor:EnableMouse(false)
+        anchor:Hide()
+        function anchor:PrepareHUD()
+            local db=DFUI.tempDB.Tooltip
+            self:SetHeight(62+(db.showDistance and 18 or 0)+(db.unitDetails and 18 or 0)+(db.showTargetTarget and 18 or 0))
+            if DFUI:CopyFramePos(DFUI_FRAMEPOS.DFUITooltipAnchor) then return end
+            -- 旧光标偏移允许正 X 和负 Y。只把编辑样例收回屏内，不改存档。
+            local x,y=legacyOffset()
+            self:ClearAllPoints()
+            self:SetPoint("BOTTOMRIGHT",UIParent,"BOTTOMRIGHT",math.min(0,x),math.max(0,y))
         end
     end
+
+    -- 缩放只在默认提示框本次使用期间有效。其他插件接管过的缩放不回写。
+    local originalScale,appliedScale
+    local function restoreScale()
+        if not originalScale then return end
+        if GameTooltip:GetScale()==appliedScale then GameTooltip:SetScale(originalScale) end
+        originalScale,appliedScale=nil,nil
+    end
+    DFUI.Tweaks:Before(GameTooltip,"SetOwner",restoreScale)
+    DFUI.Tweaks:After(_G,"GameTooltip_SetDefaultAnchor",function(tooltip)
+        if tooltip~=GameTooltip or not tooltip.default then return end
+        restoreScale()
+        local pos=anchor and DFUI:CopyFramePos(DFUI_FRAMEPOS.DFUITooltipAnchor)
+        if pos and pos.point then
+            local scale=anchor:GetScale()
+            if scale~=1 then
+                originalScale=tooltip:GetScale()
+                tooltip:SetScale(originalScale*scale)
+                appliedScale=tooltip:GetScale()
+            end
+            if not Setup.follow then
+                tooltip:ClearAllPoints()
+                tooltip:SetPoint(pos.point,anchor,pos.point,0,0)
+            end
+        elseif not Setup.follow and (Setup.xOffset~=0 or Setup.yOffset~=0)
+            and CONTAINER_OFFSET_X and CONTAINER_OFFSET_Y then
+            -- 首次保存前保留原有背包避让和旧版偏移。
+            tooltip:SetPoint("BOTTOMRIGHT",UIParent,"BOTTOMRIGHT",legacyOffset())
+        end
+    end)
 
     -- ═══════════════════════════════════════════════════════════════
     -- 增强信息：目标的目标、距离显示
@@ -59,7 +97,7 @@ DFUI:NewMod("Tooltip", 1, function()
         return 'ffffff'
     end
 
-    local live
+    local live,watch
     local function healthText(unit)
         local hp,maximum,absolute=DFUI.libhealth:GetUnitHealth(unit)
         if not hp or not maximum or maximum<=0 then return end
@@ -67,7 +105,7 @@ DFUI:NewMod("Tooltip", 1, function()
         local value=absolute and ((estimate and "~" or "")..hp.." / "..maximum) or math.ceil(hp*100/maximum).."%"
         return DFUI.L("生命").." "..value
     end
-    local function release()
+    local function releaseHealth()
         if live and live.bar then
             local r,g,b=live.bar:GetStatusBarColor()
             local own=live.color
@@ -75,8 +113,55 @@ DFUI:NewMod("Tooltip", 1, function()
         end
         live=nil
     end
+    local setting, refreshing
+    local function refresh()
+        -- 让客户端按追加后的行数重排背景和血条，避免 Show 再次触发追加。
+        refreshing=true
+        GameTooltip:Show()
+        refreshing=nil
+    end
+    local function release()
+        watch=nil
+        releaseHealth()
+    end
+
+    -- A stationary cursor does not trigger SetUnit again when the hovered
+    -- unit gains, switches or loses its target. Keep ownership separate from HP.
+    local function updateTarget(initial)
+        local w=watch
+        if not w then return end
+        if GameTooltipTextLeft1:GetText()~=w.heading or not UnitExists(w.unit) or UnitName(w.unit)~=w.name
+            or (w.line and (w.line:GetText() or "")~=w.text)
+            or (not w.line and not initial and GameTooltip:NumLines()~=w.count) then
+            watch=nil
+            return
+        end
+        local name=setup.showTargetTarget and UnitExists(w.token) and UnitName(w.token) or nil
+        local hex=name and GetClassColorHex(w.token)
+        if name==w.target and hex==w.hex then return end
+        w.target,w.hex=name,hex
+        local text=name and string.format(DFUI.L("目标: %s"),"|cff"..hex..name.."|r") or ""
+        if w.line then
+            w.line:SetText(text)
+        elseif name then
+            GameTooltip:AddLine(text,.8,.8,.8)
+            local index=GameTooltip:NumLines()
+            w.line=index and _G["GameTooltipTextLeft"..index]
+            if not w.line or w.line:GetText()~=text then watch=nil return end
+        end
+        w.text=text
+        if not initial and GameTooltip:IsShown() then refresh() end
+    end
+    local changes=CreateFrame("Frame")
+    changes:RegisterEvent("PLAYER_TARGET_CHANGED")
+    changes:SetScript("OnEvent",function()
+        if watch and not setting and not refreshing then updateTarget() end
+    end)
     -- Unit and item tooltips share a frame. Only touch lines we still own.
-    HookScript(GameTooltip,"OnHide",release)
+    HookScript(GameTooltip,"OnHide",function()
+        release()
+        restoreScale()
+    end)
     HookScript(GameTooltip,"OnUpdate",function()
         if Setup.follow then
             local x,y=GetCursorPosition()
@@ -84,17 +169,23 @@ DFUI:NewMod("Tooltip", 1, function()
             GameTooltip:ClearAllPoints()
             GameTooltip:SetPoint("BOTTOMLEFT","UIParent","BOTTOMLEFT",x/scale+Setup.xOffset,y/scale+Setup.yOffset)
         end
-        if not live or GetTime()<live.next then return end
-        live.next=GetTime()+.15
+        if not watch and not live then return end
+        local now=GetTime()
+        if watch and now>=watch.next then
+            watch.next=now+.1
+            updateTarget()
+        end
+        if not live or now<live.next then return end
+        live.next=now+.15
         if not DFUI.Tweaks:On(25) or not UnitExists(live.unit) or UnitName(live.unit)~=live.name
             or GameTooltipTextLeft1:GetText()~=live.heading or live.line:GetText()~=live.text then
-            release()
+            releaseHealth()
             return
         end
         local text=healthText(live.unit) or ""
         if text~=live.text then live.text=text live.line:SetText(text) end
     end)
-    callbacks.unitDetails=function(value) if not value then release() end end
+    callbacks.unitDetails=function(value) if not value then releaseHealth() end end
     local function append(unit)
         release()
         if not unit or not UnitExists(unit) then return end
@@ -143,12 +234,9 @@ DFUI:NewMod("Tooltip", 1, function()
         end
 
         -- 显示目标的目标
-        if setup.showTargetTarget and UnitExists(unit .. 'target') then
-            local targetName = UnitName(unit .. 'target')
-            if targetName then
-                local hex = GetClassColorHex(unit .. 'target')
-                GameTooltip:AddLine(string.format(DFUI.L("目标: %s"),'|cff' .. hex .. targetName .. '|r'), 0.8, 0.8, 0.8)
-            end
+        if setup.showTargetTarget then
+            watch={unit=unit,token=unit.."target",name=name,heading=line:GetText(),next=0}
+            updateTarget(true)
         end
 
         -- 显示距离（需要 UnitXP 扩展）
@@ -159,14 +247,7 @@ DFUI:NewMod("Tooltip", 1, function()
                 GameTooltip:AddLine(string.format(DFUI.L("距离: %.1f 码"), dist), 0.6, 0.8, 1.0)
             end
         end
-
-    end
-    local setting, refreshing
-    local function refresh()
-        -- 让客户端按追加后的行数重排背景和血条，避免 Show 再次触发追加。
-        refreshing=true
-        GameTooltip:Show()
-        refreshing=nil
+        if watch then watch.count=GameTooltip:NumLines() end
     end
     DFUI.Tweaks:Before(GameTooltip,"SetUnit",function(_,unit) release() setting=unit end)
     DFUI.Tweaks:After(GameTooltip,"SetUnit",function(_,unit)
@@ -181,9 +262,12 @@ DFUI:NewMod("Tooltip", 1, function()
         if GameTooltip:NumLines()>before then refresh() end
     end)
 
-    callbacks.showTargetTarget = function() end
+    callbacks.showTargetTarget = function(value)
+        if watch and not value then updateTarget() watch=nil end
+    end
     callbacks.showDistance = function() end
 
     -- execute callbacks
     DFUI:NewCallbacks("Tooltip", callbacks)
+    if anchor then anchor:PrepareHUD() end
 end)

@@ -455,7 +455,10 @@ do
                 approx(preview.height,g.height) approx(preview.hitH,g.hitH)
                 approx(preview.castGap,g.castGap)
                 assert(math.abs(preview.castH-12)<=pixel+.0001 and math.abs(preview.icon-14)<=pixel+.0001)
-                assert(preview.raidCX+preview.mark/2<-preview.width/2-preview.icon/2)
+                for _,geom in ipairs({g,preview}) do
+                    local room=-geom.width/2-(geom.raidCX+geom.mark/2)
+                    assert(room+.0001>=geom.icon+2*pixel,"raid marker crowds the spell icon")
+                end
                 local oldName,oldKind=d.name,d.kind
                 d.name,d.kind,d.target,d.health.value="Ally","FRIENDLY_PLAYER",false,100
                 c.friendlyNameOnly,c.nameOnlyThrough=true,true

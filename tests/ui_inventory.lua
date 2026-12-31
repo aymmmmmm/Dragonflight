@@ -240,6 +240,37 @@ do
     I:Refresh()
     log("PASS: right-edge inventory survives close, scale change and reopen")
 end
+local function obstacle(x,y,width,height,scale)
+    local f=CreateFrame("Frame")
+    f:SetWidth(width/scale) f:SetHeight(height/scale)
+    function f:GetLeft() return x/scale end
+    function f:GetBottom() return y/scale end
+    function f:GetEffectiveScale() return UIParent:GetEffectiveScale()*scale end
+    return f
+end
+do
+    local target,side=TargetFrame,MultiBarRight
+    local original=DFUI.tempDB.Bags.inventoryScale
+    dofile("tests/panel_matrix.lua")(log,"pack avoidance",function(sw,sh)
+        TargetFrame=obstacle(sw-470,190,230,98,.85)
+        MultiBarRight=obstacle(sw-74,100,64,410,1.2)
+        for _,scale in ipairs({.6,1,1.3}) do
+            DFUI:SetTempDB("Bags","inventoryScale",scale)
+            I:Refresh()
+            local x,y=w.x*w.scale,(w.y-w.height)*w.scale
+            local right=x+w.width*w.scale
+            assert(right<=sw-82+.01 and (right<=sw-478+.01 or y>=296-.01))
+            assert(x>=19.99 and y>=87.99 and w.y*w.scale<=sh-31.99)
+            TargetFrame:Hide()
+            I:Refresh()
+            assert(math.abs(w.x*w.scale-x)<.01 and math.abs((w.y-w.height)*w.scale-y)<.01)
+            TargetFrame:Show()
+        end
+    end)
+    TargetFrame,MultiBarRight=target,side
+    DFUI:SetTempDB("Bags","inventoryScale",original)
+    I:Refresh()
+end
 local first=w.buttons.Bag1Item1
 local function expectCount(btn,n)
     local count=_G[btn:GetName().."Count"]
@@ -415,7 +446,21 @@ do
     local a=DFUI.tempDB.Assist
     local oldEvent,enabled,master,setting=event,a.enabled,a.masterOn,a.autoBag
     a.enabled,a.masterOn,a.autoBag=true,true,true
-    auto.MERCHANT_SHOW()
+    do
+        local target,right,left,shop=TargetFrame,MultiBarRight,MultiBarLeft,MerchantFrame
+        TargetFrame=obstacle(896,190,230,98,.85)
+        MultiBarRight=obstacle(1326,100,30,410,1.2)
+        MultiBarLeft=obstacle(1292,100,30,410,1.2)
+        MerchantFrame=obstacle(20,80,430,580,1)
+        auto.MERCHANT_SHOW()
+        I:Refresh()
+        assert(I:Shown() and I.autoOpened.merchant)
+        local x,y=w.x*w.scale,(w.y-w.height)*w.scale
+        assert(x>=458 and (w.x+w.width)*w.scale<=1284.01 and y>=295.99,
+            "merchant auto-open covered the shop, target or side actions")
+        TargetFrame,MultiBarRight,MultiBarLeft,MerchantFrame=target,right,left,shop
+        log("PASS: merchant pack avoidance with both side bars")
+    end
     auto.MAIL_SHOW()
     auto.MERCHANT_CLOSED()
     auto.MERCHANT_CLOSED()

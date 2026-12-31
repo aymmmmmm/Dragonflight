@@ -1369,9 +1369,10 @@ local function skillExtras(child)
     local learned=CreateFrame("Frame",nil,child)
     place(learned,"TOP",child,"TOP",0,-111,192,32)
     section(learned,0):SetText(DFUI.L("技能说明"))
-    local check=learned:CreateTexture(nil,"ARTWORK")
+    -- The learned tick belongs to the rank, even if the client has no description.
+    local check=child:CreateTexture(nil,"ARTWORK")
     check:SetTexture(recipe.."checkbox-check.tga")
-    place(check,"LEFT",learned,"TOPLEFT",0,20,16,16)
+    place(check,"LEFT",child,"TOP",-96,-91,16,16)
     local related=CreateFrame("Frame",nil,child)
     section(related,0):SetText(DFUI.L("相关技能"))
     local rows={}
@@ -1391,12 +1392,14 @@ local function skillExtras(child)
     local tip=caption(hint,32,24,156,"note")
     tip:SetText(DFUI.L("需营火或炉火"))
     child.dfRelated,child.dfCooking,child.dfLearned=related,hint,learned
-    return function(single,entries,cooking,y,view)
+    return function(single,entries,cooking,y,view,hasDescription)
+        check:Hide()
         related:Hide()
         learned:Hide()
         hint:Hide()
         if single then
-            learned:Show()
+            check:Show()
+            if hasDescription then learned:Show() else y=99 end
             local n=entries and table.getn(entries) or 0
             if n>0 then
                 y=y+12
@@ -2367,14 +2370,20 @@ DFUI:NewMod("Character", 5, function()
             place(cost,"TOP",child,"TOP",0,-y,186)
             if cost and cost:IsShown() then y=y+textHeight(cost)+10 end
             place(desc,"TOP",child,"TOP",0,-y,192)
+            local body=desc and desc:IsShown() and desc:GetText()
             if desc then
                 desc:SetJustifyH("LEFT")
                 -- SKILL_DESCRIPTION can leave a space for an empty skill type.
-                local body=desc:GetText()
                 if body and string.find(body,"^ +") then desc:SetText((string.gsub(body,"^ +",""))) end
+                -- Empty class descriptions can still contain "|cffffffff|r ".
+                -- Test the visible text without changing native warning colours.
+                if single and body then
+                    body=string.gsub(string.gsub(body,"|c%x%x%x%x%x%x%x%x",""),"|r","")
+                end
             end
             height=y+textHeight(desc)+6
-            height=extras(single,related[name],cooking and not purchase,height,detail:GetHeight())
+            height=extras(single,related[name],cooking and not purchase,height,detail:GetHeight(),
+                body and string.find(body,"%S"))
         else
             emptySkill:Show()
             child.dfAnalysis.help:SetHelp()

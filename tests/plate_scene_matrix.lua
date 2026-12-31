@@ -44,6 +44,18 @@ local function checkOutlines(legacy,pixel)
     end
     assert(n>=1 and (legacy or white==1))
 end
+local function checkCastIcon(g)
+    local heal,bar,mark
+    for i=1,P.nt do
+        local t=P.textures[i]
+        if t.path=="Interface\\Icons\\Spell_Holy_Heal02" then heal=t end
+        if t.path==DFUI.PlateSettings.media.."raidicons" then mark=t end
+        if t.previewW==g.width and t.previewH==g.castH then bar=t end
+    end
+    assert(heal and bar and mark)
+    assert(heal.previewX+heal.previewW+g.pixel<=bar.previewX+.0001,"cast icon overlaps preview bar")
+    assert(mark.previewX+mark.previewW+g.pixel<=heal.previewX+.0001,"raid marker overlaps cast icon")
+end
 local function check(pool,n)
     for j=1,n do
         local t=pool[j]
@@ -75,6 +87,7 @@ for _,size in ipairs({"1366x768","1920x1080","2560x1440","3440x1440"}) do
             assert(math.abs(g.pixel-pixel)<.0001 and math.abs(g.width-86)<=pixel)
             assert(math.abs(g.height-4)<=pixel and g.above and g.firstY>=g.nameTop)
             checkOutlines(false,pixel)
+            if key=="dragonflight" then checkCastIcon(g) end
             assert(P.nt>0 and P.nf>0 and P.factor>0)
             check(P.textures,P.nt) check(P.texts,P.nf)
             local k=size..key

@@ -1275,6 +1275,17 @@ do
         assert(bar.sa==0 and SkillDetailStatusBar.sa==0 and not fill:IsShown() and not bar.dfMax:IsShown())
         assert(text.content==DFUI.L("已学会"))
         assert(child.dfLearned:IsVisible() and child.dfRelated:IsVisible() and not child.dfCooking:IsShown())
+        local previous,top=SkillDetailDescriptionText:GetText(),child.dfRelated.y
+        for _,empty in ipairs({"   ","|cffffffff|r ","|cffffffff |r"}) do
+            SkillDetailDescriptionText:SetText(empty)
+            SkillFrame_UpdateSkills()
+            assert(not child.dfLearned:IsShown() and child.dfRelated:IsVisible() and child.dfRelated.y>top)
+            assert(text.content==DFUI.L("已学会"))
+        end
+        SkillDetailDescriptionText:SetText(previous)
+        SkillFrame_UpdateSkills()
+        assert(child.dfLearned:IsVisible() and child.dfRelated.y==top)
+        log("PASS: blank class description collapses without losing rank or related spells")
         assert(text.anchor=="LEFT" and text.x==33 and text.green==1)
         assert(not bar.dfShine:IsShown() and not bar.dfTrough:IsShown())
         -- A populated spellbook tab confirms a class proficiency at rank zero.

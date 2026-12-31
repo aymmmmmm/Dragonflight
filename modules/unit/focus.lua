@@ -833,11 +833,12 @@ DFUI:NewMod("Focus", 1, function()
     end
 
     -- ═══ H. 初始化 + callbacks ═══
-    if not DFUI_FRAMEPOS or not DFUI_FRAMEPOS["DFUIFocusFrame"] then
-        focusFrame:ClearAllPoints()
-        focusFrame:SetPoint("LEFT", UIParent, "LEFT", 10, 60)
-    end
     focusFrame:SetScale(DFUI:GetTempDB("Focus", "focusFrameScale") or 1)
+    if not DFUI_FRAMEPOS or not DFUI_FRAMEPOS["DFUIFocusFrame"] then
+        -- Legacy profiles without anchors use LEFT +10 for the 120-wide party
+        -- column. Leave it room at 150% and keep the offset in UIParent units.
+        DFUI:ApplyFramePos(focusFrame,{point="LEFT",ox=210,oy=60})
+    end
     ApplyDebuffLayout(DFUI:GetTempDB("Focus", "focusDebuffSize"))
     focusFrame:Hide()
 

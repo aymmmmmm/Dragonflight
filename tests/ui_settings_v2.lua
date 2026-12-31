@@ -929,4 +929,29 @@ do
     end
     log("PASS parent switches: nameplate, bags, stock, loot and assist reasons")
 end
+do
+    local old=SUPERWOW_VERSION
+    SUPERWOW_VERSION="1.5"
+    for visit=1,2 do
+        W:Open("诊断")
+        W:Open("SuperWoW")
+        for _,key in ipairs({"castTracking","macroExtend","spellLink","mouseoverCast","guidCombatText","enchantLink","chatBubbles"}) do
+            local id="SuperWoW."..key
+            local r,row=S.entries[id],assert(W.rows[id],id)
+            local input=assert(row.input,id)
+            assert(input==r.workspaceControl and input:GetParent()==row and input:IsShown(),id)
+            assert(r.widget~=input and r.widget:GetParent()~=row,id)
+            assert((not not input:GetChecked())==S:Values(r),id)
+        end
+    end
+    local r=S.entries["SuperWoW.castTracking"]
+    local before=S:Values(r)
+    r.workspaceControl:SetChecked(not before)
+    click(r.workspaceControl)
+    assert(S:Values(r)~=before and (not not r.widget:GetChecked())==S:Values(r))
+    S:Write(r.m,r.k,before)
+    assert((not not r.workspaceControl:GetChecked())==before)
+    SUPERWOW_VERSION=old
+    log("PASS: SuperWoW checkboxes stay inside workspace on first open, return and toggle")
+end
 log("PASS V2")

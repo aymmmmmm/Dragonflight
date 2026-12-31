@@ -113,10 +113,10 @@ HookScript = function(f, script, func)
     end)
 end
 
--- Only the two optional readouts consume these rectangles. Never move the
--- owners or store temporary avoidance coordinates in a player's layout.
-function DFUI.HUDBounds(f)
-    if not f or not f.IsVisible or not f:IsVisible() or not f.GetLeft or not f.GetBottom
+-- Never move the owners or store temporary avoidance coordinates in a player's
+-- layout. An automatic bag can reserve the target slot even before acquisition.
+function DFUI.HUDBounds(f,includeHidden)
+    if not f or not f.IsVisible or (not includeHidden and not f:IsVisible()) or not f.GetLeft or not f.GetBottom
         or not f.GetEffectiveScale or not f.GetWidth or not f.GetHeight then return end
     local x,y=f:GetLeft(),f:GetBottom()
     if not x or not y then return end

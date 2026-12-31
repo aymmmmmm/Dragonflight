@@ -12,6 +12,8 @@ add("返回原设置","Back to settings","返回原設定","Zurück zur Seite","
 add("仅为样例，前往设置","Sample only. Configure","僅為範例，前往設定","Nur Vorschau. Einstellen","Aperçu seul. Régler","Solo ejemplo. Configurar","Только пример. Настроить","예시입니다. 설정 열기")
 add("保存失败，已撤销本次调整。","Save failed. Changes reverted.","儲存失敗，已撤銷本次調整。","Speichern fehlgeschlagen. Änderungen rückgängig gemacht.","Échec de l’enregistrement. Modifications annulées.","No se pudo guardar. Cambios revertidos.","Сохранение не удалось. Изменения отменены.","저장하지 못해 변경 사항을 되돌렸습니다.")
 add("保存失败，配置已还原，界面未完全恢复，请重载。","Save failed. Settings restored. Reload the UI to restore the display.","儲存失敗，設定已還原，介面未完全恢復，請重載。","Speichern fehlgeschlagen. Einstellungen wiederhergestellt. Bitte das Interface neu laden.","Échec de l’enregistrement. Réglages rétablis. Rechargez l’interface.","No se pudo guardar. Ajustes restaurados. Recarga la interfaz.","Не удалось сохранить. Настройки восстановлены. Перезагрузите интерфейс.","저장 실패로 설정을 복원했습니다. 화면을 복원하려면 UI를 다시 불러오세요.")
+add("光标偏移","Cursor offset","游標偏移","Mausversatz","Décalage du curseur","Desplazamiento del cursor","Смещение от курсора","커서 간격")
+add("关闭跟随鼠标后使用固定位置","Turn off cursor tracking to use the fixed position","關閉跟隨滑鼠後使用固定位置","Feste Position bei deaktivierter Mausfolge","Position fixe si le suivi du curseur est désactivé","Posición fija al desactivar el seguimiento del cursor","Отключите слежение за курсором для фиксации","마우스 따라가기를 끄면 고정 위치 사용")
 add("基础","Basic","基礎","Basis","Base","Básico","Общее","기본")
 add("外观","Style","外觀","Stil","Style","Estilo","Стиль","외형")
 add("排列","Layout","排列","Raster","Grille","Diseño","Сетка","배치")

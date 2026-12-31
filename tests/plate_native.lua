@@ -926,9 +926,15 @@ do
     C:Set(key,spell,3000,"spell",nil,false,not SUPERWOW_VERSION)
     L:Refresh()
     local bar,g=d.combatCast,view.classic
+    local function checkCastIcon()
+        assert(bar.icon.rel==bar and bar.icon.to=="LEFT" and bar.icon.point=="RIGHT",
+            "cast progress can cover the spell icon")
+        assert(bar.icon.x<=-g.pixel and bar.icon.y==0 and bar.icon.w==g.icon and bar.icon.h==g.icon)
+        assert(bar.clock.to=="RIGHT")
+    end
     assert(g and bar.cast and d.visibleDebuffs==8 and g.points==2)
     assert(bar.w==g.width and bar.h==g.castH and bar.icon.w==g.icon)
-    assert(bar.icon.rel==bar and bar.icon.to=="LEFT" and bar.clock.to=="RIGHT")
+    checkCastIcon()
     assert(bar.y==view.health.y-g.height-g.castGap and bar.label.w<bar.w-g.icon)
     assert(view.hp.y<bar.y-bar.h and view.points[1].y>view.name.y)
     assert(d.combatIcons[1].anchorY>view.points[1].y and d.combatIcons[8].anchorY>d.combatIcons[1].anchorY)
@@ -937,6 +943,7 @@ do
     assert(view.arrowRise>0 and g.castGap>0)
     L:Animate(d,.2)
     assert(bar.w==view.width and scans==reads and bar.label.w==view.width-g.icon-4)
+    checkCastIcon()
     effects={} C:Clear(key) L:Refresh()
     assert(view.arrowRise<upper and not bar:IsShown() and not d.combatIcons[1]:IsShown())
     for i=1,5 do effects[i]={texture="new"..i,effect="newSpell"..i,stacks=1} end
@@ -952,6 +959,7 @@ do
     assert(g.important and bar.label:IsShown() and bar.icon.texture=="heal")
     assert(math.abs(g.castH-12)<=g.pixel and math.abs(g.icon-14)<=g.pixel)
     assert(bar.h==g.castH and bar.icon.w==g.icon)
+    checkCastIcon()
     target=nil L:Refresh()
     assert(not d.target and bar.label:IsShown() and g.important)
     style.castTargetOnly=true L:Refresh()
@@ -966,6 +974,7 @@ do
     style.castbar=true
     C:Set(key,heal,3000,"heal",2054,true,false)
     L:Refresh() assert(not g.important and bar.cast.channel and not bar.label:IsShown())
+    checkCastIcon()
     target="G1"
     C:Set(key,heal,3000,"heal",nil,false,true)
     style.importantCasts=false L:Refresh()

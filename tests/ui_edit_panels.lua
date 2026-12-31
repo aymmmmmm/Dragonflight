@@ -40,12 +40,36 @@ local function frame(id,w,h)
     function f:IsVisible() return self:IsShown() end
     return f
 end
-local samples={DFUI_GryphonContainer=true,DFUI_ComboPoints=true,InventorySample=true,TooltipSample=true,PlateSample=true}
+-- Use the real tooltip proxy. Model its stock bottom-right and editor top-left anchors.
+CONTAINER_OFFSET_X,CONTAINER_OFFSET_Y=44,68
+function GameTooltip_SetDefaultAnchor(t,parent)
+    t:SetOwner(parent,"ANCHOR_NONE")
+    t:SetPoint("BOTTOMRIGHT",UIParent,"BOTTOMRIGHT",-CONTAINER_OFFSET_X-13,CONTAINER_OFFSET_Y)
+    t.default=1
+end
+run("Tooltip")
+local tip=assert(DFUITooltipAnchor)
+function tip:GetPoint() return self.anchor,self.relative,self.point,self.x,self.y end
+function tip:GetEffectiveScale() return self:GetScale()*UIParent:GetEffectiveScale() end
+function tip:GetLeft()
+    if self.anchor=="BOTTOMRIGHT" then return 768*width/height/scale/self:GetScale()+self.x-self.w end
+    return self.x
+end
+function tip:GetRight() return self:GetLeft()+self.w end
+function tip:GetTop()
+    if self.anchor=="BOTTOMRIGHT" then return self.y+self.h end
+    return 768/scale/self:GetScale()+self.y
+end
+function tip:GetBottom() return self:GetTop()-self.h end
+function tip:IsVisible() return self:IsShown() end
+-- Cursor offsets only exist in follow mode. The fixed mode has its own gesture tests.
+DFUI:SetTempDB("Tooltip","toolTipMouse",true)
+local samples={DFUI_GryphonContainer=true,DFUI_ComboPoints=true,InventorySample=true,PlateSample=true}
 local bars={DFUI_MainBar="mainBar",MultiBarBottomLeft="multiBarOne",MultiBarBottomRight="multiBarTwo",
     MultiBarLeft="multiBarThree",MultiBarRight="multiBarFour",DFUI_PetBar="petbar",DFUI_ShapeshiftBar="shapeshift"}
 DFUI.PreviewBarLayout={}
 for id in pairs(panels) do
-    if not samples[id] then
+    if not samples[id] and id~="DFUITooltipAnchor" then
         local f=frame(id)
         if id=="Minimap" or id=="MainMenuBarBackpackButton" or id=="DFUIMicroMenuContainer" then
             f:SetPoint("TOPLEFT",UIParent,"TOPLEFT",990,-200)
