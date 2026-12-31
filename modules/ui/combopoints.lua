@@ -104,7 +104,7 @@ DFUI:NewMod("ComboPoints", 1, function()
         for i=1,5 do icons[i]=TEX_PATH..(i<=3 and "combo_full.blp" or "combo_empty.blp") end
         local function live() return frames[1]:IsVisible() end
         DFUI.hudParts:Bind({id="DFUI_ComboPoints",label="连击点",category=3,combo=true,f=container,
-            parent="DFUI_MainBar",live=live,
+            parent="DFUI_MainBar",live=live,settings="ComboPoints.color",
             fields={{"gap","图标间距",5,0,24}},
             apply=function(x,y,scale,v)
                 local step=POINT_SIZE+(v.gap or 5)

@@ -162,7 +162,8 @@ end
 do
 local relatedPage={
     ["队伍"]="小队光环",["宠物"]="宠物光环",["目标的目标"]="目标",["焦点"]="目标",
-    ["微型菜单"]="颜色与图标",
+    ["玩家光环"]="玩家",["目标光环"]="目标",["宠物光环"]="小型框体共用",
+    ["微型菜单"]="颜色与图标",["颜色与图标"]="动作条",["经验与声望"]="外观与字体",["连击点"]="战斗提示",
 }
 -- Keep a shortcut to deep inspector rows whose original tab is gone.
 local barShortcuts={{"Bars.hotkeyShow","快捷键文字"},{"Bars.macroShow","宏文字"},{"Bars.pagingShow","翻页按钮"}}
@@ -189,10 +190,9 @@ function W:PrepareHUD()
     self.hudPages,self.hudParent,self.catalog={},{},nil
     self.folders={}
     for _,folder in ipairs(folders) do
-        local visible={}
+        local visible,linksByPage={},{}
         for _,name in ipairs(folder) do
             local obj=self.objects[name]
-            local destination=name
             if obj and not obj.tab and name~="姓名板" then
                 obj.sourceGroups=obj.sourceGroups or obj.groups
                 local groups,links={},{}
@@ -213,12 +213,21 @@ function W:PrepareHUD()
                 if obj.picker then obj.picker:Hide() obj.picker=nil end
                 obj.groups=groups
                 if links[1] and not groups[1] and name~=folder[1] then
-                    destination=relatedPage[name] or folder[1]
-                    self.hudParent[name]=destination
+                    self.hudParent[name]=relatedPage[name] or folder[1]
                 end
-                for _,id in ipairs(links) do addLink(self.hudPages,destination,id) end
+                linksByPage[name]=links
             end
-            if name==destination then table.insert(visible,name) end
+            if not self.hudParent[name] then table.insert(visible,name) end
+        end
+        -- A preferred destination can itself be empty (pet auras, micro menu).
+        -- Resolve after filtering so a missing component keeps its own tab.
+        for _,name in ipairs(folder) do
+            local destination=self.hudParent[name] or name
+            if self.hudParent[destination] then
+                destination=self.hudParent[destination]
+                self.hudParent[name]=destination
+            end
+            for _,id in ipairs(linksByPage[name] or {}) do addLink(self.hudPages,destination,id) end
         end
         for _,name in ipairs(visible) do self.folders[name]=visible end
     end
@@ -292,6 +301,8 @@ function W:HUDLinks(name,y)
         end
         b.key=self.hudTargets[id] and id or nil
         if name=="战斗提示" and self:HUDTarget("Cooldowns.showText")==id then b.key="Cooldowns.showText" end
+        if name=="战斗与休息" and self:HUDTarget("Player.combatGlow")==id then b.key="Player.combatGlow" end
+        if name=="外观与字体" and self:HUDTarget("Xprep.showXpBar")==id then b.key="Xprep.showXpBar" end
         b.target=self.hudTargets[id] or id
         b.title=self.hudNames[id]
         if name=="战斗提示" and b.key then b.title=localized("冷却数字") end

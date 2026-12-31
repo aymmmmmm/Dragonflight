@@ -5800,6 +5800,10 @@ function E:SavePanelDraft(plate,edits)
     for _,v in ipairs(edits) do
         local id=v[1].."."..v[2]
         if self.panelBase[id]~=nil then
+            -- Mark personal choices only after every callback and layout check succeeded.
+            if settings.TrackGlobalLook and not DFUI.gui.Workspace.SameSnapshot(v[3],v[4]) then
+                settings:TrackGlobalLook(v[1],v[2])
+            end
             local ok,err=pcall(settings.Sync,settings,settings.entries[id])
             if not ok then DFUI:ReportError(id,err) end
         end
@@ -5833,7 +5837,10 @@ local function samplePrerequisite(scene,db,kind,mode)
     local key=scene.editKey
     -- All writes below must land on a private module overlay. Only overlay
     -- tables owned by the inspected object are available via rawget.
-    if kind=="Unit" and rawget(db,"Auras") then
+    if kind=="Unit" and mode==9 and key~="combatGlow" and not db.Player.combatGlow then
+        db.Player.combatGlow=true
+        return "Player.combatGlow"
+    elseif kind=="Unit" and rawget(db,"Auras") then
         local d,prefix=db.Auras,scene.units[mode]
         local page
         if not d.enabled then d.enabled=true page="Auras.enabled" end
@@ -6060,14 +6067,17 @@ end
 
 local function preview(scene,a,spec)
     DFUI.gui.PresetView:Clear(scene)
-    if spec.kind=="HUD" then DFUI.hudParts:Preview(scene,a) return end
+    scene.canvas:SetScript("OnUpdate",nil)
+    scene.canvas:SetAlpha(1)
+    if spec.kind=="HUD" then return DFUI.hudParts:Preview(scene,a) end
     local db=panelProfile(a,spec)
     local kind,mode=spec.kind,spec.mode
+    if a.id=="PlayerFrame" and (E.panelKey=="combatGlow" or E.panelKey=="glowAlpha" or E.panelKey=="glowSpeed") then
+        mode=9
+    end
     local _,class=UnitClass("player")
     scene.actorClass=class
     scene.profile,scene.kind,scene.mode,scene.editKey=db,kind,mode,E.panelKey
-    scene.canvas:SetScript("OnUpdate",nil)
-    scene.canvas:SetAlpha(1)
     local d,scale=scene.draw,1
     if kind=="Raid" and a.virtual then
         db.Raid=E:TeamDB(a)
@@ -6078,9 +6088,8 @@ local function preview(scene,a,spec)
     end
     local prerequisite=samplePrerequisite(scene,db,kind,mode)
     if kind=="BagButtons" then
-        scale=db.Bags.bagScale
-        scene.canvas:SetAlpha(db.Bags.bagAlpha)
-        for i=1,5 do d.tile(i*34,0,32,32,"Interface\\Icons\\INV_Misc_Bag_08") end
+        if not db.Bags.showBags then prerequisite="Bags.showBags" end
+        scene:BagButtons(db.Bags,0,0,1)
     elseif kind=="Xprep" and mode==5 then
         -- The shared static Xprep scene contains only the experience bar.
         local x,art=db.Xprep,DFUI.XprepArt
@@ -6116,9 +6125,19 @@ local function preview(scene,a,spec)
             scene.canvas:SetAlpha(db.Bars[scene.bars[mode].."Alpha"])
         elseif kind=="Map" then
             scene.canvas:SetAlpha(db.Map.mapAlpha)
+            if a.id=="MinimapTopPanel" and not db.Map.showTopPanel then
+                db.Map.showTopPanel=true
+                prerequisite="Map.showTopPanel"
+            end
         elseif kind=="Xprep" then
             local x=db.Xprep
-            x.showXpBar,x.showXpText,x.hoverXP=true,true,false
+            if not x.showXpBar then prerequisite="Xprep.showXpBar" end
+            x.showXpBar=true
+            if E.panelKey=="xpBarTextSize" and not x.showXpText then
+                x.showXpText=true
+                prerequisite=prerequisite or "Xprep.showXpText"
+            end
+            if x.hoverXP then mode=2 end
         elseif kind=="Bags" then scale=.32*db.Bags.inventoryScale
         elseif kind=="Loot" then scale=.28*db.Loot.scale end
         scene[kind](scene,mode)
@@ -6183,6 +6202,7 @@ function E:EditTab(row)
         or has("gap$") or has("limit$") or has("count$") or has("buttons$") or has("rows$")
         or has("aurax$") or has("aurasize$") or has("debuffsize$") or has("raidicon")
         or has("direction") or has("headerbelow") or has("powerside") or has("grow") then return "排列" end
+    if has("shadow$") or has("playerarrow$") or has("togglebags$") then return "外观" end
     if has("alpha") or has("opacity") or has("show") or has("hide") or has("glow") or has("portrait")
         or has("visibility") or has("empty") or has("style") or has("hover") or has("fade")
         or has("square") or has("darkmode") or has("bg$") or has("gryphoon$") then return "外观" end
@@ -6925,23 +6945,25 @@ end
 -- Geometry is layout-local. Existing preferences still use PanelEdits.
 local hotkeys=" Bars.hotkeyShow Bars.macroShow Cooldowns.showText Cooldowns.fontSize Bars.hotkeyFont Bars.hotkeyColour Bars.macroColour Bars.macroIcons Bars.reagentCount Bars.barsDarkMode Bars.barsColor Bars.highlightColor"
 local extra={
-    PlayerFrame="Player.textShow Player.textMaxShow Player.noPercent Player.combatGlow",
+    PlayerFrame="Player.textShow Player.textMaxShow Player.noPercent Player.combatGlow Player.glowSpeed Player.glowAlpha",
     TargetFrame="Target.textShow Target.textMaxShow Target.noPercent",
     PetFrame="Mini.noPetPercent Mini.miniPetTextMaxShow",
     TargetofTargetFrame="Mini.noTotPercent Mini.miniTotTextMaxShow",
     DFUIFocusFrame="Focus.focusShowDebuffs",
-    DFUI_BuffBar_Buffs="Auras.buffBarShowBuffs Auras.buffBarShowDebuffs Auras.buffBarShowWeapons Auras.buffBarTimerFontSize Auras.buffBarShowSpiral",
+    DFUI_BuffBar_Buffs="Auras.buffBarShowBuffs Auras.buffBarShowDebuffs Auras.buffBarShowWeapons Auras.buffBarTimerStyle Auras.buffBarTimerFontSize Auras.buffBarTimerInside Auras.buffBarShowSpiral",
     DFUI_MainBar="Bars.mainBarBG Bars.pagingShow Bars.multiBarOneShow Bars.multiBarTwoShow Bars.multiBarThreeShow Bars.multiBarFourShow"..hotkeys,
     MultiBarBottomLeft="Bars.multiBarOneShow"..hotkeys,MultiBarBottomRight="Bars.multiBarTwoShow"..hotkeys,
     MultiBarLeft="Bars.multiBarThreeShow"..hotkeys,MultiBarRight="Bars.multiBarFourShow"..hotkeys,
     DFUI_PetBar=hotkeys,DFUI_ShapeshiftBar=hotkeys,
     DFUI_GryphonContainer="Bars.altGryphoon Bars.flipGryphoon",
-    DFUICastbar="Cast.showIcon Cast.showSpell Cast.showTime Cast.setFillDirection",
+    DFUICastbar="Cast.showIcon Cast.showSpell Cast.showTime Cast.setFillDirection Cast.showShadow",
     DFUIRaidFrame="Raid.rangeAlpha Raid.buffLayout Raid.hidePower Raid.buffs Raid.debuffs",
-    Minimap="Map.mapSquare Map.alphaShadow Map.headerBelow",MinimapTopPanel="Map.headerBelow Map.showTopPanel",
-    DFUI_XPBar="Xprep.showXpText Xprep.hoverXP",DFUI_RepBar="Xprep.showRepText Xprep.hoverRep",
+    Minimap="Map.mapSquare Map.mapShadow Map.alphaShadow Map.headerBelow Map.showZoom Map.showSunMoon Map.playerArrow Map.mapDarkMode Map.mapColor",
+    MinimapTopPanel="Map.headerBelow Map.showTopPanel Map.topPanelFont",
+    DFUI_XPBar="Xprep.showXpBar Xprep.showXpText Xprep.hoverXP",DFUI_RepBar="Xprep.showRepText Xprep.hoverRep",
     ChatFrame1="Chat.showButtons Chat.dockStyle Chat.fadeChat",
-    MainMenuBarBackpackButton="Bags.showBags Bags.hoverShow"
+    DFUIMicroMenuContainer="Micro.switchColor Micro.microDarkMode Micro.microColor",
+    MainMenuBarBackpackButton="Bags.showBags Bags.hoverShow Bags.showToggle Bags.toggleBags Bags.bagDarkMode Bags.bagColor"
 }
 for i=1,4 do extra["PartyMemberFrame"..i]="Mini.noPartyPercent Mini.miniPartyTextMaxShow" end
 -- Only divert keys actually represented by a loaded component. Shared
@@ -7110,13 +7132,21 @@ function H:Preview(scene,a)
         d.fitBlock(0,0,0,0,292,104,.7)
         return
     end
+    local function setting(id) return E:PanelValue(a,id) end
     local z=value("scale")
-    if a.preview then a.preview(d,value,z)
+    if a.preview then a.preview(d,value,z,setting)
     elseif a.icons then
         local n,per,sz,gap=a.icons(a,value,z)
-        local path=a.texture
+        local style,font
+        if a.timer then style,font=a.timer(setting) end
         for i=0,n-1 do
-            d.tile(math.mod(i,per)*(sz+gap),-math.floor(i/per)*(sz+gap),sz,sz,path)
+            local x,y=math.mod(i,per)*(sz+gap),-math.floor(i/per)*(sz+gap)
+            d.tile(x,y,sz,sz,a.texture)
+            if style then
+                local t=d.text("",x,y,sz,sz,font)
+                t:SetText(DFUI.Typography.AuraTime(n-i+1,style,true))
+                DFUI.Typography.AuraColor(t,style)
+            end
         end
     else
         d.box(0,0,130*z,22*z,.35,.24,.1,.8)

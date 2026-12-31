@@ -42,6 +42,11 @@ end
 for _,name in ipairs({"下方动作条","侧边动作条","宠物与姿态","装饰与翻页","快捷键与宏","微型菜单","焦点","目标的目标","队伍","宠物"}) do
     assert(W.hudParent[name] and not W.folders[name],name)
 end
+for name,parent in pairs({["玩家光环"]="玩家",["目标光环"]="目标",["宠物光环"]="小型框体共用",
+    ["颜色与图标"]="动作条",["经验与声望"]="外观与字体",["连击点"]="战斗提示",
+    ["缩放与按钮"]="小地图",["背包按钮"]="背包"}) do
+    assert(W.hudParent[name]==parent and not W.folders[name],name)
+end
 local total=0
 for _,group in ipairs(W:DirectoryIndex()) do
     for _,item in ipairs(group) do
@@ -50,7 +55,7 @@ for _,group in ipairs(W:DirectoryIndex()) do
     end
 end
 assert(total==695 and total==W.catalog.total,total.." / "..W.catalog.total)
-assert(table.getn(keys)==242 and W.catalog.pages==80,W.catalog.pages)
+assert(table.getn(keys)==268 and W.catalog.pages==72,W.catalog.pages)
 print("PASS route ownership",table.getn(keys),n,plates,total)
 local function checkPage(name)
     W:Open(name)
@@ -71,9 +76,9 @@ for _,simple in ipairs({true,false}) do
         W.plateTab=i
         checkPage("完整姓名板")
     end
-    for _,name in ipairs({"下方动作条","侧边动作条","宠物与姿态","装饰与翻页","微型菜单","焦点"}) do
+    for name,parent in pairs(W.hudParent) do
         W:Open(name)
-        assert(W.current.name==W.hudParent[name] and present(W.hudLinks),name)
+        assert(not W.hudParent[parent] and W.current.name==parent and present(W.hudLinks),name)
     end
 end
 assert(W.SameSnapshot(baseline,DFUI.tempDB) and W.SameSnapshot(positions,DFUI_FRAMEPOS))
@@ -87,6 +92,13 @@ local function checkSelected(key)
     end
     error("wrong inspector line "..key)
 end
+for name,key in pairs({["战斗与休息"]="Player.combatGlow",["外观与字体"]="Xprep.showXpBar"}) do
+    W:Open(name)
+    click(checkLink(key))
+    checkSelected(key)
+    I:Close()
+    assert(W.current.name==name)
+end
 W:Open("动作条")
 for _,id in ipairs({"Bars.hotkeyShow","Bars.macroShow","Bars.pagingShow"}) do
     click(checkLink(id))
@@ -98,6 +110,20 @@ click(checkLink("MultiBarBottomRight"))
 assert(E.panelOwner.id=="MultiBarBottomRight")
 click(E.inspector.settings)
 assert(not I.mode and W.current.name=="动作条")
+-- A favorite from a removed tab opens the RGB channel and restores its origin.
+local tint="Micro.microColor"
+W:Search(tint)
+local saved=S:Favorite(tint)
+local result=assert(W.hudRows[tint])
+if not saved then click(result.star) end
+W:ExitSearch()
+W:Open("我的收藏")
+assert(present(W.hudRows[tint]))
+click(W.hudRows[tint].button)
+checkSelected(tint)
+I:Close()
+assert(W.current.name=="我的收藏")
+if not saved then click(W.hudRows[tint].star) end
 local key="Bars.multiBarTwoSpacing"
 W:Search(key)
 local row=assert(W.hudRows[key])
@@ -163,7 +189,12 @@ for _,res in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440}}) do
         screen(res[1],res[2],z)
         W:Clamp(4,4)
         checkPage("动作条")
-        checkPage("玩家光环")
+        checkPage("玩家")
+        checkPage("小型框体共用")
+        checkPage("小地图")
+        checkPage("背包")
+        checkPage("外观与字体")
+        checkPage("战斗提示")
         checkPage("完整姓名板")
     end
 end

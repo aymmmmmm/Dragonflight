@@ -443,7 +443,7 @@ DFUI:NewMod("Collector", 1, function()
     if DFUI.hudParts then
         local toggle,drawer=Setup.toggleButton,Setup.collector
         DFUI.hudParts:Bind({id="MapCollector",label="小地图按钮收纳",category=5,parent="Minimap",
-            live=function() return toggle:IsVisible() end,
+            settings="Collector.collectDarkMode",live=function() return toggle:IsVisible() end,
             fields={{"gap","图标间距",4,0,24},{"icon","按钮大小",24,12,48},
                 {"direction","展开方向",1,1,4,choices={1,2,3,4},labels={"←","→","↑","↓"}}},
             apply=function(x,y,s,v)
@@ -457,10 +457,11 @@ DFUI:NewMod("Collector", 1, function()
                 drawer:SetPoint(dock[1],toggle,dock[2],dock[3],dock[4])
                 if Setup.buttonOrder then Setup:RepositionAllButtons() end
             end,
-            preview=function(d,get,z)
+            preview=function(d,get,z,setting)
                 local dir,sz,step=get("direction"),get("icon")*z,(get("icon")+get("gap"))*z
                 local path=Setup.texpath.."dfui_collector_toggle.tga"
-                d.tile(-8*z,8*z,16*z,16*z,path)
+                local tint=1-setting("Collector.collectDarkMode")
+                d.tile(-8*z,8*z,16*z,16*z,path):SetVertexColor(tint,tint,tint)
                 for i=0,5 do
                     local a=(math.floor(i/3)+.5)*step+12*z
                     local b=(math.mod(i,3)-1)*step

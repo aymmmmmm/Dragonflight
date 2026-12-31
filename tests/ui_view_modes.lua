@@ -197,7 +197,15 @@ local function checkExtension(ready)
             n=n+1
             assert(W.routes[id].object==W.current and W.rows[id]:IsShown(),id)
             if ready then
-                assert(r.widget and W.rows[id].input==r.widget,id)
+                local row=W.rows[id]
+                if r.workspaceControl and type(S:Values(r))=="boolean" then
+                    -- When V2 owns the checkbox the legacy widget stays on its own page.
+                    assert(r.widget and row.input==r.workspaceControl and row.input~=r.widget,id)
+                    assert(row.input:GetParent()==row and row.input:IsShown(),id)
+                    assert((not not row.input:GetChecked())==S:Values(r),id)
+                else
+                    assert(r.widget and row.input==r.widget,id)
+                end
             else
                 assert(not W.rows[id].input and not W.rows[id].action:IsShown(),id)
                 assert(W.rows[id].hint:GetText()=="",id)

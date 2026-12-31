@@ -829,7 +829,7 @@ local function buildAuras(roots)
 
     -- Get timer style setting for a given prefix (player/target/pet/party)
     local function GetTimerStyle(prefix)
-        return DFUI:GetTempDB("Auras", prefix .. "TimerStyle") or "White + Red"
+        return layout(prefix .. "TimerStyle") or "White + Red"
     end
 
     local function GetTimerFontSize(prefix)
@@ -3387,9 +3387,12 @@ local function buildAuras(roots)
             DFUI.hudParts:Bind({
                 id=prefix..(harmful and "Debuffs" or "Buffs"),category=4,parent=parent,
                 title=DFUI.L(title).." · "..DFUI.L(label),short=label,page=visible,enhanced=party,
-                settings=(party and "Auras.partyEnhanced " or "")..visible.." "..timer.." "..key.."TimerFontSize "..key.."ShowSpiral",
+                settings=(party and "Auras.partyEnhanced " or "")..visible.." "..timer.." "..key.."TimerStyle "..key.."TimerFontSize "..key.."ShowSpiral",
                 fields={{"gap","图标间距",gap,0,24},{"per","每行图标数",per,1,16},{"limit","显示上限",16,1,16}},
                 live=function() return count()>0 end,grid=grid,baseline=offset,
+                timer=function(get)
+                    if get(timer) then return get(key.."TimerStyle"),get(key.."TimerFontSize") end
+                end,
                 texture=harmful and "Interface\\Icons\\Spell_Shadow_ShadowWordPain" or "Interface\\Icons\\Spell_Holy_WordFortitude",
                 icons=function(a,get,z) return get("limit"),get("per"),GetAuraSize(prefix)*z,get("gap") end,
                 apply=function(x,y,s,v)
@@ -3426,7 +3429,7 @@ local function buildAuras(roots)
             if changed("AuraX") or changed("AuraY") then positionUnit(prefix) end
             if changed("AuraSize") or changed("AuraSpacing") or changed("AurasPerRow") or changed("GrowRight")
                 or changed("Buffs") or changed("Debuffs") or changed("ShowBuffTimer") or changed("ShowDebuffTimer")
-                or changed("ShowSpiral") or changed("TimerFontSize") or changed("Enhanced") then
+                or changed("ShowSpiral") or changed("TimerFontSize") or changed("TimerStyle") or changed("Enhanced") then
                 refresh()
             end
         end

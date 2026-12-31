@@ -123,6 +123,42 @@ local function filterBags(enabled)
     f:Show()
     return f:GetText() or ""
 end
+-- The editor and the inventory sample share the live bar's atlas and spacing.
+function P:BagButtons(d,w,top,scale)
+    local money=DFUI.Inventory.art
+    local bag=DFUI.BagButtonArt
+    local b=30*d.bagScale*scale
+    local cy=top-b/2
+    local function decorate(t)
+        tint(t,d.bagColor,d.bagDarkMode)
+        t:SetAlpha(d.bagAlpha)
+    end
+    tile(w-b,top,b,b,money.."bigbag.blp"):SetAlpha(d.bagAlpha)
+    decorate(tile(w-b,top,b,b,money.."bagslotCutout.blp","OVERLAY"))
+    -- Small buttons stay at scale 1 when only the main backpack is resized.
+    local function slotLayer(cx,y,layer)
+        local size=bag.slotSize*scale
+        local t=tile(cx-size/2,cy+size/2,size,size,money.."bagslots2x.blp",layer)
+        local dx,dy=bag.Slot(t,295,y,28.5,28.5)
+        D.place(t,cx-size/2+dx*scale,cy+size/2+dy*scale,size,size)
+        decorate(t)
+    end
+    for i=1,(d.toggleBags and 4 or 0) do
+        local cx=w-b-(16+(i-.5)*30)*scale
+        slotLayer(cx,64,"BACKGROUND")
+        local pic=tile(cx,cy,1,1,nil)
+        local size=bag.Portrait(pic,"Interface\\Icons\\INV_Misc_Bag_10",bag.iconSize*scale)
+        D.place(pic,cx-size/2,cy+size/2,size,size)
+        pic:SetAlpha(d.bagAlpha)
+        slotLayer(cx,1,"OVERLAY")
+    end
+    if d.showToggle then
+        local s=d.bagScale*scale/1.8
+        local arrow=tile(w-b-19*s,cy+8.5*s,28*s,17*s,money.."expand.tga","OVERLAY")
+        if not d.toggleBags then arrow:SetTexCoord(1,0,0,1) end
+        decorate(arrow)
+    end
+end
 function P:Bags(mode)
     local d=(self.profile or DFUI.tempDB).Bags
     local bank=mode==2
@@ -184,41 +220,7 @@ function P:Bags(mode)
         label(({"126","41","20"})[i],x-31,-225,29,nil,"RIGHT",12)
         tile(x,-227,14,14,money..key..".tga")
     end
-    if d.showBags then
-        local bag=DFUI.BagButtonArt
-        local scale=.7/a
-        local b=30*d.bagScale*scale
-        local cy=-268-b/2
-        local function decorate(t)
-            tint(t,d.bagColor,d.bagDarkMode)
-            t:SetAlpha(d.bagAlpha)
-        end
-        tile(w-b,-268,b,b,money.."bigbag.blp"):SetAlpha(d.bagAlpha)
-        decorate(tile(w-b,-268,b,b,money.."bagslotCutout.blp","OVERLAY"))
-        -- Small buttons stay at scale 1 when only the main backpack is resized.
-        local function slotLayer(cx,y,layer)
-            local size=bag.slotSize*scale
-            local t=tile(cx-size/2,cy+size/2,size,size,money.."bagslots2x.blp",layer)
-            local dx,dy=bag.Slot(t,295,y,28.5,28.5)
-            D.place(t,cx-size/2+dx*scale,cy+size/2+dy*scale,size,size)
-            decorate(t)
-        end
-        for i=1,(d.toggleBags and 4 or 0) do
-            local cx=w-b-(16+(i-.5)*30)*scale
-            slotLayer(cx,64,"BACKGROUND")
-            local pic=tile(cx,cy,1,1,nil)
-            local size=bag.Portrait(pic,"Interface\\Icons\\INV_Misc_Bag_10",bag.iconSize*scale)
-            D.place(pic,cx-size/2,cy+size/2,size,size)
-            pic:SetAlpha(d.bagAlpha)
-            slotLayer(cx,1,"OVERLAY")
-        end
-        if d.showToggle then
-            local s=d.bagScale*scale/1.8
-            local arrow=tile(w-b-19*s,cy+8.5*s,28*s,17*s,money.."expand.tga","OVERLAY")
-            if not d.toggleBags then arrow:SetTexCoord(1,0,0,1) end
-            decorate(arrow)
-        end
-    end
+    if d.showBags then self:BagButtons(d,w,-268,.7/a) end
     return (DFUI.Inventory:External() and "Bagshui 接管  ·  " or "")..layout.."  ·  "..pct(a)..(not d.showBags and "  ·  按钮栏隐藏" or d.hoverShow and "  ·  模拟悬停" or "")
 end
 
