@@ -328,13 +328,13 @@ case("5 团队框体尺寸按 5% 一档，能保存",function()
     row=sizeRow()
     call(row.less,"OnClick","LeftButton")
     equal(sizeRow().def[5],100,"点一次减号")
-    -- 拖动滑条停在任意位置，都落在 5% 的档位上。滑轨 142 单位对应 50% 到 200%。
+    -- 拖动滑条停在任意位置，都落在 5% 的档位上。滑轨两端各留 4 个单位，有效宽度对应 50% 到 200%。
     local cursor=0
     GetCursorPosition=function() return cursor,0 end
     local function drag(n)
         row=sizeRow()
         function row:GetLeft() return 0 end
-        cursor=4+(n-50)*142/150
+        cursor=(4+(n-50)*(row:GetWidth()-8)/150)*row:GetEffectiveScale()
         call(row,"OnMouseDown","LeftButton")
         call(row,"OnMouseUp","LeftButton")
     end

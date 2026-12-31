@@ -17,7 +17,7 @@ local tiers={
         Auras.petDebuffs Auras.petShowBuffTimer Auras.petShowDebuffTimer Auras.petShowSpiral Auras.playerBuffs
         Auras.playerDebuffs Auras.playerShowBuffTimer Auras.playerShowDebuffTimer Auras.playerShowSpiral
         Auras.targetBuffs Auras.targetDebuffs Auras.targetShowBuffTimer Auras.targetShowDebuffTimer
-        Auras.targetShowSpiral Bags.hoverShow Bags.inventoryMode Bags.markNew Bags.mergeBank Bags.showBags
+        Auras.targetShowSpiral Bags.hoverShow Bags.inventoryMode Bags.markNew Bags.poisonClick Bags.mergeBank Bags.showBags
         Bars.altGryphoon Bars.hotkeyShow Bars.macroIcons Bars.macroShow Bars.multiBarFourShow Bars.multiBarOneShow
         Bars.multiBarThreeShow Bars.multiBarTwoShow Bars.pagingShow Bars.reagentCount Bars.showGryphoon Cast.showIcon
         Cast.showSpell Cast.showTime Character.showItemLevel Character.showItemRarity Chat.blizzardButtons
@@ -33,13 +33,13 @@ local tiers={
         Mini.noPartyPercent Mini.noPetPercent Mini.noTotPercent Nameplates.castbar Nameplates.classColor
         Nameplates.renderMode Player.classColor Player.combatGlow
         Player.frameHide Player.glowAlpha Player.glowSpeed Player.noPercent Player.restingAlpha Player.restingGlow
-        Player.restingSpeed Player.textMaxShow Player.textShow Raid.aggro Raid.buffLayout Raid.buffs Raid.combat
+        Player.restingSpeed Player.textMaxShow Player.textShow Raid.aggro Raid.buffLayout Raid.ownHots Raid.buffs Raid.combat
         Raid.compact Raid.debuffs Raid.dispel Raid.dragon Raid.greenHealth Raid.healDisplay Raid.hideParty
         Raid.hidePower Raid.partyMode Raid.pets Raid.prediction Raid.tracking Shield.shieldShowBar
         Shield.shieldShowText Shield.shieldTextFormat Shield.shieldTextShort Target.colorClass Target.colorReaction
         Target.noPercent Target.textMaxShow Target.textShow TargetCast.showBar Tooltip.showDistance
         Tooltip.showTargetTarget Tooltip.toolTipMouse Tooltip.unitDetails Ui.hideErrorMessage Ui.lowHpThreshold
-        Ui.lowHpWarn Ui.showPlates WorldMap.coordinates WorldMap.markers WorldMap.reveal WorldMap.windowed
+        Ui.lowHpWarn Ui.controlWarn Ui.showPlates WorldMap.coordinates WorldMap.markers WorldMap.reveal WorldMap.windowed
         Xprep.autoTrack Xprep.hoverRep Xprep.hoverXP Xprep.showRepOnGain Xprep.showRepText Xprep.showXpBar
         Xprep.showXpText full.dfui.attackMarker full.dfui.friendlyNameOnly full.dfui.importantCasts
         full.dfui.plateLayout full.dfui.prioritizeDebuffs full.nameplates.barcombatstate full.nameplates.enemyclassc

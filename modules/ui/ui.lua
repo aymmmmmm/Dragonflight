@@ -1,6 +1,7 @@
 DFUI:NewDefaults("Ui", {
     enabled = {true},
     hideErrorMessage = {false, "checkbox", nil, nil, "界面调整", 1, "隐藏顶部UI错误消息(例如'法术尚未准备好')", nil, nil},
+    controlWarn = {true, "checkbox", nil, nil, "界面调整", 6, "失控时显示蓝色侧边", "需要客户端支持 HasFullControl。乘坐航线、死亡或状态未知时不显示。"},
     lowHpWarn = {true, "checkbox", nil, nil, "界面调整", 2, "低血量时显示红色边框", nil, nil},
     lowHpThreshold = {70, "slider", {5, 95, 5}, "lowHpWarn", "界面调整", 3, "低血量警告的生命值阈值", nil, nil},
     cameraDistanceFactor = {3, "slider", {1, 5, 1}, nil, "界面调整", 4, "扩展最大镜头距离", nil, nil},
@@ -60,6 +61,53 @@ DFUI:NewMod("Ui", 5, function()
         else
             UIErrorsFrame:RegisterEvent("UI_ERROR_MESSAGE")
         end
+    end
+
+    local control
+    callbacks.controlWarn=function(value)
+        if control then
+            control:Hide()
+            control:UnregisterAllEvents()
+            control:SetScript("OnUpdate",nil)
+        end
+        if not value or type(HasFullControl)~="function" then return end
+        if not control then
+            control=CreateFrame("Frame",nil,UIParent)
+            DFUI.controlWarnFrame=control
+            control:SetFrameStrata("BACKGROUND")
+            control:SetAllPoints(UIParent)
+            control:EnableMouse(false)
+            control.edges={}
+            for i,side in ipairs({"LEFT","RIGHT"}) do
+                local edge=control:CreateTexture(nil,"BACKGROUND")
+                edge:SetTexture("Interface\\Buttons\\WHITE8X8")
+                edge:SetPoint("TOP"..side,control,"TOP"..side,0,0)
+                edge:SetPoint("BOTTOM"..side,control,"BOTTOM"..side,0,0)
+                edge:SetWidth(48)
+                edge:SetGradientAlpha("HORIZONTAL",.18,.55,1,i==1 and .75 or 0,.18,.55,1,i==1 and 0 or .75)
+                edge:Hide()
+                control.edges[i]=edge
+            end
+        end
+        local nextCheck=0
+        local function check()
+            local ok,full=pcall(HasFullControl)
+            local lost=ok and full==false and not UnitIsDeadOrGhost("player")
+                and not (UnitOnTaxi and UnitOnTaxi("player"))
+            if control.lost~=lost then
+                control.lost=lost
+                for _,edge in ipairs(control.edges) do if lost then edge:Show() else edge:Hide() end end
+            end
+            nextCheck=GetTime()+.1
+        end
+        control:RegisterEvent("PLAYER_LEAVING_WORLD")
+        control:RegisterEvent("PLAYER_ENTERING_WORLD")
+        control:SetScript("OnEvent",function()
+            if event=="PLAYER_LEAVING_WORLD" then control:Hide() else check() control:Show() end
+        end)
+        control:SetScript("OnUpdate",function() if GetTime()>=nextCheck then check() end end)
+        check()
+        control:Show()
     end
 
     callbacks.lowHpWarn = function(value)

@@ -983,9 +983,17 @@ do
     L:Refresh()
     if SUPERWOW_VERSION then
         assert(d.attackState=="attackMe" and view.attacker:IsShown() and view.attackShape.h>view.attackShape.w)
+        assert(view.attackG>view.attackR,"tank on me")
+        local original=style.onMeColor
+        style.onMeColor={.24,.48,.92}
+        L:Refresh()
+        assert(view.attackB==.92 and view.attackR==.24,"live custom color")
+        style.onMeColor=original
+        L:Refresh()
         assert(view.attacker.text==DFUI.PlateSettings:Text(locale,"attackMe") and g.important)
         who="G2" L:Refresh()
         assert(d.attackState=="attackOther" and view.attackShape.h<view.attackShape.w and bar.cast)
+        assert(view.attackR>view.attackG,"tank on other")
         who="friendly" L:Refresh() assert(not view.attacker:IsShown())
         who="" L:Refresh() assert(not view.attacker:IsShown())
         who=nil L:Refresh() assert(not view.attacker:IsShown() and not view.attackShape:IsShown())

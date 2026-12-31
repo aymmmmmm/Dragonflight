@@ -74,7 +74,7 @@ for id,g in pairs(W.routes) do
     total=total+1
     assert(g.object.name~=page.name,id)
 end
-assert(total==681 and table.getn(page.groups)==4)
+assert(total==684 and table.getn(page.groups)==4)
 for i,g in ipairs(page.groups) do
     assert(table.getn(g.ids)==({13,11,13,7})[i] and g.key==keys[i])
     assert(not g.links or g==font)

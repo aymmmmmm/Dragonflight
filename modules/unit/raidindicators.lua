@@ -480,7 +480,126 @@ function R:ArrangeIndicators(b,shown,n,harmful)
     end
 end
 
+-- A texture confirms presence only. Ownership comes from a cast, never the icon alone.
+local hotNames,hotIds,activeHots={},{},{}
+local function hot(icon,seconds,names,ids)
+    local info={path="interface\\icons\\"..icon,seconds=seconds}
+    for _,name in ipairs(names) do hotNames[name]=info end
+    for _,id in ipairs(ids) do hotIds[id]=info end
+end
+hot("spell_holy_renew",15,{"恢复","恢復","Renew","Erneuerung","Rénovation","Renovar","Обновление","소생"},
+    {139,6074,6075,6076,6077,6078,10927,10928,10929,25315})
+hot("spell_nature_rejuvenation",12,{"回春术","回春術","Rejuvenation","Verjüngung","Récupération","Rejuvenecimiento","Омоложение","회복"},
+    {774,1058,1430,2090,2091,3627,8910,9839,9840,9841,25299})
+hot("spell_nature_resistnature",21,{"愈合","癒合","Regrowth","Nachwachsen","Rétablissement","Recrecimiento","Восстановление","재생"},
+    {8936,8938,8939,8940,8941,9750,9856,9857,9858})
+
+local function clearTimers(b)
+    if b.hotSlots then
+        for _,icon in pairs(b.hotSlots) do icon.line:Hide() icon.label:Hide() end
+        b.hotSlots=nil
+    end
+end
+local function forget(b)
+    clearTimers(b)
+    activeHots[b]=nil
+end
+function R:ResetHots()
+    for b in pairs(activeHots) do forget(b) self.dirty[b]=true end
+end
+local function enabled()
+    return R.active and not R.preview and DFUI.tempDB.Raid.ownHots and N:LiveOption(55)
+end
+local function record(b,info,own,duration)
+    if not b or not info or not enabled() or not R:Valid(b) then return end
+    local entries=activeHots[b]
+    if not own then
+        if entries and entries[info.path] then entries[info.path]=nil R.dirty[b]=true end
+        return
+    end
+    local now=GetTime()
+    entries=entries or {}
+    local previous=entries[info.path]
+    if previous and previous.exact and not duration and now-previous.start<.4 then return end
+    entries[info.path]={start=now,duration=duration or info.seconds,exact=duration~=nil}
+    activeHots[b],R.dirty[b]=entries,true
+end
+function R:HotCast(caster,target,kind,id,duration)
+    local info=hotIds[id]
+    if not info or kind~="CAST" or not target or not self.membersByGuid then return end
+    local b=self.membersByGuid[target]
+    if not b then return end
+    local player=DFUI_Libs.libunitscan:Guid("player")
+    record(b,info,player and player==caster,duration)
+end
+function R:WatchHotAction()
+    return (class=="PRIEST" or class=="DRUID") and not self.hotEvents and enabled()
+end
+function R:IsHot(spell) return hotNames[spell]~=nil end
+function R:LocalHot(spell,name)
+    if self.hotEvents or not hotNames[spell] or not name or not self.membersByName then return end
+    local b=self.membersByName[name]
+    if b and not b.sameName and name~=UNKNOWN and name~=UNKNOWNOBJECT then record(b,hotNames[spell],true) end
+end
+local function timer(b,i,entry,now)
+    local t=b.buffs[i]
+    if not t:IsShown() or not t.raidPath then return end
+    local slot=t.hotSlot
+    if not slot then
+        slot={line=b.front:CreateTexture(nil,"OVERLAY"),label=b.front:CreateFontString(nil,"OVERLAY")}
+        t.hotSlot=slot
+        slot.line:SetTexture(.3,1,.54,1)
+        slot.line:SetHeight(2)
+        slot.line:SetPoint("BOTTOMLEFT",t,"BOTTOMLEFT",0,0)
+        slot.label:SetPoint("CENTER",t,"CENTER",0,0)
+    end
+    local width=t:GetWidth()
+    local left=math.max(0,entry.start+entry.duration-now)
+    if width>=11 or width>=7 and left<=9 then
+        slot.line:Hide()
+        local seconds=math.ceil(left)
+        -- Use the raid icon style. Leave room for two digits on narrow icons.
+        local size=math.min(DFUI.Typography.style.stack.size,seconds>9 and math.floor(width*.8) or width)
+        if slot.size~=size then
+            DFUI.Typography.Apply(slot.label,"stack",nil,nil,size)
+            slot.size=size
+        end
+        if slot.seconds~=seconds then
+            slot.seconds=seconds
+            slot.label:SetText(seconds)
+        end
+        slot.label:Show()
+    else
+        slot.label:Hide()
+        slot.line:SetWidth(math.max(1,width*left/entry.duration))
+        slot.line:Show()
+    end
+    b.hotSlots=b.hotSlots or {}
+    b.hotSlots[entry]=slot
+end
+local nextHot=0
+function R:TickHots(now)
+    if not next(activeHots) or now<nextHot then return end
+    nextHot=now+.2
+    for b,entries in pairs(activeHots) do
+        if not enabled() or not self:Valid(b) or not UnitIsConnected(b.unit) or UnitIsDeadOrGhost(b.unit) then
+            forget(b)
+            self.dirty[b]=true
+        else
+            for path,e in pairs(entries) do
+                if now>=e.start+e.duration or not e.index and now-e.start>.8 then
+                    entries[path]=nil
+                    self.dirty[b]=true
+                elseif e.index then timer(b,e.index,e,now)
+                else self.dirty[b]=true end
+            end
+            if not next(entries) then forget(b) end
+        end
+    end
+end
+
 function R:Clear(b)
+    forget(b)
     b.hp.raidTinted,b.mp.raidTinted=nil,nil
     showRules(b)
     b.auraSlots,b.readyStatus=nil,nil
@@ -550,6 +669,14 @@ function R:Auras(b)
     local dragon=b.layout and b.layout.dragon
     local debuffs=dragon and DFUI.tempDB.Raid.debuffs
     local hits,names,seen
+    local entries=activeHots[b]
+    if entries then
+        clearTimers(b)
+        if not enabled() or not self:Valid(b) or not UnitIsConnected(u) or fallen(u) then
+            forget(b)
+            entries=nil
+        end
+    end
     if u and self:Valid(b) and UnitIsConnected(u) and not fallen(u) then
         if self.watch and (not UnitIsVisible or UnitIsVisible(u)) then
             hits=spareMatches or {}
@@ -584,16 +711,37 @@ function R:Auras(b)
             end
         end
         local whitelist=N:LiveOption(55) and next(buffs)
-        if whitelist or names then
-            -- Keep UnitBuff order. Distinct auras may use the same icon.
+        if entries then
+            for _,entry in pairs(entries) do entry.index=nil end
+        end
+        if whitelist or names or entries then
+            -- A tracked HoT takes one of the existing six slots. Keep other buffs in UnitBuff order.
+            local waiting=entries and {}
+            local count=0
             for i=1,32 do
                 local path=UnitBuff(u,i)
                 if not path then break end
                 if names then readAura(b,hits,i,path) end
-                if whitelist and n<6 and buffs[string.lower(path)] then
+                local key=(whitelist or entries) and string.lower(path)
+                local entry=entries and entries[key]
+                if entry and not entry.index then
                     n=n+1
+                    entry.index=n
                     auraIcon(b.buffs[n],path)
-                    if n==6 and not names then break end
+                elseif whitelist and buffs[key] and count<6 then
+                    count=count+1
+                    if waiting then waiting[count]=path
+                    else
+                        n=n+1
+                        auraIcon(b.buffs[n],path)
+                        if n==6 and not names then break end
+                    end
+                end
+            end
+            if waiting then
+                for i=1,math.min(count,6-n) do
+                    n=n+1
+                    auraIcon(b.buffs[n],waiting[i])
                 end
             end
         end
@@ -601,6 +749,16 @@ function R:Auras(b)
     if hits or b.auraCache or b.dots then showRules(b,hits) end
     if hits or seen then spareMatches=recycle(hits or seen) end
     self:ArrangeIndicators(b,shown,n,harmful)
+    if entries then
+        local now=GetTime()
+        for path,e in pairs(entries) do
+            if e.index and now<e.start+e.duration then
+                e.seen=true
+                timer(b,e.index,e,now)
+            elseif e.seen or now-e.start>.8 then entries[path]=nil end
+        end
+        if not next(entries) then forget(b) end
+    end
     for i=shown+1,table.getn(b.dispels) do
         if b.dispels[i]:IsShown() then b.dispels[i]:Hide() end
     end

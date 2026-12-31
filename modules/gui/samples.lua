@@ -445,6 +445,11 @@ function P:Raid(mode)
         end
         hint="第 "..group.." 小队  ·  "..hint
     end
+    if self.editKey=="ownHots" then
+        -- Show a sample duration without starting a real raid timer.
+        local state=not d.buffs and "增益已关闭" or d.ownHots and "8s" or "已关闭"
+        hint=DFUI.L("我的持续治疗倒计时").." · "..DFUI.L(state).."  ·  "..hint
+    end
     if example then
         if self.editKey=="buffLayout" or self.editKey=="buffs" or self.editKey=="dispel" then
             local mode=d.buffs and (d.buffLayout or "完整优先") or "增益已关闭"

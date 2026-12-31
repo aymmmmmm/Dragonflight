@@ -68,7 +68,7 @@ for id,r in pairs(S.entries) do
     end
 end
 -- The optional final-second cooldown setting is not present on every branch.
-local expected=680+(DFUI.defaults.Cooldowns.lastSecondTenths and 1 or 0)
+local expected=683+(DFUI.defaults.Cooldowns.lastSecondTenths and 1 or 0)
 assert(total>=expected and plates>=116 and options>50,"entries "..total.." plates "..plates.." options "..options)
 for _,w in ipairs(frames) do
     if w.kind=="FontString" then noHan(w:GetText(),"initial panel") end

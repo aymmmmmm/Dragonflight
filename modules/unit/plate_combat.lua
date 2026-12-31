@@ -3,6 +3,15 @@ local P,C,D=DFUI_Libs.libnameplate,DFUI_Libs.libcast,DFUI_Libs.libdebuff
 local tapped={.5,.5,.5,.8}
 local priority=DFUI_Libs.plateData
 
+local tankMe,tankOther={.24,.87,.49},{1,.31,.25}
+function P:AttackColor(c,state)
+    local me=state=="attackMe"
+    local key=me and "onMeColor" or "onOtherColor"
+    local rgb,base=c[key],DFUI.PlateSettings.keys[key].default
+    if rgb and (rgb[1]~=base[1] or rgb[2]~=base[2] or rgb[3]~=base[3]) then return rgb end
+    return me and tankMe or tankOther
+end
+
 local function combatState(d,c)
     local unit=d.unit
     if not UnitAffectingCombat("player") or not UnitAffectingCombat(unit)
@@ -19,6 +28,7 @@ local function combatState(d,c)
             d.attackState=me and "attackMe" or "attackOther"
         end
         if casting then return "castingColor" end
+        if c.attackMarker and not d.attackState then return end
         if me then
             if c.stateOnMe then return "onMeColor" end
         elseif c.stateOnOther then return "onOtherColor" end
@@ -38,8 +48,10 @@ function P:CombatColors(d,c)
         or not UnitAffectingCombat or not UnitCanAssist or not UnitIsUnit or not UnitIsPlayer then
         return nil,gray
     end
+    if gray and c.attackMarker then return nil,gray end
     local key=combatState(d,c)
     local rgb=key and c[key]
+    if d.attackState and (key=="onMeColor" or key=="onOtherColor") then rgb=self:AttackColor(c,d.attackState) end
     local color
     if rgb then
         color=d.combatColor or {}

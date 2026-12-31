@@ -227,8 +227,8 @@ local function auditSettings()
             end
         end
     end
-    assert(modules>=64 and active+hidden>=453)
-    if allModules then assert(active>=453 and hidden==0) end
+    assert(modules>=64 and active+hidden>=456)
+    if allModules then assert(active>=456 and hidden==0) end
     log("PASS: switches, rendered settings, intentionally hidden settings",modules,active,hidden)
     return modules+active+hidden,hidden
 end
@@ -903,7 +903,7 @@ local function topicTests()
     end
     local raidRows=0
     for _,r in pairs(S.entries) do if r.raidPage then raidRows=raidRows+1 end end
-    assert(raidRows==38 and total==indexed-fullCount-raidRows-2-1-hiddenCount,"missing topic assignment: "..total.." raid "..raidRows)
+    assert(raidRows==39 and total==indexed-fullCount-raidRows-2-1-hiddenCount,"missing topic assignment: "..total.." raid "..raidRows)
     base:SelectTab(8)
     local bags=S.topicPage
     for i,id in ipairs({"Assist.autoSell","Assist.autoRepair","ItemCompare.enableItemCompare"}) do

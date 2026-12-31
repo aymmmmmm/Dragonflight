@@ -95,6 +95,8 @@ option("Raid","combat",false,"团队指示器","战斗中显示红色边框")
 option("Raid", "feedback", true, "团队指示器", "战斗反馈数字")
 option("Raid", "dispel", true, "团队指示器", "显示可驱散效果","checkbox",nil,nil,"只显示你的职业能驱散的类型。")
 option("Raid", "buffs", true, "团队指示器", "按职业显示重要增益","checkbox",nil,nil,"只显示为你的职业预设的增益，不能自选。")
+option("Raid","ownHots",true,"团队指示器","我的持续治疗倒计时","checkbox",nil,"buffs",
+    "团框显示自己施放的恢复、回春术和愈合的预计剩余时间。小图标用短条，来源或目标不明时隐藏。")
 option("Raid","buffLayout","完整优先","团队指示器","增益排布","dropdown",{"完整优先","姓名优先"},"buffs",
     "完整优先保留最多六个增益。姓名优先在空间不足时收起部分增益。两种方式都保留可驱散提示。")
 option("Raid", "aggro", true, "团队指示器", "成员被攻击提示")

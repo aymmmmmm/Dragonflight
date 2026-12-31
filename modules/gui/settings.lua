@@ -44,6 +44,9 @@ local tags = {
     ["Map.trackCycle"]="追踪技能 采集追踪 采矿 采药",
     ["Chat.history"]="聊天记录 聊天历史",
     ["WorldMap.reveal"]="地图全开 地图迷雾 地图探索",
+    ["Ui.controlWarn"]="失控 控制 恐惧 蓝边",
+    ["Bags.poisonClick"]="盗贼 毒药 上毒 主手 副手",
+    ["Raid.ownHots"]="持续治疗 HOT 回春 愈合 恢复 倒计时",
     ["Ui.lowHpWarn"]="残血 低血量 红屏 屏幕发红",
     ["Ui.hideErrorMessage"]="屏幕红字 错误红字",
     ["Mini.totFrameScale"]="目标的目标头像 tot",
@@ -308,7 +311,7 @@ for id,src in ipairs(DFUI.Tweaks.sources) do
 end
 local bagKeys={
     ["Bags.inventoryMode"]=true,["Bags.inventoryScale"]=true,["Bags.mergeBank"]=true,
-    ["Bags.markNew"]=true,["Items.bagSearch"]=true,["Items.bagRightClick"]=true,["Assist.autoBag"]=true,
+    ["Bags.markNew"]=true,["Bags.poisonClick"]=true,["Items.bagSearch"]=true,["Items.bagRightClick"]=true,["Assist.autoBag"]=true,
 }
 local tipKeys={itemDetails=true,stockDetails=true,professionDetails=true}
 local warning=DFUI.Typography.orange
@@ -1289,7 +1292,7 @@ function S:ModeReason(m,k)
         if k~="hidePower" and DFUI:GetTempDB("Raid","hidePower") then return "请先取消勾选「隐藏资源条」" end
     elseif m=="Bags" and k=="bagAlpha" and DFUI:GetTempDB("Bags","hoverShow") then
         return "仅悬停显示时，按钮固定为不透明"
-    elseif m=="Bags" and (k=="mergeBank" or k=="markNew") and DFUI:GetTempDB("Bags","inventoryMode")=="独立" then
+    elseif m=="Bags" and (k=="mergeBank" or k=="markNew" or k=="poisonClick") and DFUI:GetTempDB("Bags","inventoryMode")=="独立" then
         return "背包布局为「独立」时不生效"
     elseif m=="Bags" and k=="mergeBank" and not DFUI:GetTempDB("Bank","enabled") then
         return "需启用「银行」模块"
@@ -1429,7 +1432,7 @@ function S:Prerequisite(r)
     elseif r.tab==17 and S:Blocked(r) then return "Assist.enabled"
     elseif r.id=="Bags.bagAlpha" and S:ModeReason(r.m,r.k) then return "Bags.hoverShow"
     elseif r.id=="Items.stockDetails" and S:ModeReason(r.m,r.k) then return "Bags.rememberStock"
-    elseif (r.id=="Bags.mergeBank" or r.id=="Bags.markNew") and S:ModeReason(r.m,r.k) then
+    elseif (r.id=="Bags.mergeBank" or r.id=="Bags.markNew" or r.id=="Bags.poisonClick") and S:ModeReason(r.m,r.k) then
         return DFUI:GetTempDB("Bags","inventoryMode")=="独立" and "Bags.inventoryMode" or "Bank.enabled"
     elseif r.tab~=4 and S.entries[r.m..".enabled"] and not r.widget and not r.pendingKind then return r.m..".enabled"
     elseif r.tab==17 and r.k~="masterOn" and not DFUI:GetTempDB("Assist","masterOn") then return "Assist.masterOn"

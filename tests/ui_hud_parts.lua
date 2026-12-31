@@ -118,9 +118,11 @@ for _,id in ipairs(required) do
     local a=byId[id]
     selectPart(a)
     drag(a)
+    if a.enhanced then assert(E.prefs.panel["Auras.partyEnhanced"]==nil) end
     local z=a.value.scale
     arg1=1 fire(a.hit,"OnMouseWheel")
     assert(a.value.scale>z,id.." wheel")
+    if a.enhanced then assert(E.prefs.panel["Auras.partyEnhanced"]==nil) end
     for _,def in ipairs(a.fields or {}) do
         local key="HUD."..a.id.."."..def[1]
         local previous=E:PanelValue(a,key)
@@ -190,7 +192,7 @@ adjust(a,"per",1)
 assert(debuffs[1].y==detached)
 selectPart(byId.partyBuffs)
 adjust(byId.partyBuffs,"per",3)
-assert(E.prefs.panel["Auras.partyEnhanced"] and not DFUI.tempDB.Auras.partyEnhanced)
+assert(E.prefs.panel["Auras.partyEnhanced"]==nil and not DFUI.tempDB.Auras.partyEnhanced)
 E:Undo()
 assert(not E.prefs.panel["Auras.partyEnhanced"])
 save()
@@ -479,7 +481,9 @@ do
     E:Key("RIGHT")
     local px=E.pixel
     save()
-    assert(DFUI.tempDB.Auras.partyEnhanced)
+    assert(DFUI.tempDB.Auras.partyEnhanced==false)
+    -- Explicitly opt in after saving. The stored geometry now takes effect.
+    DFUI:SetTempDB("Auras","partyEnhanced",true)
     DFUI.RefreshPartyAuras()
     for i=1,4 do
         local list=icons(_G["DFUI_PartyAuras"..i])
@@ -487,13 +491,52 @@ do
         assert(math.abs(list[3].y-list[1].y)==list[1].w+7,"gap "..i)
         assert(math.abs(list[1].x-px)<.001,"offset "..i)
     end
+    I:Open("editor")
+    selectPart(group)
+    adjust(group,"per",3)
+    assert(E.prefs.panel["Auras.partyEnhanced"]==nil)
+    save()
+    assert(DFUI.tempDB.Auras.partyEnhanced==true)
     local current=E:CurrentLibrary()
     H:Replay({})
     assert(group.value.x==0 and not group.value.per)
     H:Replay(current)
-    assert(group.value.x~=0 and group.value.per==2)
+    assert(group.value.x~=0 and group.value.per==3)
     H:Replay({meta={parts={partyBuffs={x=1,y=2,scale=1,gap=-2,per=0,limit=100000}}}})
     assert(not group.value.per and not group.value.gap and not group.value.limit)
     H:Replay(current)
-    print("PASS all four party rows, enhanced mode commit, profile replay, invalid saved geometry")
+    print("PASS all four party rows, explicit enhanced mode opt-in, profile replay, invalid saved geometry")
+end
+
+
+-- Saving and loading a legacy slot must not suppress action buttons or
+-- change portraits. Both missing and explicitly conflicting keys matter.
+do
+    I:Open("editor")
+    local main="DFUI_MainBar"
+    local before=E.prefs.Raid
+    local art=E.prefs.Bars.showGryphoon
+    local current={x=0,y=0,scale=1,visibility=2,empty=3,buttons=8}
+    E.meta.parts[main]=current E.original.parts[main]=current
+    local player={x=0,y=0,scale=1,portrait=3}
+    E.meta.parts.PlayerFrame=player E.original.parts.PlayerFrame=player
+    local slot=E:CopyLayout()
+    assert(not slot.options.Bars and not slot.meta.parts[main] and not slot.meta.parts.PlayerFrame)
+    for _,key in ipairs({"pets","hideParty","partyMode","headers","compact","smartCenter","combineGroups"}) do
+        assert(slot.options.Raid[key]==nil,key)
+        slot.options.Raid[key]=not before[key]
+    end
+    slot.options.Bars={showGryphoon=not art}
+    slot.meta.parts[main]={x=0,y=0,scale=1,visibility=4,empty=2,buttons=1}
+    slot.meta.parts.partyBuffs={x=12,y=-4,scale=.95,gap=6,limit=1}
+    slot.items={}
+    assert(E:Load(slot,true))
+    local bar=E.meta.parts[main]
+    assert(bar.visibility==2 and bar.buttons==8 and bar.empty==3 and E.meta.parts.PlayerFrame.portrait==3)
+    assert(E.meta.parts.partyBuffs.x==12 and E.meta.parts.partyBuffs.gap==6 and E.meta.parts.partyBuffs.limit==4)
+    assert(E.prefs.Bars.showGryphoon==art and E.meta.parts[main]~=current)
+    for k,v in pairs(E.basePrefs.Raid) do assert(E.prefs.Raid[k]==v,k) end
+    assert(slot.meta.parts[main].visibility==4 and not next(E.prefs.panel))
+    I:Close()
+    print("PASS legacy slots transfer geometry without action, party or portrait changes")
 end

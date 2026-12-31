@@ -56,7 +56,9 @@ local function incoming(msg,who) emit("CHAT_MSG_ADDON","HealComm",msg,"PARTY",wh
 local synchronous,retarget
 local actionScan={}
 function actionScan:SetAction(slot) self.slot=slot end
-function actionScan:GetLine() if self.slot==17 then return "Flash","" end end
+function actionScan:GetLine()
+    if self.slot==17 then return "Flash","" elseif self.slot==18 then return "Renew","" end
+end
 function GetActionText() end
 function IsCurrentAction(slot) return slot==17 end
 local function castInput()
@@ -555,6 +557,33 @@ check("action slot synchronous and delayed START use the current self-cast flag"
     local other=L:UnitGetIncomingHeals("party1")
     emit("SPELLCAST_STOP")
     assert(a==3 and not b and c==7 and selfHeal==800 and other==800 and table.getn(sent)==4)
+end)
+check("own HoTs bind the completed cast and discard rejected or stale attempts",function()
+    reset()
+    local R,seen=DFUI.Raid,{}
+    function R:WatchHotAction() return true end
+    function R:IsHot(name) return name=="Renew" end
+    function R:LocalHot(name,target) table.insert(seen,name.."/"..target) end
+    CastSpellByName("Renew","party1")
+    emit("SPELLCAST_STOP")
+    CastSpellByName("Regrowth","party2")
+    emit("SPELLCAST_START","Regrowth",2000)
+    names.target="Me"
+    emit("SPELLCAST_STOP")
+    names.target="Tank"
+    CastSpellByName("Rejuvenation","party1")
+    emit("SPELLCAST_FAILED")
+    emit("SPELLCAST_STOP")
+    CastSpellByName("Renew","party1")
+    now=now+2
+    emit("SPELLCAST_STOP")
+    synchronous="SPELLCAST_STOP"
+    UseAction(18,nil,true)
+    synchronous=nil
+    UseAction(18)
+    emit("SPELLCAST_STOP")
+    R.WatchHotAction,R.IsHot,R.LocalHot=nil,nil,nil
+    assert(table.concat(seen,",")=="Renew/Tank,Regrowth/Rogue,Renew/Me,Renew/Tank",table.concat(seen,","))
 end)
 check("player death before health and delayed stop",function()
     reset()

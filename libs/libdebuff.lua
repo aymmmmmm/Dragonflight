@@ -18,9 +18,9 @@ end
 
 local libdebuff = CreateFrame('Frame', 'DFUI_DebuffScanner', UIParent)
 local scanner
-local function notify(fn,a,b,c,d,e)
+local function notify(fn,a,b,c,d,e,f)
     if fn then
-        local ok,err=pcall(fn,a,b,c,d,e)
+        local ok,err=pcall(fn,a,b,c,d,e,f)
         if not ok then DFUI:ReportError("Auras",err) end
     end
 end
@@ -383,6 +383,7 @@ local function onExactAura()
     if not id or not DFUI_Libs.libunitscan.GuidValue(guid) or type(ms)~="number" or ms<=0 or ms>=86400000 then return end
     local name,rank=DFUI_Libs.libcast.SpellInfo(id)
     notify(libdebuff.onExactAura,guid,id,ms/1000,name,caster)
+    if DFUI.Raid then notify(DFUI.Raid.HotCast,DFUI.Raid,caster,guid,"CAST",id,ms/1000) end
     libdebuff:CastEffect(guid,caster,id,name,rank,ms/1000,true)
 end
 

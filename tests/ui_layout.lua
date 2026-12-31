@@ -449,6 +449,9 @@ do
     fire(f,"OnUpdate")
     assert(f.ohFrame:IsShown() and f.mhFrame:IsShown())
     fire(f,"OnEvent",nil,nil,"START_AUTOREPEAT_SPELL")
+    fire(f,"OnEvent",nil,nil,"ITEM_LOCK_CHANGED")
+    assert(not f.rangedFrame:IsShown())
+    fire(f,"OnEvent","Your Auto Shot hits",nil,"CHAT_MSG_SPELL_SELF_DAMAGE")
     now=104.8
     fire(f,"OnUpdate")
     assert(f.rangedFrame:IsShown() and not f.mhFrame:IsShown() and not f.ohFrame:IsShown())

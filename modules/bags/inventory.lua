@@ -8,6 +8,7 @@ DFUI:NewDefaults("Bags", {
     mergeBank={true,"checkbox",nil,nil,"物品窗口",12,"在银行显示合并窗口"},
     markNew={true,"checkbox",nil,nil,"物品窗口",13,"标记数量增加的物品"},
     rememberStock={true,"checkbox",nil,nil,"物品窗口",14,"保存各角色的背包与银行快照","取消勾选会清除当前角色已记录的背包与银行物品。"},
+    poisonClick={false,"checkbox",nil,nil,"物品窗口",16,"盗贼快捷上毒","组合或分类背包中，Shift＋左键给主手上毒，Shift＋右键给副手上毒。毒药不再用这两个组合键拆分。"},
     inventoryScale={1,"slider",{0.6,1.3,0.05},nil,"物品窗口",15,"物品窗口缩放"},
 })
 function I:External()

@@ -1771,7 +1771,7 @@ function E:ResumeMoves()
             if now~=v then I:Say("配置已变化，请取消后重新打开编辑器。") return end
         end
     end
-    if p and self:Load(p.layout,nil,p.panel) then
+    if p and self:Load(p.layout,nil,p.panel,true) then
         self.lib,self.pending,self.paused=p.lib,p.pending,nil
         self:Refresh()
     end
@@ -3660,7 +3660,10 @@ local function portable(a,v)
         value=v.value,height=v.height,grid=v.grid,gap=v.gap,cols=v.cols}
 end
 function E:CopyLayout(initial,onlyChanged)
-    local d={items={},meta=copy(initial and self.original or self.meta),options=self:OptionCopy(initial,initial or onlyChanged)}
+    -- Only the in-memory combat pause carries explicit, unfinished setting edits.
+    local meta=copy(initial and self.original or self.meta)
+    if not onlyChanged then self:LayoutGeometry(meta) end
+    local d={items={},meta=meta,options=self:OptionCopy(initial,initial or onlyChanged,not onlyChanged)}
     for _,a in ipairs(self.items) do
         if ((initial or onlyChanged) and a.dirty and changed(a)) or (not initial and not onlyChanged and a.w>1 and a.h>1 and
             (a.dirty or a.chat or a.f:IsVisible() or DFUI_FRAMEPOS[a.id]) and (a.f~=DFUIRaidFrame or a.dirty or self.raid==0)) then
@@ -3700,10 +3703,10 @@ local function validate(a,v)
     end
     return true
 end
-function E:Load(d,preview,panel)
+function E:Load(d,preview,panel,resuming)
     if type(d)~="table" or type(d.items)~="table" then return end
     local count=self:Check()
-    if not self:MergeOptions(d.options,false) then I:Say("布局参数已失效。") return end
+    if not self:MergeOptions(d.options,false,resuming) then I:Say("布局参数已失效。") return end
     if count>0 or not same(self.meta,self.original) or not same(self.prefs,self.basePrefs) then I:Say("请先保存或撤销当前调整。") return end
     for id,v in pairs(d.items) do
         local a=self.byId[id]
@@ -3711,7 +3714,8 @@ function E:Load(d,preview,panel)
     end
     local s=capture()
     self.meta=validMeta(d.meta) self.linked=next(self.meta.group)~=nil
-    self:MergeOptions(d.options,true)
+    if not resuming then self:LayoutGeometry(self.meta,self.original) end
+    self:MergeOptions(d.options,true,resuming)
     if panel then self.prefs.panel=copy(panel) end
     local loaded=self.prefs self.prefs=s.prefs
     self:ApplyOptions(loaded)
@@ -4201,10 +4205,25 @@ function E:CloneOptions(src)
     for mod,v in pairs(src) do t[mod]=clone(v) end
     return t
 end
-function E:MergeOptions(src,apply)
+-- Older slots include switches such as pets, partyMode and showGryphoon.
+-- A portable layout may supply dimensions and arrangement only. Project both
+-- directions so a legacy slot cannot replace a current preference by omission.
+local portableFields={Raid={"width","height","gap","rows","flow","scale"},Mini={"partyFrameScale"}}
+function E:LayoutGeometry(meta,current)
+    meta.parts=DFUI.hudParts:LayoutGeometry(meta.parts,current and current.parts)
+    local grid={}
+    for _,key in ipairs(portableFields.Raid) do
+        grid[key]=meta.partyGrid and meta.partyGrid[key]
+    end
+    for _,key in ipairs({"compact","headers","smartCenter"}) do
+        if current and current.partyGrid then grid[key]=current.partyGrid[key] end
+    end
+    meta.partyGrid=next(grid) and grid or nil
+end
+function E:MergeOptions(src,apply,resuming)
     if src==nil then return true end
     if type(src)~="table" then return end
-    for mod,keys in pairs(fields) do
+    for mod,keys in pairs((not apply or resuming) and fields or portableFields) do
         local v=src[mod]
         if v~=nil then
             if type(v)~="table" then return end
@@ -4230,9 +4249,9 @@ function E:OptionEdits(edits)
     end
     return edits
 end
-function E:OptionCopy(initial,delta)
+function E:OptionCopy(initial,delta,portable)
     local out={}
-    for mod,keys in pairs(fields) do
+    for mod,keys in pairs(portable and portableFields or fields) do
         local v={}
         for _,k in ipairs(keys) do
             if not delta or self.basePrefs[mod][k]~=self.prefs[mod][k] then
@@ -4779,8 +4798,6 @@ function E:PartyStyle(grid)
     end
     local before=self:Checkpoint()
     self.prefs.Raid.partyMode=grid
-    self.prefs.Raid.hideParty=self.basePrefs.Raid.hideParty
-    if grid and not self.basePrefs.Raid.partyMode then self.prefs.Raid.hideParty=true end
     self:Party(true,true)
     self:Complete(before)
 end
@@ -6711,7 +6728,7 @@ function E:ShowEditPanel(a,top,spec)
         for _,row in ipairs(p.sections[p.tab]) do if row.keys[2] then hint="点行名展开，左右箭头调整整组" break end end
         if spec.kind=="Plate" then hint="保存后请在设置页确认姓名板改动" end
         if a.part then hint="拖动调整位置，滚轮缩放" end
-        if a.enhanced and self.prefs.panel["Auras.partyEnhanced"] then hint="自定义排列将启用增强小队光环" end
+        if a.enhanced and not DFUI:GetTempDB("Auras","partyEnhanced") then hint="开启增强小队光环后生效" end
         local page=preview(p.scene,a,spec)
         if not canAdjust and external then hint="外部插件控制 · 只读" page=nil end
         p.guide.page=page
@@ -6760,6 +6777,26 @@ local function equal(a,b)
     if a.x~=b.x or a.y~=b.y or a.scale~=b.scale then return false end
     for k in pairs(ranges) do if a[k]~=b[k] then return false end end
     return true
+end
+function H:LayoutGeometry(parts,current)
+    local out={}
+    -- Start with the current appearance and visibility, including entries
+    -- absent from the incoming slot. Never copy these from another layout.
+    for id,v in pairs(current or {}) do
+        local t=self:Copy(origin)
+        for _,k in ipairs({"portrait","visibility","empty","buttons","alpha","font","limit"}) do
+            t[k]=v[k]
+        end
+        if not equal(t,origin) then out[id]=t end
+    end
+    for id,v in pairs(parts or {}) do
+        local t=out[id] or self:Copy(origin)
+        for _,k in ipairs({"x","y","scale","per","gap","icon","width","height","direction"}) do
+            t[k]=v[k]
+        end
+        if not equal(t,origin) then out[id]=t end
+    end
+    return out
 end
 function H:Changed(a)
     if a.party and not E.single then
@@ -7024,7 +7061,6 @@ function H:Panels(frames,labels)
     if not E.panelSpecs then return end
     E.hudFields={}
     local targets=self:SettingsTargets(frames,labels)
-    E.panelBase["Auras.partyEnhanced"]=DFUI:GetTempDB("Auras","partyEnhanced")
     for _,a in ipairs(E.items) do
         if self.roots[a.id] then
             a.hudRoot=true
@@ -7106,16 +7142,9 @@ local function store(a,x,y,z)
     if equal(t,origin) then t=nil end
     E.meta.parts[a.id]=t
 end
--- Custom party rows use the existing enhanced layout. Stage the switch in
--- the same undo record as the gesture that first needs those rows.
-local function enableParty(a)
-    if a.enhanced and E.panelBase["Auras.partyEnhanced"]==false and not E.prefs.panel["Auras.partyEnhanced"] then
-        E.prefs.panel["Auras.partyEnhanced"]=true
-        if E.drag then E:PreviewLayout() end
-    end
-end
+-- A layout can be prepared while enhanced party auras are off.
+-- Store geometry only. The settings page owns the feature switch.
 function H:Set(a,r,v)
-    enableParty(a)
     if r.switch then
         local show=v~=4
         if show==E.panelBase[r.switch] then E.prefs.panel[r.switch]=nil else E.prefs.panel[r.switch]=show end
@@ -7165,7 +7194,6 @@ function H:Move(s,dx,dy,precise)
     end
     local x,y=v.x+dx,v.y+dy+s.baseY
     if not precise then x,y=round(x),round(y) end
-    enableParty(a)
     if a.combo then
         local id="ComboPoints.yOffset"
         local range=DFUI.defaults.ComboPoints.yOffset[3]
@@ -7186,7 +7214,6 @@ function H:Wheel(a,delta)
     local z=clamp(round(v.scale*20+delta)/20,.5,2)
     if z==v.scale then return end
     local s=E:Checkpoint()
-    enableParty(a)
     store(a,v.x,v.y,z)
     E:Complete(s)
 end

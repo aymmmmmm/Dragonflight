@@ -70,7 +70,7 @@ local enUS = {
 
     -- interface
     ["uiAttackBar"]   = "Attack Swing Timer",
-    ["uiAttackBarDesc"]= "Main / off-hand + ranged swing timer bars. Press Ctrl+Shift+Alt to enter Edit Mode.",
+    ["uiAttackBarDesc"]= "Adjusts both hands for haste. Ranged timing starts on a confirmed shot. Press Ctrl+Shift+Alt to enter Edit Mode.",
     ["uiQuickMark"]   = "Quick Mark",
     ["uiQuickMarkDesc"]= "Double-click the target frame to open a radial raid-marker wheel.",
     ["uiCombatAlert"] = "Combat Banner",
@@ -189,7 +189,7 @@ local zhCN = {
 
     -- interface
     ["uiAttackBar"]   = "攻击计时条",
-    ["uiAttackBarDesc"]= "显示主手、副手和远程攻击计时条。按 Ctrl+Shift+Alt 进入编辑模式后可移动计时条。",
+    ["uiAttackBarDesc"]= "主副手按攻速调整进度，远程确认射击后计时。按 Ctrl+Shift+Alt 进入编辑模式后可移动计时条。",
     ["uiQuickMark"]   = "快速标记",
     ["uiQuickMarkDesc"]= "双击目标框打开径向团队标记轮盘。",
     ["uiCombatAlert"] = "战斗状态提示",

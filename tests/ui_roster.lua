@@ -488,10 +488,14 @@ assert(E.raid==25 and not E.party)
 click(E.layoutButton) click(E.actions[1].btn)
 assert(E.prefs.Raid.width==83)
 E:Commit() assert(not I.mode and db.width==83 and not next(DFUI_FRAMEPOS))
+local oldHide=db.hideParty
+db.hideParty=false
 open() E:Party(true,true) click(E.pick[1][2])
+assert(E.prefs.Raid.hideParty==false)
 click(E.sliders[1].less)
 E:Change(75,90) E:Commit()
-assert(not I.mode and db.width==83 and db.partyMode)
+assert(not I.mode and db.width==83 and db.partyMode and db.hideParty==false)
+db.hideParty=oldHide
 near(DFUI_FRAMEPOS.DFUIPartyGrid.ox,75)
 assert(not DFUI_FRAMEPOS.DFUIRaidFrame)
 assert(E:PartyOptions().width==81)

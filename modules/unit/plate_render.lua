@@ -501,11 +501,12 @@ local function attackMarker(d,v,c)
         label:SetFont(v.path,math.min(DFUI.Typography.style.alert.size,v.fontSize),"OUTLINE")
         v.attackKey=nil
     end
-    if v.attackKey~=state then
+    local color=P:AttackColor(c,state)
+    if v.attackKey~=state or v.attackR~=color[1] or v.attackG~=color[2] or v.attackB~=color[3] then
+        v.attackR,v.attackG,v.attackB=color[1],color[2],color[3]
         v.attackKey=state
         label:SetText(settings:Text(GetLocale(),state))
-        local color=me and DFUI.Typography.gold or DFUI.Typography.orange
-        label:SetTextColor(unpack(color))
+        label:SetTextColor(color[1],color[2],color[3])
         v.attackShape:SetTexture(color[1],color[2],color[3],1)
         size(v.attackShape,me and 4 or 8,me and 8 or 4)
     end

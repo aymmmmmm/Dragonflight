@@ -57,7 +57,7 @@ def main():
         cases = []
         for lang in (LANGS if args.matrix else ["zhCN"]):
             for toc in manifests:
-                cases.extend([("expedition", lang, toc), ("presets", lang, toc), ("class_hints", lang, toc)])
+                cases.extend([("expedition", lang, toc), ("presets", lang, toc), ("class_hints", lang, toc), ("combat_additions", lang, toc)])
                 if (addon / "tests/p0_storage.lua").is_file():
                     cases.append(("p0_storage", lang, toc))
             for font in (FONTS if args.matrix else ["1.0"]):

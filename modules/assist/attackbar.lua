@@ -2,7 +2,7 @@
 -- DFUI.Assist  --  Attack Bar Module (Dual-Wield + Ranged)
 -- Melee: SP_SwingTimer / VGAttackBar landing-time model
 -- Ranged: KallyoAutoShot / Quiver / YaHT approach:
---   ITEM_LOCK_CHANGED for shot detection (ammo consumed),
+--   Only use an ammo change to refine the timestamp of a confirmed shot.
 --   UnitRangedDamage("player") for speed (includes all haste).
 ----------------------------------------------------------------------
 
@@ -39,7 +39,7 @@ local art = {
 }
 DFUI.Assist.AttackBarArt = art
 local SHOT_DEDUP_WINDOW  = 0.4
-local lastCastEndTime    = 0
+
 
 local cachedMHLink = nil
 local cachedOHLink = nil
@@ -70,7 +70,8 @@ local RANGED_PATTERNS = {
     "Shoot Bow", "弓射击",
     "Shoot Crossbow", "弩射击",
     "Shoot Gun", "枪械射击",
-    "Your Throw", "投掷",
+    "Your Throw", "投掷", "Your Shoot ", "你的射击",
+    "Automatischer Schuss", "Tir automatique", "Disparo automático", "Автоматическая стрельба", "자동 사격", "自動射擊",
 }
 local function DetectRangedType(msg)
     if not msg then return nil end
@@ -93,11 +94,6 @@ do
     DFUI.Assist.extraPattern = buildGS(SPELLEXTRAATTACKSSELF) or buildGS(SPELLEXTRAATTACKSOTHER)
 end
 
--- Consumable flag: CHAT_MSG_SPELL_SELF_BUFF fires before ITEM_LOCK_CHANGED
--- for potions/food etc. We use this to filter non-shot lock changes.
-local isConsumableItem = false
-
--- 与玩家施法条保持相同的图层顺序。亮点直接锚到填充末端，随宽度移动。
 local function CreateBarRow(row, r, g, b)
     row:SetWidth(BAR_WIDTH)
     row.bg = row:CreateTexture(nil, "BACKGROUND")
@@ -293,8 +289,7 @@ function DFUI.Assist.ResetAttackBarState()
     s.autoRepeatActive  = false
     s.isCasting          = false
     s.lastRangedShotTime = 0
-    isConsumableItem    = false
-    lastCastEndTime     = 0
+    s.ammoAt,s.ammoCount,s.ammoLink,s.castAt=nil,nil,nil,nil
 end
 
 ----------------------------------------------------------------------
@@ -383,14 +378,34 @@ end
 -- Ranged swing handler
 -- Based on proven techniques from KallyoAutoShot, Quiver, and YaHT:
 -- Always use UnitRangedDamage("player") for speed (includes all haste).
--- Detection via ITEM_LOCK_CHANGED (ranged) or combat log.
+-- A bag change cannot start the clock on its own.
 ----------------------------------------------------------------------
 
-local function HandleRangedSwing(f)
-    local state = DFUI.Assist.AttackBarState
-    local now   = GetTime()
+local function SampleAmmo(state)
+    if not state.autoRepeatActive or not GetInventoryItemCount then return end
+    local slot=GetInventorySlotInfo("AmmoSlot")
+    if not slot then return end
+    local link=GetInventoryItemLink("player",slot)
+    local count=GetInventoryItemCount("player",slot)
+    if link and state.ammoLink==link and type(count)=="number" and state.ammoCount==count+1
+        and not state.isCasting then state.ammoAt=GetTime()
+    elseif link~=state.ammoLink or count~=state.ammoCount then state.ammoAt=nil end
+    state.ammoCount,state.ammoLink=count,link
+end
 
-    if now - state.lastRangedShotTime < SHOT_DEDUP_WINDOW then return end
+local function HandleRangedSwing(f,cast)
+    local state = DFUI.Assist.AttackBarState
+    if not state.autoRepeatActive then return end
+    local now=GetTime()
+    if cast then state.castAt=now
+    elseif state.castAt and now-state.castAt<math.max(.8,state.rangedSpeed) then return
+    elseif state.ammoAt and now-state.ammoAt<.75 then now=state.ammoAt end
+    state.ammoAt=nil
+    -- A projectile may land much later than its launch, or arrive before
+    -- the previous flight time would predict when closing on the target.
+    local gap=now-state.lastRangedShotTime
+    if state.isRangedAttacking and (gap<SHOT_DEDUP_WINDOW
+        or not cast and gap<state.rangedSpeed*.65) then return end
 
     local speed = GetRangedSpeed()
     if speed <= 0 then return end
@@ -434,12 +449,14 @@ local function HandleHasteChange()
            and state.mhLandsAt > now then
             local timeLeft = (state.mhLandsAt - now) / (oldMH / state.mhSpeed)
             state.mhLandsAt = now + timeLeft
+            state.mhStart = state.mhLandsAt-state.mhSpeed
         end
 
         if oldOH > 0 and state.ohSpeed > 0 and oldOH ~= state.ohSpeed
-           and state.ohLandsAt > now then
+           and state.ohLandsAt > now and state.ohLandsAt < now+999999 then
             local timeLeft = (state.ohLandsAt - now) / (oldOH / state.ohSpeed)
             state.ohLandsAt = now + timeLeft
+            state.ohStart = state.ohLandsAt-state.ohSpeed
         end
     end
 
@@ -451,6 +468,7 @@ local function HandleHasteChange()
             local timeLeft = (state.rangedLandsAt - now) / (oldRanged / newRanged)
             state.rangedSpeed   = newRanged
             state.rangedLandsAt = now + timeLeft
+            state.rangedStart = state.rangedLandsAt-newRanged
         end
     end
 end
@@ -573,6 +591,15 @@ function DFUI.Assist.CreateAttackBar()
         self:RegisterEvent("START_AUTOREPEAT_SPELL")
         self:RegisterEvent("STOP_AUTOREPEAT_SPELL")
         self:RegisterEvent("ITEM_LOCK_CHANGED")
+        self:RegisterEvent("BAG_UPDATE")
+        pcall(self.RegisterEvent,self,"UNIT_ATTACK_SPEED")
+        pcall(self.RegisterEvent,self,"UNIT_RANGEDDAMAGE")
+        if not self.shotListener then
+            self.shotListener=DFUI_Libs.libcast:Listen(function(caster,target,kind,id)
+                if f.watching and kind=="CAST" and (id==75 or id==5019 or id==2764)
+                    and caster and caster==DFUI_Libs.libunitscan:Guid("player") then HandleRangedSwing(f,true) end
+            end)
+        end
         self:RegisterEvent("SPELLCAST_STOP")
         self:RegisterEvent("SPELLCAST_START")
         self:RegisterEvent("SPELLCAST_FAILED")
@@ -624,27 +651,11 @@ function DFUI.Assist.CreateAttackBar()
                 end
             end
 
-        -- ITEM_LOCK_CHANGED: fires when ammo is consumed (ranged shot).
-        elseif event == "ITEM_LOCK_CHANGED" then
-            if state.autoRepeatActive then
-                if not isConsumableItem then
-                    local now = GetTime()
-                    local isBarReady = not state.isRangedAttacking
-                                       or now >= state.rangedLandsAt - 0.1
-                    local isPostCast = (now - lastCastEndTime) < 1.0
-                    if isBarReady or isPostCast then
-                        HandleRangedSwing(f)
-                    end
-                end
-                isConsumableItem = false
-            end
+        elseif event=="BAG_UPDATE" or event=="ITEM_LOCK_CHANGED" then
+            SampleAmmo(state)
 
-        -- SPELLCAST_STOP: fires when any spell finishes casting.
         elseif event == "SPELLCAST_STOP" then
-            if state.autoRepeatActive then
-                state.isCasting = false
-                lastCastEndTime = GetTime()
-            end
+            state.isCasting = false
 
         elseif event == "SPELLCAST_START" then
             if state.autoRepeatActive then
@@ -656,9 +667,6 @@ function DFUI.Assist.CreateAttackBar()
             state.isCasting = false
 
         -- Buff gain / loss → haste tracking + extra-attack detection
-        -- Also sets consumable flag for ITEM_LOCK_CHANGED filtering:
-        -- CHAT_MSG_SPELL_SELF_BUFF fires BEFORE ITEM_LOCK_CHANGED
-        -- when using potions/food/consumables.
         elseif event == "CHAT_MSG_SPELL_SELF_BUFF"
             or event == "CHAT_MSG_SPELL_PERIODIC_SELF_BUFFS" then
             if arg1 then
@@ -668,10 +676,6 @@ function DFUI.Assist.CreateAttackBar()
                     state.extraAttacks = state.extraAttacks + 1
                 elseif string.find(arg1, "Fury of Forgewright") then
                     state.extraAttacks = state.extraAttacks + 2
-                else
-                    if state.autoRepeatActive then
-                        isConsumableItem = true
-                    end
                 end
             end
             HandleHasteChange()
@@ -690,23 +694,28 @@ function DFUI.Assist.CreateAttackBar()
 
         -- Auto-repeat started (Auto Shot)
         elseif event == "START_AUTOREPEAT_SPELL" then
-            state.autoRepeatActive = true
-            local speed = GetRangedSpeed()
-            if speed > 0 then
-                HandleRangedSwing(f)
+            if not state.autoRepeatActive then
+                state.autoRepeatActive=true
+                state.ammoAt,state.ammoCount,state.ammoLink=nil,nil,nil
+                SampleAmmo(state)
             end
 
         -- Auto-repeat stopped
         elseif event == "STOP_AUTOREPEAT_SPELL" then
             state.autoRepeatActive = false
+            state.castAt,state.ammoAt=nil,nil
             state.isRangedAttacking = false
             state.isCasting = false
             f.rangedFrame:Hide()
             ApplyBarLayout(f)
 
+        elseif event=="UNIT_ATTACK_SPEED" or event=="UNIT_RANGEDDAMAGE" then
+            if arg1=="player" then HandleHasteChange() end
+
         -- Weapon swap while in combat
         elseif event == "UNIT_INVENTORY_CHANGED" then
             if arg1 == "player" then
+                SampleAmmo(state)
                 local mhSlot = GetInventorySlotInfo("MainHandSlot")
                 local ohSlot = GetInventorySlotInfo("SecondaryHandSlot")
                 local newMH  = GetInventoryItemLink("player", mhSlot)
@@ -720,10 +729,12 @@ function DFUI.Assist.CreateAttackBar()
                         state.mhLandsAt = now + state.mhSpeed
                     end
                     local _, newOHSpd = UnitAttackSpeed("player")
-                    if newOH ~= cachedOHLink and newOHSpd and newOHSpd > 0 then
-                        state.ohSpeed   = newOHSpd
-                        state.ohStart   = now
-                        state.ohLandsAt = now + state.ohSpeed
+                    if newOH ~= cachedOHLink then
+                        state.ohSpeed = newOHSpd or 0
+                        state.isDualWield = state.ohSpeed>0
+                        state.ohStart = now
+                        state.ohLandsAt = now + (state.isDualWield and state.ohSpeed or 1000000)
+                        ApplyBarLayout(f)
                     end
                 end
                 cachedMHLink = newMH

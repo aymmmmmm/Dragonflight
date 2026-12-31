@@ -1038,6 +1038,9 @@ DFUI:NewMod("Raid",1,function()
         local callbacks={}
         for key in pairs(DFUI.defaults.Raid) do if key~="enabled" then callbacks[key]=request end end
         DFUI:NewCallbacks("Raid",callbacks)
+        R.hotEvents=DFUI_Libs.libcast:Listen(function(caster,target,kind,id)
+            R:HotCast(caster,target,kind,id)
+        end)
         local driver=CreateFrame("Frame")
         local nextRange,nextAura,offset=0,0,0
         for _,e in ipairs({"PLAYER_ENTERING_WORLD","PARTY_MEMBERS_CHANGED","RAID_ROSTER_UPDATE","UNIT_NAME_UPDATE",
@@ -1046,6 +1049,7 @@ DFUI:NewMod("Raid",1,function()
             "PLAYER_DEAD","PLAYER_ALIVE","PLAYER_UNGHOST","PLAYER_AURAS_CHANGED",
             "PARTY_MEMBER_ENABLE","PARTY_MEMBER_DISABLE",
             "UNIT_AURA","UNIT_COMBAT","UNIT_PET","PLAYER_TARGET_CHANGED","RAID_TARGET_UPDATE"}) do driver:RegisterEvent(e) end
+        driver:RegisterEvent("PLAYER_LEAVING_WORLD")
         driver:RegisterEvent("PARTY_LEADER_CHANGED")
         driver:RegisterEvent("PARTY_LOOT_METHOD_CHANGED")
         driver:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
@@ -1061,6 +1065,7 @@ DFUI:NewMod("Raid",1,function()
             end
         end
         driver:SetScript("OnEvent",function()
+            if event=="PLAYER_LEAVING_WORLD" then R:ResetHots() return end
             -- 直接命中的高频通知不必遍历其他事件类型。Update 仍逐次核验身份；
             -- 别名、整团刷新和名单范围外的单位继续走下方完整分派。
             if (event=="UNIT_HEALTH" or event=="UNIT_AURA") and R.active and not R.preview then
@@ -1190,6 +1195,7 @@ DFUI:NewMod("Raid",1,function()
             end
             if not R.active or R.preview or not R.root:IsVisible() then return end
             local now=GetTime()
+            R:TickHots(now)
             if type(R.readyUntil)=="number" and now>=R.readyUntil then
                 R.readyUntil=nil
                 R:ReadyCheck()

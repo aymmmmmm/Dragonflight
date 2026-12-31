@@ -499,6 +499,7 @@ local function QueueSpell(effect, rank, target)
     spell_queue[1] = effect
     spell_queue[2] = effect .. (rank or "")
     spell_queue[3] = target
+    spell_queue.at=GetTime()
     spell_queue.ready = true
 end
 
@@ -516,6 +517,7 @@ function libpredict:IsRejectedRepeat()
 end
 
 local function UnlockCast()
+    locked.target=nil
     locked.spell, locked.key, locked.casting = nil, nil, nil
 end
 
@@ -633,10 +635,12 @@ function libpredict:ActivateSender()
     end)
     local scanner=DFUI_Libs.libtipscan:GetScanner("prediction")
     observe("UseAction",function(slot,recipientName)
-        if GetActionText(slot) or not IsCurrentAction(slot) then return end
+        if GetActionText(slot) then return end
+        local current,raid=IsCurrentAction(slot),DFUI.Raid
+        if not current and not (raid and raid.WatchHotAction and raid:WatchHotAction()) then return end
         scanner:SetAction(slot)
         local effect,rank=scanner:GetLine(1)
-        QueueSpell(effect,rank,recipientName)
+        if current or raid:IsHot(effect) then QueueSpell(effect,rank,recipientName) end
     end,true)
 
     -- 先施法、后点单位框体时，在原函数消耗指针之前记录被点的单位。
@@ -644,6 +648,7 @@ function libpredict:ActivateSender()
     if original then
         local function remember(unit)
             if not libpredict.sender.enabled or not spell_queue.ready then return end
+            spell_queue.at=GetTime()
             local bound=DFUI.Raid and DFUI.Raid.boundCast
             if bound and bound.cursor and bound.unit==unit then
                 spell_queue[3]=bound.recipient
@@ -704,6 +709,7 @@ libpredict.sender:SetScript("OnEvent", function()
         -- 记录对不上时等级未知, key 留空, 这次治疗不参与学习
         locked.spell, locked.casting = spell, true
         locked.key = queued and spell_queue[2] or nil
+        locked.target=queued and GetTime()-spell_queue.at<=1 and target or nil
         if not locked.key or not cache[locked.key] then return end
 
         local row = cache[locked.key]
@@ -757,6 +763,19 @@ libpredict.sender:SetScript("OnEvent", function()
         end
 
     elseif event == "SPELLCAST_STOP" then
+        local raid=DFUI.Raid
+        if raid and raid.WatchHotAction and raid:WatchHotAction() then
+            if not locked.casting and type(calling)=="table" then readAction(calling) end
+            local spell,target
+            if locked.casting then spell,target=locked.spell,locked.target
+            elseif spell_queue.ready and GetTime()-spell_queue.at<=1 then
+                spell,target=spell_queue[1],spell_queue[3]
+            end
+            if spell and target then
+                local ok,err=pcall(raid.LocalHot,raid,spell,target)
+                if not ok then DFUI:ReportError("Raid/HoT",err) end
+            end
+        end
         spell_queue.ready=nil
         if calling then calling=true end
         endPrediction()

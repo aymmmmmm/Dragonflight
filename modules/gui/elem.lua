@@ -652,7 +652,7 @@ DFUI:NewMod("Gui-elem", 3, function()
         ["Items.bagRightClick"]="交易与商人", ["Items.sellJunkButton"]="交易与商人",
         ["Items.vendorPrice"]="物品提示", ["Items.itemDetails"]="物品提示",
         ["Items.stockDetails"]="物品提示", ["Items.professionDetails"]="物品提示",
-        ["Ui.hideErrorMessage"]="错误与警报", ["Ui.lowHpWarn"]="错误与警报",
+        ["Ui.hideErrorMessage"]="错误与警报", ["Ui.lowHpWarn"]="错误与警报", ["Ui.controlWarn"]="错误与警报",
         ["Ui.lowHpThreshold"]="错误与警报", ["Ui.cameraDistanceFactor"]="镜头距离",
         ["Mini.partyFrameScale"]="队伍文字", ["Mini.petFrameScale"]="宠物文字",
         ["Mini.totFrameScale"]="目标的目标文字",

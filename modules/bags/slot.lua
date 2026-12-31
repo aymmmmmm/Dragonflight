@@ -26,6 +26,42 @@ local function closeSplit(btn)
     end
 end
 
+-- Only known consumables. Crafting reagents and quest items can share poison icons.
+local poisonIds={}
+for _,id in ipairs({6947,6949,6950,8926,8927,8928,2892,2893,8984,8985,20844,
+    3775,3776,5237,6951,9186,10918,10920,10921,10922}) do poisonIds[id]=true end
+local function isPoison(bag,link)
+    if bag<0 or bag>4 or not link or not I:Option("poisonClick") then return end
+    local _,class=UnitClass("player")
+    return class=="ROGUE" and poisonIds[tonumber(I:ItemId(link) or "")]
+end
+local function poisonHand(bag,link)
+    if not IsShiftKeyDown() or IsAltKeyDown() or IsControlKeyDown() or not isPoison(bag,link)
+        or I.atBank or MerchantFrame and MerchantFrame:IsVisible() or TradeFrame and TradeFrame:IsVisible()
+        or AuctionFrame and AuctionFrame:IsVisible() or MailFrame and MailFrame:IsVisible()
+        or ChatFrameEditBox and ChatFrameEditBox:IsVisible() or ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow() then return end
+    if arg1=="LeftButton" then return 16 elseif arg1=="RightButton" then return 17 end
+end
+local function coatWeapon(bag,slot,hand)
+    if I.dragging or CursorHasItem() or CursorHasSpell and CursorHasSpell()
+        or StackSplitFrame and StackSplitFrame:IsShown() or not SpellIsTargeting or SpellIsTargeting()
+        or not UseContainerItem or not PickupInventoryItem or not GetInventoryItemLink
+        or IsInventoryItemLocked and IsInventoryItemLocked(hand) then return end
+    local _,count,locked=GetContainerItemInfo(bag,slot)
+    local weapon=GetInventoryItemLink("player",hand)
+    if locked or not count or count<1 or not weapon then return end
+    local _,_,item=string.find(weapon,"(item:[^|]+)")
+    if not item then return end
+    local _,_,_,_,_,_,_,equip=GetItemInfo(item)
+    if equip~="INVTYPE_WEAPON" and equip~=(hand==16 and "INVTYPE_WEAPONMAINHAND" or "INVTYPE_WEAPONOFFHAND") then return end
+    local used=pcall(UseContainerItem,bag,slot)
+    if not used then return end
+    -- Never pick up the weapon on a failed use. Leave replacement confirmation to the client.
+    if SpellIsTargeting() and not CursorHasItem() and weapon==GetInventoryItemLink("player",hand) then
+        PickupInventoryItem(hand)
+    end
+end
+
 -- Keep a permanent template instance for each physical slot. Native drag, split,
 -- tooltip, modified-click, cooldown and third-party hooks see the original IDs.
 local function createLive(window,bag,slot,name)
@@ -101,6 +137,8 @@ local function createLive(window,bag,slot,name)
         if not valid then return end
         if I.job then I:Stop(DFUI.L("整理已停止，请再次点击")) return end
         if arg1=="RightButton" and not link then return end
+        local hand=poisonHand(bag,link)
+        if hand then coatWeapon(bag,slot,hand) return end
         if IsAltKeyDown() then
             if IsControlKeyDown() or IsShiftKeyDown() or CursorHasItem() then return end
             if arg1=="RightButton" and bag>=0 and bag<=4 then I:ToggleProtection(link)
@@ -139,7 +177,9 @@ local function createLive(window,bag,slot,name)
     end)
     DFUI.GuardPanelPress(btn,function()
         local _,count=GetContainerItemInfo(bag,slot)
-        return btn.record and btn.record.link,GetContainerItemLink(bag,slot),count,
+        local link=GetContainerItemLink(bag,slot)
+        local hand=poisonHand(bag,link)
+        return btn.record and btn.record.link,link,count,hand,hand and GetInventoryItemLink and GetInventoryItemLink("player",hand),
             I.atBank,MerchantFrame and MerchantFrame:IsVisible() and MerchantFrame.selectedTab,shiftAction()
     end)
     local enter=btn:GetScript("OnEnter")
@@ -153,6 +193,7 @@ local function createLive(window,bag,slot,name)
                 if window.bagSlots and window.bagSlots[bag] then
                     GameTooltip:AddLine(window.bagSlots[bag].title.."  ·  "..string.format(DFUI.L("第 %d 格"),slot),.78,.74,.62)
                 end
+                if isPoison(bag,link) then GameTooltip:AddLine(DFUI.L("Shift＋左键主手上毒，Shift＋右键副手上毒"),.5,1,.6) end
                 if I:BagProtected(bag) then GameTooltip:AddLine(DFUI.L("此包位已启用出售保护 · 背包头像菜单中解除"),.45,.85,1) end
                 if btn.unknownPrice:GetText()=="?" then GameTooltip:AddLine(DFUI.L("售价未知，批量出售时会跳过此物品"),1,.83,.18) end
                 GameTooltip:AddLine(I:Protected(link) and DFUI.L("已保护 · Alt + 右键解除") or DFUI.L("Alt + 右键保护同类物品"),.45,.85,1)

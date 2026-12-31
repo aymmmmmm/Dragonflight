@@ -49,7 +49,7 @@ dragonflight 是面向中文 Turtle WoW 玩家的 Dragonflight 风格 UI 插件�
 | 8 | **自定义事件库** | ✅ 已完成 | `libs/libevents.lua`，从 DF3 移植 |
 | 9 | **命名空间重构** | ✅ 已完成（计划外） | DFRL → DFUI，SavedVariables 全面更名 |
 | 10 | **天赋描述数据库** | ✅ 已完成（计划外） | `data/talents_desc.lua`，天赋各级效果文字 |
-| 11 | **暗黑血球系统** | ✅ 已完成（计划外） | `modules/bars/orbs.lua`，Diablo 风格 HP/MP 球体 |
+| 11 | **血球与蓝球** | 已移除 | 代码、贴图和 17 项设置均已删除。旧档案中的开关不再生效。 |
 | 12 | **配置导入导出** | ✅ 已完成（计划外） | 序列化+反序列化在 `core/core.lua`（`DFUI:SerializeProfile`/`DFUI:DeserializeProfile`） |
 | 13 | **三仓库对比分析** | ✅ 已完成 | 多份对比文档（已更新至 v2.x） |
 | 14 | **拾取模块** | ✅ 已完成（计划外） | `modules/loot/loot.lua` + `roll.lua`，DF 风格拾取/投骰窗口，已入 .toc，详见 `loot-module-progress.md` |
@@ -194,7 +194,6 @@ DF.others.unitXP       → (UnitXP ~= nil)
 | 职业颜色 | 硬编码 | ✅ 3 套预设 | — |
 | Tooltip | 仅锚点 | ✅ 目标+距离 | — |
 | 天赋 | 仅学习 | ✅ 规划/20 方案 | — |
-| 血球系统 | 无 | ✅ Diablo 风格 | — |
 | 配置同步 | 无 | ✅ 导入导出（core.lua） | — |
 | 聊天 | 基础 | ✅ URL+时间戳 | — |
 | 连击点 | 无 | ✅ 自定义可视化 | — |
