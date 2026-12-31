@@ -124,7 +124,7 @@ if scenario=="finisher" or scenario=="judgement" then
     COMBATHITSELFOTHER="You hit %s for %d."
     COMBATHITCRITSELFOTHER="You crit %s for %d."
 end
-for _,file in ipairs({"data/debuffs","data/casts_enUS","data/casts_zhCN","data/plate_data",
+for _,file in ipairs({"data/debuffs","data/casts_enUS","data/casts_zhCN","data/plate_data","data/octospells",
     "libs/libunitscan","libs/libnameplate","libs/libcast","libs/libdebuff","libs/libhealth",
     "modules/ui/cooldowns","modules/unit/plate_combat"}) do dofile(file..".lua") end
 local P,C,D,U=DFUI_Libs.libnameplate,DFUI_Libs.libcast,DFUI_Libs.libdebuff,DFUI_Libs.libunitscan
@@ -153,6 +153,12 @@ if scenario=="logs" then
     local cast=assert(C:Get(nil,"Wolf"),"2C missing localized cast "..spell)
     assert(cast.name==spell and cast.estimated and cast.finish-clock==3)
     C:Log(string.format(e[3],"Wolf",spell))
+    assert(not C:Get(nil,"Wolf"))
+    local ranked=spell.."(Rank 1)"
+    C:Log(string.format(e[2],"Wolf",ranked))
+    cast=assert(C:Get(nil,"Wolf"))
+    assert(cast.name==spell and cast.estimated and cast.finish-clock==1.5)
+    C:Log(string.format(e[3],"Wolf",ranked))
     assert(not C:Get(nil,"Wolf"))
     U.names.Wolf=2 C:Log(string.format(e[2],"Wolf",spell)) U.names.Wolf=1
     assert(not C:Get(nil,"Wolf"))

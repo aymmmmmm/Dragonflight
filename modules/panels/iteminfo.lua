@@ -18,12 +18,11 @@ function T:Level(id)
         if ok and type(n)=="number" and n>0 then return n end
         pending=true
     end
-    local n=type(LibItem_Level)=="table" and LibItem_Level[id]
-    if type(n)~="number" or n<=0 then
-        local page=self.pages[math.floor(id/64)]
-        local index=math.mod(id,64)*2+1
-        if page then n=tonumber(string.sub(page,index,index+1),16) end
-    end
+    -- An older LibItem_Level may still have the pre-OCTO value for this ID.
+    local page=self.pages[math.floor(id/64)]
+    local index=math.mod(id,64)*2+1
+    local n=page and tonumber(string.sub(page,index,index+1),16)
+    if (not n or n<=0) and type(LibItem_Level)=="table" then n=LibItem_Level[id] end
     if type(n)=="number" and n>0 then return n,pending end
     return nil,true
 end

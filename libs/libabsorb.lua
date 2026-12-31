@@ -472,7 +472,11 @@ function libabsorb:GetInitial(name, uiIdx, tipAbsorb, spellId, foreign)
         if v and v > 0 then base, source = v, "sid" end
     end
 
-    -- 3) 法术 ID → 精确等级 → 静态表
+    -- 3) 已核对的光环 ID 不依赖 SpellInfo 返回本地化等级。其余按名称和等级查表。
+    if not base and spellId and _G.DFUI_ShieldByID then
+        local known = _G.DFUI_ShieldByID[spellId]
+        if known then base, source = known, "sid#" end
+    end
     if not base and spellId then
         local def = _G.DFUI_ShieldSpells and _G.DFUI_ShieldSpells[name]
         if def and def.ranks then
@@ -491,7 +495,7 @@ function libabsorb:GetInitial(name, uiIdx, tipAbsorb, spellId, foreign)
     end
 
     -- 5) 静态兜底表 + 自己会的最高等级。
-    -- ⚠ 等级拿不到就【放弃】, 绝不退回表尾(那是满级值: 942/920/950),
+    -- ⚠ 等级拿不到就【放弃】, 绝不退回表尾的满级值，
     --   低等级角色会被喂一个高出真值几倍的数, 与本文件开头的原则直接冲突。
     -- ⚠ 这一级的等级来自【自己的】法术书, 只在自施场景下正确 —— 所以 source
     --   必须与 sid# 区分开, /dfshield 的"来源"列一眼就能看出这个数可不可信。

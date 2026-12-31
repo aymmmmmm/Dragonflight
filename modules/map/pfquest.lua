@@ -20,6 +20,97 @@ local function idOf(v)
     if n and n>0 and n==math.floor(n) then return n end
 end
 
+-- pfQuest is optional and merges its companion before DFUI (OptionalDeps).
+-- Reuse those in-memory rows so QuestFilter and freshly built pins see the
+-- same levels. Never write the companion files, history, or saved cache.
+local octoDB,requiresAll,requiresAny,requiresActive,closedBy
+-- Standalone pfQuest-turtle can contain scalar English titles. Its own
+-- GetQuestIDs walks every row and indexes .T, even for unrelated quests.
+local checkedEnglish
+local legacyTitles={
+    [41956]="Not Alone", [41957]="The Root of it All", [41958]="Emerald Aid",
+    [41959]="The Flute of Spirits", [41960]="One Good Turn Deserves Another",
+    [41961]="Hidden in Plain Sight",
+}
+local function applyOcto()
+    local english=tab(pfDB) and tab(pfDB.quests) and tab(pfDB.quests.enUS)
+    if english and english~=checkedEnglish then
+        checkedEnglish=english
+        for _,id in ipairs({41908,41909,41923,41924,41925,41926,41963,41986,41987,42021}) do
+            local text=english[id]
+            if type(text)=="string" and text~="" and text~="_" then
+                english[id]={T=text,O="",D=""}
+            end
+        end
+    end
+    if _G.SLASH_OCTORESTED1~="/rested" or not method(DFUI_Libs,"loadOctoQuests") then return end
+    local db=tab(pfDB) and tab(pfDB.quests)
+    local rows=db and tab(db.data)
+    if not rows or rows==octoDB then return end
+    octoDB,requiresAll,requiresAny,requiresActive,closedBy=rows,{},{},{},{}
+    DFUI_Libs.loadOctoQuests(function(id,level,minimum,race,class,all,any,active,blocked)
+        local q=tab(rows[id])
+        if not q then return end  -- Do not invent NPCs, titles or locations.
+        -- Six numeric IDs were reassigned to bounties on OCTO. Do not
+        -- turn the older Moonwhisper chain into level 60 quests.
+        if legacyTitles[id] and english and tab(english[id]) and english[id].T==legacyTitles[id] then return end
+        if level then q.lvl=level end
+        if minimum then q.min=minimum end
+        if race then q.race=race>0 and race or nil end
+        if class then q.class=class>0 and class or nil end
+        if all or any then
+            -- pfQuest-turtle imports every pre entry as completed on a
+            -- history sync. Keep alternatives private to the offer filter.
+            q.pre=all
+        elseif active and tab(q.pre) then
+            -- A required quest still in the log cannot also be completed.
+            local keep={}
+            for _,prev in pairs(q.pre) do
+                local retain=true
+                for _,pending in ipairs(active) do if pending==prev then retain=false break end end
+                if retain then table.insert(keep,prev) end
+            end
+            q.pre=keep[1] and keep or nil
+        end
+        if all then requiresAll[id]=all end
+        if any then requiresAny[id]=any end
+        if active then requiresActive[id]=active end
+        if blocked then closedBy[id]=blocked end
+    end)
+end
+applyOcto()
+
+local function prerequisites(id)
+    local all=requiresAll and requiresAll[id]
+    local any=requiresAny and requiresAny[id]
+    local active=requiresActive and requiresActive[id]
+    local blocked=closedBy and closedBy[id]
+    if active then
+        local log=P.Log()
+        if not log then return false end
+        for _,i in ipairs(active) do if not log[i] then return false end end
+    end
+    if not all and not any and not blocked then return true end
+    if not tab(pfQuest_history) then return false end
+    if blocked then
+        for _,i in ipairs(blocked) do if pfQuest_history[i] then return false end end
+    end
+    if all then
+        for _,i in ipairs(all) do if not pfQuest_history[i] then return false end end
+    end
+    if any then
+        for _,i in ipairs(any) do if pfQuest_history[i] then return true end end
+        return false
+    end
+    return true
+end
+
+-- Stale qmin/qlvl in an already created pin must not mask a corrected row.
+local function offerLevels(id,meta)
+    local row=octoDB and tab(octoDB[id])
+    return tonumber(row and row.min or meta.qmin) or 0,tonumber(row and row.lvl or meta.qlvl) or 0
+end
+
 function P.Available() return type(pfQuest)=="table" end
 function P.HasMap() return type(pfMap)=="table" end
 function P.HasUpdates() return method(pfMap,"UpdateNodes") end
@@ -235,6 +326,7 @@ local function indexGoal(pins,kind,name,pin)
 end
 
 function P.IndexPins(areas)
+    applyOcto()
     local targets,offers={},{}
     local log=P.Log() or empty
     local level=UnitLevel("player") or 0
@@ -254,7 +346,7 @@ function P.IndexPins(areas)
                     elseif meta.item then indexGoal(pins,"item",meta.item,pin) end
                 end
                 if (meta.QTYPE=="NPC_START" or meta.QTYPE=="OBJECT_START") and type(meta.quest)=="string"
-                    and not meta.qlogid and (tonumber(meta.qmin) or 0)<=level then
+                    and not meta.qlogid and offerLevels(id,meta)<=level and prerequisites(id) then
                     offers[id]=meta
                 end
             end
@@ -268,9 +360,10 @@ end
 -- 不把可复用的节点对象交给任务详情。只导出列表所需的文本和等级。
 function P.Offer(id,meta,pins)
     if (tab(pfQuest_history) and pfQuest_history[id]) or (P.Log() or empty)[id]
-        or type(meta.quest)~="string" then return end
+        or type(meta.quest)~="string" or not prerequisites(id) then return end
     local detail=type(meta.description)=="string" and meta.description or meta.spawn
-    return {id=id,name=meta.quest,level=tonumber(meta.qlvl) or 0,minLevel=idOf(meta.qmin),
+    local minimum,level=offerLevels(id,meta)
+    return {id=id,name=meta.quest,level=level,minLevel=idOf(minimum),
         detail=type(detail)=="string" and detail or nil,pinned=pins}
 end
 

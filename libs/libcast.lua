@@ -2,6 +2,7 @@ local N,U=DFUI.Tweaks,DFUI_Libs.libunitscan
 local C={casts={},serial=0,listeners={},patterns={}}
 DFUI_Libs.libcast=C
 local spells=DFUI_Libs.spells or {}
+local octo=DFUI_Libs.octoSpells
 local interrupts=DFUI_Libs.interrupts or {}
 local UNKNOWN_ICON="Interface\\Icons\\INV_Misc_QuestionMark"
 local function texture(s)
@@ -146,7 +147,14 @@ function C:Event(guid,kind,id,ms,serial,start,target)
             previous={serial=old.serial,start=old.start,target=old.target}
         end
         local name,_,icon=C.SpellInfo(id)
-        self:Set(guid,name or UNKNOWN or "?",ms,icon,id,kind=="CHANNEL",false,target,previous)
+        -- A missing START time can be estimated. An explicit zero, a channel
+        -- or a timed event must retain the client's semantics.
+        local estimated=false
+        if kind=="START" and ms==nil and octo then
+            ms=octo.castMS[id]
+            estimated=ms~=nil
+        end
+        self:Set(guid,name or UNKNOWN or "?",ms,icon,id,kind=="CHANNEL",estimated,target,previous)
     elseif kind=="CAST" or kind=="FAIL" then
         local previous=current and current.previous
         if kind=="FAIL" and previous and not previous.consumed and current.id==id then
@@ -236,13 +244,26 @@ local playerSource={
     CHAT_MSG_SPELL_HOSTILEPLAYER_DAMAGE=true, CHAT_MSG_SPELL_HOSTILEPLAYER_BUFF=true,
     CHAT_MSG_SPELL_CREATURE_VS_CREATURE_DAMAGE=false, CHAT_MSG_SPELL_CREATURE_VS_CREATURE_BUFF=false
 }
+-- A localized combat string sometimes includes an explicit rank. Only
+-- strip a suffix if both the name and that rank occur in the OCTO table.
+local function logSpell(text)
+    if not octo then return text end
+    local ranks=octo.casts[text]
+    if ranks then return text,ranks[0] end
+    if not string.find(text,"(",1,true) then return text end
+    local _,_,name,rank=string.find(text,"^(.-)%s*%([^%d%(%)]+(%d+)%)$")
+    ranks=name and octo.casts[name]
+    if ranks and ranks[tonumber(rank)] then return name,ranks[tonumber(rank)] end
+    return text
+end
 function C:Log(msg,source)
     if not msg then return end
     for _,p in ipairs(self.patterns) do
         -- 多数日志不匹配，先判断再建表
         if string.find(msg,p[1]) then
             local values={string.find(msg,p[1])}
-            local mob,spell=values[p[2]],values[p[3]]
+            local mob=values[p[2]]
+            local spell,base=logSpell(values[p[3]])
             local key="n:"..mob
             if p[4]=="interrupt" then
                 -- Only resolve an overlapping cast with a unique visible identity.
@@ -261,7 +282,8 @@ function C:Log(msg,source)
                 if player~=nil and UnitName("target")==mob and not matchesSource(player,"target") then return end
                 local data=spells[spell]
                 self:Clear(key)
-                if data and U:Unique(mob) then self:Set(key,spell,data.t,texture(data),nil,false,true,nil,nil,player) end
+                local ms=base or (data and data.t)
+                if ms and U:Unique(mob) then self:Set(key,spell,ms,texture(data) or UNKNOWN_ICON,nil,false,true,nil,nil,player) end
             elseif p[4]=="stop" then self:Clear(key,spell)
             elseif interrupts[spell] then self:Clear(key) end
             return

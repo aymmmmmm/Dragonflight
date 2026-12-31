@@ -690,7 +690,12 @@ local function compatibility(rows,o,env)
     rows(L("统计窗口").." · "..(env.meter and "ShaguDPS" or external("ShaguDPS")),
         use and "DFUI" or env.meter and "ShaguDPS" or L("关闭"),
         function() take("meter",not use) end)
-    for _,v in ipairs({{"quest","pfQuest",DFUI.tempDB.Assist.linkPfQuest},{"clique","Clique",DFUI.tempDB.Raid.clique}}) do
+    -- A separately installed OCTO database is an optional companion to pfQuest.
+    local questAddon="pfQuest"
+    if not env.loaded.pfQuest and (env.loaded["pfQuest-OCTO"] or (not env.installed.pfQuest and env.installed["pfQuest-OCTO"])) then
+        questAddon="pfQuest-OCTO"
+    end
+    for _,v in ipairs({{"quest",questAddon,DFUI.tempDB.Assist.linkPfQuest},{"clique","Clique",DFUI.tempDB.Raid.clique}}) do
         local key,name=v[1],v[2]
         local current=choiceValue(owners[key],v[3])
         local blocked=key=="clique" and env.raid

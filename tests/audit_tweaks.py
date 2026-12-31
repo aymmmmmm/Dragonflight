@@ -71,7 +71,7 @@ def tables(tmp):
     folder=tmp/'Dragonflight'
     for name in ['media','data','tests','licenses','docs']:
         (folder/name).mkdir(parents=True,exist_ok=True)
-    for name in ('build_native.py', 'native_icons.py'):
+    for name in ('build_native.py', 'native_icons.py', 'octo_items.py', 'octo_items.csv'):
         shutil.copyfile(root/'tests'/name,folder/'tests'/name)
     # build_native regenerates Vanilla overlays and preserves the patch-9
     # Turtle section. Seed only that local input in the isolated tree.

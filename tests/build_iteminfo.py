@@ -3,6 +3,7 @@ import collections
 import json
 import re
 from pathlib import Path
+from octo_items import read_items
 
 root = Path(__file__).resolve().parents[1]
 libs = root.parent / '!Libs'
@@ -25,7 +26,11 @@ def build():
     pages = collections.defaultdict(lambda: bytearray(64))
     entries = re.findall(r'^\s*\[(\d+)\]\s*=\s*(\d+)', levels, re.M)
     assert len(entries) == levels.count('[') and len(entries) > 20000
-    for item, level in entries:
+    entries = {int(i): int(level) for i, level in entries}
+    for item, level, _ in read_items():
+        if level is not None:
+            entries[item] = level
+    for item, level in entries.items():
         block, index = divmod(int(item), 64)
         pages[block][index] = int(level)
     out.append('T.pages={')

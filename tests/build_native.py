@@ -2,6 +2,7 @@
 from pathlib import Path
 import re, json, shutil, hashlib
 from native_icons import ICONS, OVERRIDES
+from octo_items import read_items
 
 root = Path(__file__).resolve().parents[1]
 base = root.parent / 'ShaguTweaks'
@@ -108,6 +109,12 @@ for path,marker,key in [('vendor-values.lua','local data = {','Vanilla'),('turtl
     if key=='Turtle':
         turtle=prices
 
+# The Vanilla book stays independent. A missing sell price on the website
+# cannot safely be interpreted as a price of zero.
+for item,_,price in read_items():
+    if price is not None:
+        turtle[str(item)]=str(price)
+data+='-- OCTO merchant prices from tests/octo_items.csv, Turtle client only.\n'
 # Compile identical positive prices only once. Build a fresh, fully enumerable
 # table for each call so vendor name lookup and independent callers still work.
 shared={i:p for i,p in vanilla.items() if int(p)>0 and turtle.get(i)==p}
@@ -144,7 +151,7 @@ for cls,icons in entries:
 output('data/raidbuffs.lua',data+'}\n')
 
 sources=[base/'locales'/('locales_'+lang+'.lua') for lang in ('enUS','zhCN')]
-sources.append(root/'tests/native_icons.py')
+sources.extend([root/'tests/native_icons.py',root/'tests/octo_items.csv'])
 sources+=[base/'mods/vendor-values.lua',base/'mods/turtle-wow.lua',base/'img/circleparty.tga',base/'img/circleraid.tga',
           extras/'mods/worldmap-reveal.lua',extras/'mods/raid-buff-indicators.lua']
 report="""# 原生数据核对
@@ -160,7 +167,7 @@ report+="""
 | 产物 | 核对结果 |
 |---|---|
 | data/casts_enUS.lua、casts_zhCN.lua | 英文 1,265 行、中文 1,244 行施法数据。另取打断、职业、审判和中文减益表。保留本地 6 个英文、10 个中文图标修正与两种语言各 77 项独立图标映射 |
-| data/vendor.lua | 普通端 13,994 个 ID，正价 13,803 个。乌龟服 17,703 个 ID，正价 17,316 个。各源内部没有异价重复，两源交集有 306 个 ID 价格不同，运行时只选一套 |
+| data/vendor.lua | 普通端保留 13,803 条正价。乌龟服原始表有 17,316 条正价，按 OCTO 官网的商人收购价更新后有 """+format(sum(int(v)>0 for v in turtle.values()),",")+""" 条正价。官网未显示收购价时保留已有值 |
 | data/overlays.lua | 普通端 41 张地图、525 项，保留两处位置勘误。乌龟服按 patch-9 的 WorldMapArea.dbc 和 WorldMapOverlay.dbc 生成 53 张地图、707 项 |
 | data/raidbuffs.lua | 按 Extras 的八个职业清单提取图标并按原顺序去重 |
 | media/map | circleparty.tga 和 circleraid.tga，来源为主插件 img 目录 |

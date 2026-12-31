@@ -200,7 +200,7 @@ assert(length(zones)==53)
 local rows=0
 for _,assets in pairs(zones) do rows=rows+table.getn(assets) end
 assert(rows==707)
-assert(length(DFUI_Libs.loadVendorTurtle())==17316 and length(DFUI_Libs.loadVendorVanilla())==13803)
+assert(length(DFUI_Libs.loadVendorTurtle())==18638 and length(DFUI_Libs.loadVendorVanilla())==13803)
 local moon=locale=="zhCN" and "月火术" or "Moonfire"
 TargetHPText,TargetHPPercText=true,true
 DFUI.tempDB.Ui.turtleAdjustments=true

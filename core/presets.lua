@@ -93,7 +93,7 @@ function K:Environment()
         fonts=DFUI:GetTempDB("GUI-Dragonflight","guiFontScale") or 1,
         bag=DFUI.Inventory:External() and true or false,raid=owner,
         plates=ext and (ShaguPlates and "ShaguPlates" or DFUI_Libs.libnameplate:External() and "pfUI" or "ShaguTweaks") or nil,
-        threat=active("TWThreat"),meter=active("ShaguDPS"),quest=(active("pfQuest") or type(pfDB)=="table"),
+        threat=active("TWThreat"),meter=active("ShaguDPS"),quest=(active("pfQuest-OCTO") or active("pfQuest") or type(pfDB)=="table"),
         clique=Clique and type(Clique.OnClick)=="function" or false,
         enhanced=SUPERWOW_VERSION and true or false,loot=DFUI:SupportsAutoLoot() and true or false,
         installed={},loaded={}}

@@ -13,13 +13,13 @@
 
 ## 数据与限制
 
-优先读取 [Nampower 的物品记录](https://github.com/Emyrk/nampower/blob/v4.6.1/SCRIPTS.md)，失败后尝试可用的 LibItem_Level 和内置快照。没有扩展时，新物品可能尚未收录。起初缺少数据时面板最多重试五次，重新打开或装备更新时再读。未知装等留空，不使用 1.12 GetItemInfo 的角色需求等级。客户端未提供观察资料时不显示上一个目标的数值。
+优先读取 [Nampower 的物品记录](https://github.com/Emyrk/nampower/blob/v4.6.1/SCRIPTS.md)，再查内置快照。内置表缺失时才查 LibItem_Level，防止旧版外部库覆盖 OCTO 的装等。起初缺少数据时面板最多重试五次，重新打开或装备更新时再读。未知装等留空，不使用 1.12 GetItemInfo 的角色需求等级。客户端未提供观察资料时不显示上一个目标的数值。
 
 平均值按已识别的已穿戴装备逐件计算，不含空位、衬衫、战袍和弹药。信息不全时平均值带星号，暂不提供评分。评分保留 S_ItemTip 1.2 的品质和部位权重，包括双手武器与猎人系数，除以 17 再乘 1.355 后取一位小数。
 
 客户端的 1.12 物品链接只有一个附魔字段。角标按能产生相同效果的附魔或宝石分类，不能据此确定具体宝石名称、数量或插槽。无法识别的附魔仅显示编号。随机属性和唯一编号不会被当成宝石。客户端不返回附魔时不显示角标。
 
-运行 `python -B tests/build_iteminfo.py` 可从开发目录的本地资料重新生成 `data/iteminfo.lua`。只读取数据，运行时不加载源插件。装等来自 !Libs 的 LibItemLevel-1.0，附魔名来自 S_ItemTip 的 SpellItemEnchantment 导出，宝石效果来自其 LibItemEnchant 映射，采集门槛来自 MajorLevel。物品用途按 Mendeleev 分类从 !Libs 的 PeriodicTable 数据整理。
+运行 `python -B tests/build_iteminfo.py` 可从开发目录的本地资料重新生成 `data/iteminfo.lua`。只读取数据，运行时不加载源插件。装等以 !Libs 的 LibItemLevel-1.0 为底表，再按 [OCTO 公开物品库](https://octowow.st/db/?items) 的物品 ID 更新。构建输入 `tests/octo_items.csv` 中的 level 是物品等级，sell_copper 是每件商人收购价，空白表示官网未列出。`tests/build_native.py` 只把明确的正价写入乌龟服分支。附魔名来自 S_ItemTip 的 SpellItemEnchantment 导出，宝石效果来自其 LibItemEnchant 映射，采集门槛来自 MajorLevel。物品用途按 Mendeleev 分类从 !Libs 的 PeriodicTable 数据整理。
 
 ## 切换和回退
 

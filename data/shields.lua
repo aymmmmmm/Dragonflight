@@ -8,7 +8,7 @@
 --    本表只做【富化】: 学派限定、天赋加成来源、数值兜底、法力护盾的耗蓝换算。
 --    查不到的护盾一样能追踪, 只是不套天赋修正。
 --
--- ⚠ ranks 里的数值是 vanilla 1.12 参考值, 【未在 Turtle 1.18 上逐条核对】。
+-- OCTO 公开法术库，按法术 ID 和等级核对基础吸收量。实时提示与实测校准优先。
 --    取值级联(见 libabsorb:GetInitial)是:
 --       buff tooltip > 法术ID tooltip > 法术ID→等级→本表 > 自己法术书 >
 --       自己最高等级→本表 > 放弃追踪         (最后再套校准库的实测真值)
@@ -53,18 +53,18 @@ if zh then
     }
     DFUI_ShieldSpells["寒冰护体"] = {
         -- talents_desc.lua:105 证实 Turtle 的等级 1 仍是 438
-        ranks = {438, 549, 674},
+        ranks = {438, 549, 678, 818},
     }
     DFUI_ShieldSpells["法力护盾"] = {
-        ranks = {120, 210, 340, 500, 700, 920},
+        ranks = {120, 210, 300, 390, 480, 570},
         -- vanilla: 每吸收 1 点伤害耗 2 点法力
         -- talents_desc.lua:133-134  强化法力护盾 减耗 13%/25% (Turtle 值, 非 vanilla 的 10%/20%)
         mana = { perPoint = 2, talent = { name = "强化法力护盾", percentIndex = 1 } },
     }
-    DFUI_ShieldSpells["防护火焰结界"] = { ranks = {165, 340, 605, 950}, schools = { [W.fire] = true } }
-    DFUI_ShieldSpells["防护冰霜结界"] = { ranks = {165, 340, 605, 950}, schools = { [W.frost] = true } }
-    DFUI_ShieldSpells["防护暗影结界"] = { ranks = {290, 435, 605, 815}, schools = { [W.shadow] = true } }
-    DFUI_ShieldSpells["牺牲"] = { ranks = {305, 435, 610, 815, 1050, 1305} }   -- 术士虚空行者给主人的盾
+    DFUI_ShieldSpells["防护火焰结界"] = { ranks = {165, 290, 470, 675, 920}, schools = { [W.fire] = true } }
+    DFUI_ShieldSpells["防护冰霜结界"] = { ranks = {165, 290, 470, 675, 920}, schools = { [W.frost] = true } }
+    DFUI_ShieldSpells["防护暗影结界"] = { ranks = {290, 470, 675, 920}, schools = { [W.shadow] = true } }
+    DFUI_ShieldSpells["牺牲"] = { ranks = {305, 510, 770, 1095, 1470, 1905} }   -- 术士虚空行者给主人的盾
 else
     DFUI_ShieldSpells["Power Word: Shield"] = {
         ranks = {44, 88, 158, 234, 301, 381, 484, 605, 763, 942},
@@ -73,15 +73,15 @@ else
             { name = "Force of Will", percentIndex = 2 },
         },
     }
-    DFUI_ShieldSpells["Ice Barrier"] = { ranks = {438, 549, 674} }
+    DFUI_ShieldSpells["Ice Barrier"] = { ranks = {438, 549, 678, 818} }
     DFUI_ShieldSpells["Mana Shield"] = {
-        ranks = {120, 210, 340, 500, 700, 920},
+        ranks = {120, 210, 300, 390, 480, 570},
         mana = { perPoint = 2, talent = { name = "Improved Mana Shield", percentIndex = 1 } },
     }
-    DFUI_ShieldSpells["Fire Ward"]   = { ranks = {165, 340, 605, 950}, schools = { [W.fire] = true } }
-    DFUI_ShieldSpells["Frost Ward"]  = { ranks = {165, 340, 605, 950}, schools = { [W.frost] = true } }
-    DFUI_ShieldSpells["Shadow Ward"] = { ranks = {290, 435, 605, 815}, schools = { [W.shadow] = true } }
-    DFUI_ShieldSpells["Sacrifice"]   = { ranks = {305, 435, 610, 815, 1050, 1305} }
+    DFUI_ShieldSpells["Fire Ward"]   = { ranks = {165, 290, 470, 675, 920}, schools = { [W.fire] = true } }
+    DFUI_ShieldSpells["Frost Ward"]  = { ranks = {165, 290, 470, 675, 920}, schools = { [W.frost] = true } }
+    DFUI_ShieldSpells["Shadow Ward"] = { ranks = {290, 470, 675, 920}, schools = { [W.shadow] = true } }
+    DFUI_ShieldSpells["Sacrifice"]   = { ranks = {305, 510, 770, 1095, 1470, 1905} }
 end
 
 -- 明确【不是】吸收盾, 即使 tooltip 里出现"吸收"字样也不进队列:
@@ -97,3 +97,47 @@ local excl = zh
          "Frost Armor", "Ice Armor", "Demon Armor", "Demon Skin", "Stoneskin Totem",
          "Stoneskin", "Spell Reflection", "Deflection"}
 for i = 1, table.getn(excl) do DFUI_ShieldExclude[excl[i]] = true end
+
+-- OCTO spell IDs
+DFUI_ShieldByID = {
+    [17]=44,
+    [543]=165,
+    [592]=88,
+    [600]=158,
+    [1463]=120,
+    [3747]=234,
+    [6065]=301,
+    [6066]=381,
+    [6143]=165,
+    [6229]=290,
+    [7812]=305,
+    [8457]=290,
+    [8458]=470,
+    [8461]=290,
+    [8462]=470,
+    [8494]=210,
+    [8495]=300,
+    [10177]=675,
+    [10191]=390,
+    [10192]=480,
+    [10193]=570,
+    [10223]=675,
+    [10225]=920,
+    [10898]=484,
+    [10899]=605,
+    [10900]=763,
+    [10901]=942,
+    [11426]=438,
+    [11739]=470,
+    [11740]=675,
+    [13031]=549,
+    [13032]=678,
+    [13033]=818,
+    [19438]=510,
+    [19440]=770,
+    [19441]=1095,
+    [19442]=1470,
+    [19443]=1905,
+    [28609]=920,
+    [28610]=920,
+}

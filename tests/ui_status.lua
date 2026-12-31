@@ -566,7 +566,8 @@ end
 do
     local entries={
         {"千针石林",0,header=true},{"小赫米特·奈辛瓦里",31,5762,done=1},{"流放者马特克",35,1106,done=true},
-        {"码头管理员迪兹维格",36,1111,done=true},{"地精赞助商",37,1178,done=1},{"荒芜之地",0,header=true},{"展示",42,41280}
+        {"码头管理员迪兹维格",36,1111,done=true},{"地精赞助商",37,1178,done=1},{"荒芜之地",0,header=true},
+        {"[unindexed title]",42,41280} -- Exercise a delayed ID even after new translations ship.
     }
     local scans=0
     function GetNumQuestLogEntries() scans=scans+1 return table.getn(entries),5 end
@@ -640,6 +641,68 @@ do
     GetQuestLink=oldLink
     pfQuest,GetNumQuestLogEntries,GetQuestLogTitle,GetNumQuestLeaderBoards=nil,nil,nil,nil
     log("PASS: delayed pfQuest IDs, identical rewards, ambiguity, combat deferral and hidden XP bar")
+end
+-- Replay the level 35 Northwind/Balor journal against the packaged Octo tables.
+do
+    local entries={
+        {"需要蹄铁",28,1350},{"援助学校",32,1650},{"比铁还要黑",32,2150},
+        {"制奴者",33,2950,1},{"舍伍德采石场的苦难",34,1950},{"最后几行",27,1850},
+        {"无尽风暴",29,2500},{"巴洛自有月光照",30,2500},{"来自大海的怀疑",30,240},
+        {"污秽精华",30,2600},{"真菌热",31,2800},{"刺痛的催眠曲",32,3000},
+        {"一位母亲的关心",34,750,1}
+    }
+    function GetNumQuestLogEntries() return table.getn(entries),table.getn(entries) end
+    function GetQuestLogTitle(i)
+        local e=entries[i]
+        return e[1],e[2],nil,nil,nil,e[4]
+    end
+    level,xp,xpMax,rest=35,21280,67100,71253
+    newCharacter()
+    step(.2)
+    invoke(bar,"OnEnter")
+    local q=s.panel.quests
+    assert(s.count==2 and s.todo==11 and s.unknown==0 and s.missing==0)
+    local gui=DFUI.tempDB["GUI-Dragonflight"]
+    local font,w,h,u,b=gui.guiFontScale,UIParent.GetWidth,UIParent.GetHeight,UIParent.GetEffectiveScale,bar.GetEffectiveScale
+    for _,screen in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440}}) do
+        for _,zoom in ipairs({.8,1}) do
+            local pixels=screen[2]/768*zoom
+            function UIParent:GetWidth() return screen[1]/pixels end
+            function UIParent:GetHeight() return screen[2]/pixels end
+            function UIParent:GetEffectiveScale() return zoom end
+            bar.GetEffectiveScale=UIParent.GetEffectiveScale
+            for scale=7,15 do
+                gui.guiFontScale=scale/10
+                DFUI.XPTracker.Draw(s)
+                assert(q.ready.text=="+3,700" and q.pending.text=="22,590" and string.find(q.result.text,"37.2%",1,true))
+                local p=s.panel
+                assert(p.posX>=7.99 and p.posX+p.w*p.zoom<=UIParent:GetWidth()-7.99)
+                assert(p.posY>=7.99 and p.posY+p.h*p.zoom<=UIParent:GetHeight()-7.99)
+            end
+        end
+    end
+    gui.guiFontScale,UIParent.GetWidth,UIParent.GetHeight,UIParent.GetEffectiveScale,bar.GetEffectiveScale=font,w,h,u,b
+    local frame=QuestLogFrame
+    QuestLogFrame={dfJournal=true,IsVisible=function() return false end}
+    start("QuestLogXP")
+    QuestLogFrame=frame
+    local function check(i,title,lvl,text)
+        assert(DFUI.QuestRewardText(i,title,lvl)==text,title)
+    end
+    for i,e in ipairs(entries) do check(i,e[1],e[2],e[3].." XP") end
+    check(4,"The Slavemakers",33,"2950 XP")
+    check(10,"污秽的本质",30,"2600 XP")
+    check(1,"展示",42,"3200 XP")
+    -- Positive XP, explicit zero and an unknown reward must remain distinct.
+    entries={{"translated",33,2950,1},{"zero",60,0,1},{"[unknown]",35,0,1}}
+    pfQuest={questlog={[41645]={qlogid=1,title="translated"},[50311]={qlogid=2,title="zero"}}}
+    notify("QUEST_LOG_UPDATE") step(.2)
+    assert(s.ready==2950 and s.count==2 and s.unknown==1 and q.ready.text=="+2,950 + ?")
+    level=60
+    if GetLocale()=="zhCN" then check(1,"制奴者",33,"1金 71银") end
+    invoke(bar,"OnLeave") step(.21)
+    pfQuest,GetNumQuestLogEntries,GetQuestLogTitle=nil,nil,nil
+    log("PASS: Octo rewards 13 rows, ready 3700, pending 22590, translation fallback, zero and unknown")
 end
 local scans,ready,count,todo,pending,unknown=0,0,0,0,0,0
 DFUI.XPQuestTotals=function()

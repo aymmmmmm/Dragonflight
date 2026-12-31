@@ -65,6 +65,11 @@ local function resolve(index,title,level,lookup,playerLevel,inline)
         end
         if inline and not db[id] then id=byName(db,title,level,true) end
     end
+    -- The older turtle DB has a different chain at these six IDs.
+    -- An ID by itself is insufficient evidence for an OCTO bounty reward.
+    if type(id)=="number" and id>=41956 and id<=41961 and byName(db,title,level)~=id then
+        return id
+    end
     local entry=id and db and db[id]
     if not entry then return id end
     if playerLevel>=(MAX_PLAYER_LEVEL or 60) then

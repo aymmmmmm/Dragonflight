@@ -6,7 +6,7 @@
 ## Version: 2.2
 ## Author: Guzruul - Reforged by Stormhand
 ## SavedVariables: DFUI_PROFILES, DFUI_DB_SETUP, DFUI_BUGS, DFUI_HealthDB, DFUI_TrainerSpells, DFUI_ShieldDB, DFUI_PredictDB, DFUI_TweaksMigration, DFUI_NameplateMigration, DFUI_PlatesAccount, DFUI_InventoryDB, DFUI_ActionLayouts
-## OptionalDeps: pfQuest, pfQuest-turtle
+## OptionalDeps: pfQuest, pfQuest-turtle, pfQuest-OCTO
 ## SavedVariablesPerCharacter: DFUI_CUR_PROFILE, DFUI_FRAMEPOS, DFUI_ChatHistory, DFUI_PlatesCharacter, DFUI_CharacterDB, DFUI_SettingsHistory, DFUI_MeterDB, DFUI_TalentBars
 
 # CORE
@@ -40,9 +40,11 @@ libs\libspell.lua
 data\casts_enUS.lua
 data\casts_zhCN.lua
 data\plate_data.lua
+data\octospells.lua
 data\overlays.lua
 data\mapbounds.lua
 data\vendor.lua
+data\octoquests.lua
 libs\libunitscan.lua
 libs\libcast.lua
 libs\libnameplate.lua

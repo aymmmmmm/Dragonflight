@@ -7,6 +7,7 @@
 | ShaguTweaks/locales/locales_enUS.lua | b116fc464c21d52f2920adf3027bff55323f441947b9785a8985e13073d1cc39 |
 | ShaguTweaks/locales/locales_zhCN.lua | 550207f4c6570b47c4c3e81c12e6dd5d1a75f3244be58402b0514d3a3cefa0fe |
 | Dragonflight/tests/native_icons.py | f5b8e03335d3fa5b00a2fdb3352b26d2be8f19fc3c7f1e90f309489a5f3c0216 |
+| Dragonflight/tests/octo_items.csv | 7fb1d2292e9eb6fab0bfc8aa27953acb22a509691a4821e6ea2ab4e9d2bb089c |
 | ShaguTweaks/mods/vendor-values.lua | 369e1e2590a79f2c109477e3322707ed1d012e3b0b7185df74320ec22c31a5a1 |
 | ShaguTweaks/mods/turtle-wow.lua | 49b8d5ebabb2c73b67d00d4fd7f89c4dc261fb29d34a2884cfc705428056c356 |
 | ShaguTweaks/img/circleparty.tga | 7d45666343ebef334b49bbda8111c3f1c1140311b8a5ddf5aaba4ac4dbd36796 |
@@ -17,7 +18,7 @@
 | 产物 | 核对结果 |
 |---|---|
 | data/casts_enUS.lua、casts_zhCN.lua | 英文 1,265 行、中文 1,244 行施法数据。另取打断、职业、审判和中文减益表。保留本地 6 个英文、10 个中文图标修正与两种语言各 77 项独立图标映射 |
-| data/vendor.lua | 普通端 13,994 个 ID，正价 13,803 个。乌龟服 17,703 个 ID，正价 17,316 个。各源内部没有异价重复，两源交集有 306 个 ID 价格不同，运行时只选一套 |
+| data/vendor.lua | 普通端保留 13,803 条正价。乌龟服原始表有 17,316 条正价，按 OCTO 官网的商人收购价更新后有 18,638 条正价。官网未显示收购价时保留已有值 |
 | data/overlays.lua | 普通端 41 张地图、525 项，保留两处位置勘误。乌龟服按 patch-9 的 WorldMapArea.dbc 和 WorldMapOverlay.dbc 生成 53 张地图、707 项 |
 | data/raidbuffs.lua | 按 Extras 的八个职业清单提取图标并按原顺序去重 |
 | media/map | circleparty.tga 和 circleraid.tga，来源为主插件 img 目录 |

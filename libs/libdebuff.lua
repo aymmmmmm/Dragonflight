@@ -64,11 +64,13 @@ function libdebuff:QueueFunction(func)
 end
 
 local extraRanks={["肾击"]={[1]=0,[2]=1},["冰锥"]={[0]=8}}
+local octo=DFUI_Libs.octoSpells
 local function FindDebuffEntry(effect)
     if extraRanks[effect] then return extraRanks[effect] end
     if DFUI_DebuffData and DFUI_DebuffData[effect] then return DFUI_DebuffData[effect] end
     if DFUI_Libs.debuffs and DFUI_Libs.debuffs[effect] then return DFUI_Libs.debuffs[effect] end
     if (effect=="Hand of Reckoning" or effect=="清算之手") and DFUI.Tweaks:Turtle() then return {[0]=3} end
+    return octo and octo.debuffs[effect]
 end
 
 local function finisher(effect)
@@ -77,21 +79,29 @@ local function finisher(effect)
     if effect=="Rupture" or (dyn and effect==dyn.Rupture) then return 2 end
     if effect=="Kidney Shot" or (dyn and effect==dyn["Kidney Shot"]) then return 1 end
 end
-function libdebuff:GetDuration(effect, rank, foreign, points)
+function libdebuff:GetDuration(effect, rank, foreign, points, spellID)
     local entry = FindDebuffEntry(effect)
-    if not entry then return 0 end
+    local duration=octo and spellID and octo.debuffSeconds[spellID]
+    if not entry and not duration then return 0 end
 
     local _,_,n=string.find(tostring(rank or ""), "(%d+)")
     local rankNum=tonumber(n) or 0
+    -- Public base is 12 s. OCTO patch-A Spell.dbc uses 18 s for Insect
+    -- Swarm and Moonfire ranks 2-10. A measured aura still takes priority.
     if DFUI.Tweaks:Turtle() then
+        if octo and spellID and octo.clientDruidSeconds[spellID] then return octo.clientDruidSeconds[spellID] end
         if effect=="Insect Swarm" or effect=="虫群" then return 18 end
         if effect=="Moonfire" or effect=="月火术" then
             if tonumber(n)==1 then return 9 end
             return 18 -- Turtle supplies the same value for rank 0 / missing rank.
         end
     end
-    rankNum = entry[rankNum] and rankNum or self:GetMaxRank(effect)
-    local duration = entry[rankNum]
+    local official=octo and octo.debuffs[effect]
+    if not duration and official then duration=official[rankNum] or official[0] end
+    if not duration and entry then
+        rankNum = entry[rankNum] and rankNum or self:GetMaxRank(effect)
+        duration = entry[rankNum]
+    end
 
     if not duration then return 0 end
 
@@ -431,7 +441,7 @@ local function onCast(caster,guid,kind,id)
         libdebuff.finisher=nil
         duration=input.duration
     else
-        duration=libdebuff:GetDuration(name,rank,not player or player~=caster)
+        duration=libdebuff:GetDuration(name,rank,not player or player~=caster,nil,id)
     end
     libdebuff:CastEffect(guid,caster,id,name,rank,duration)
 end
