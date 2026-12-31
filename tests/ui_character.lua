@@ -568,7 +568,10 @@ do
         local y=0
         for _,w in ipairs(frames) do
             if w.parent==self and w.stripe and w:IsShown() then
-                assert(w.data and w.y==-y and w.nameText.anchor and w.stripe.height==w.height)
+                assert(w.data and w.y==-y and w.stripe.height==w.height)
+                if w.data.gear then
+                    assert(w.averageCell.nameText.anchor and w.scoreCell.nameText.anchor)
+                else assert(w.nameText.anchor) end
                 y=y+w.height
             end
         end
@@ -1821,12 +1824,12 @@ do
     call(tab,"OnEvent","player")
     assert(not tab.classIcon:IsShown() and tab.icon.texture=="player portrait")
     event=nil
-    local score=find(function(w) return w.data and w.data.label=="权重评分" end)
+    local score=find(function(w) return w.data and w.data.gear and w:IsVisible() end).scoreCell
     call(score,"OnEnter")
-    assert(not pane.dfComparison.note:IsShown())
+    assert(pane.dfComparison.note:IsVisible() and pane.dfComparison.entry==score.metric)
     shiftTooltip(pane.dfComparison,true)
     local description=pane.dfComparison.note.content
-    assert(pane.dfComparison:IsVisible() and string.find(description,"品质") and not string.find(description,"S_ItemTip",1,true))
+    assert(pane.dfComparison:IsVisible() and string.find(description,DFUI.L("每件装备按物品等级、品质和部位加权后合计。武器权重还取决于职业和武器类型。"),1,true) and not string.find(description,"S_ItemTip",1,true))
     shiftTooltip(pane.dfComparison,false)
     call(score,"OnLeave")
     log("PASS character: stats tab fallback, delayed portrait, reopen, player-only updates and score tooltip")
@@ -1917,14 +1920,20 @@ do
             if w.parent==list and w:IsVisible() and w.data and w.data.label==label then return w end
         end
     end
-    local heading,level,score=visible("装等"),visible("平均装等"),visible("权重评分")
-    assert(heading.y==0 and level.y==-30 and score.y==-48 and group.y==-66)
+    local heading,level=visible("装等"),visible("平均装等")
+    local average,score=level.averageCell,level.scoreCell
+    assert(heading.y==0 and level.y==-30 and group.y==-48 and not visible("权重评分"))
+    assert(average:IsVisible() and score:IsVisible() and not level.mouse)
+    assert(average.width+score.width==level.width and average.anchor=="LEFT" and score.anchor=="RIGHT")
+    assert(average.nameText.content==DFUI.L("平均") and score.nameText.content==DFUI.L("评分"))
+    assert(average.metric==level.data and score.metric==level.data.score)
     assert(heading.stripe.texture==group.stripe.texture and heading.nameText.fontSize==group.nameText.fontSize)
     call(heading,"OnClick","LeftButton")
-    assert(heading.fold.uv[3]==0 and heading.fold:IsShown() and not visible("平均装等") and not visible("权重评分"))
+    assert(heading.fold.uv[3]==0 and heading.fold:IsShown() and not visible("平均装等"))
+    assert(not average:IsVisible() and not score:IsVisible() and not level.divider:IsShown() and level.mouse)
     assert(visible("主属性").y==-30 and visible("力量"))
     call(heading,"OnClick","LeftButton")
-    assert(heading.fold.uv[3]==1 and heading.fold:IsShown() and visible("平均装等")==level and visible("权重评分")==score)
+    assert(heading.fold.uv[3]==1 and heading.fold:IsShown() and visible("平均装等")==level and score.metric==level.data.score)
     do
         local panel=pane.dfComparison
         local scans=tip.scans
@@ -1970,43 +1979,75 @@ do
         event=nil
         scrollToEquipment()
         local listFn,listed=DFUI.ItemInfo.List
-        function DFUI.ItemInfo:List(gear) listed=gear end
-        call(level,"OnEnter")
-        assert(panel:IsVisible() and listed==level.data.gear)
+        local set,owned,owner=GameTooltip.SetOwner,GameTooltip.IsOwned
+        function GameTooltip:SetOwner(frame) owner=frame end
+        function GameTooltip:IsOwned(frame) return frame==owner and self:IsShown() end
+        function DFUI.ItemInfo:List(gear) listed=gear GameTooltip:Show() end
+        call(average,"OnEnter")
+        assert(panel:IsVisible() and listed==level.data.gear and GameTooltip:IsOwned(level))
+        assert(panel.note:IsShown() and panel.note.content==DFUI.L("取已穿戴装备的物品等级平均值。仅计算已识别等级的装备，不计衬衫、战袍和弹药。"))
         assert(not rawget(panel,"UNIT_HEALTH"),"static comparison was listening to raid health")
-        call(level,"OnClick","LeftButton")
-        call(level,"OnLeave")
+        call(average,"OnLeave")
+        assert(not panel:IsVisible() and not GameTooltip:IsShown())
+        listed=nil
+        call(score,"OnEnter")
+        assert(panel.entry==score.metric and panel.note:IsVisible() and not listed and not GameTooltip:IsShown())
+        assert(panel.title.content==DFUI.L("装备评分").."   "..score.metric.value)
+        call(score,"OnLeave")
         assert(not panel:IsVisible())
         DFUI.ItemInfo.List=listFn
+        GameTooltip.SetOwner,GameTooltip.IsOwned=set,owned
         log("PASS stats: live resources, zero rage, unit filter, hover transfer, gear list and no extra gear scans")
     end
     checkCharacterFont(group.nameText,"groupTitle")
     checkCharacterFont(strength.nameText,"note")
     checkCharacterFont(strength.valueText,"value")
-    for _,r in ipairs({level,score}) do
-        assert(r.height==strength.height and r.stripe.texture==(r==level and doll.."itemlevel.tga" or strength.stripe.texture))
-        for _,key in ipairs({"nameText","valueText"}) do
-            local text,ref=r[key],strength[key]
-            assert(text.fontSize==ref.fontSize and text.fontFlags==ref.fontFlags)
-            if r==level and key=="valueText" then assert(text.anchor=="CENTER" and text.x==0)
-            else assert(text.anchor==ref.anchor and text.x==ref.x and text.y==ref.y) end
-            if key=="nameText" then assert(text.red==DFUI.Typography.style.note.color[1] and text.green==DFUI.Typography.style.note.color[2] and ref.green==text.green) end
+    assert(level.stripe.texture==doll.."itemlevel.tga" and level.stripe.alpha==.4 and strength.stripe.alpha==0)
+    assert(level.height==strength.height and level.divider:IsShown() and not visible("装备评分"))
+    local function checkCells()
+        for _,cell in ipairs({average,score}) do
+            assert(cell.height==level.height and cell.valueText.x==-8)
+            assert(cell.nameText.green==strength.nameText.green and cell.valueText.fontFlags==strength.valueText.fontFlags)
+            if DFUICharacterQA then
+                local label,value=cell.nameText,cell.valueText
+                assert(label.x+label:GetStringWidth()+3<=cell.width+value.x-value:GetStringWidth(),label.content)
+            end
         end
     end
-    assert(level.stripe.alpha==.4 and strength.stripe.alpha==0 and score.stripe.alpha==agility.stripe.alpha)
-    assert(not visible("装备评分"))
+    if DFUICharacterQA then
+        for _,cell in ipairs({average,score}) do
+            cell.nameText.GetStringWidth=DFUICharacterQA.measure
+            cell.valueText.GetStringWidth=DFUICharacterQA.measure
+        end
+    end
     local player=DFUI.ItemInfo.player
-    DFUI.ItemInfo.player={count=16,total=16,average="64.1",score="58.5"}
+    DFUI.ItemInfo.player={count=16,total=16,average="36.7",score="21.8"}
     call(pane,"OnShow")
-    assert(level.valueText.content=="64.1" and score.valueText.content=="58.5")
-    assert(level.valueText.green==DFUI.Typography.style.value.color[2] and score.valueText.green==1 and group.nameText.green==DFUI.Typography.style.groupTitle.color[2])
+    assert(average.valueText.content=="36.7" and score.valueText.content=="21.8")
+    assert(average.valueText.green==DFUI.Typography.style.value.color[2] and score.valueText.green==1)
+    checkCells()
+    local mouse=MouseIsOver
+    MouseIsOver=function(frame) return frame==score end
+    call(score,"OnEnter")
     DFUI.ItemInfo.player={count=15,total=16,average="64.1"}
     call(pane,"OnShow")
-    assert(level.valueText.content=="64.1 · 15/16" and score.valueText.content=="—")
-    assert(level.valueText.green==DFUI.Typography.style.value.color[2] and score.valueText.red==DFUI.Typography.style.value.disabled[1])
+    assert(average.valueText.content=="64.1*" and score.valueText.content=="—")
+    assert(average.valueText.green==DFUI.Typography.style.value.color[2] and score.valueText.red==DFUI.Typography.style.value.disabled[1])
     assert(string.find(DFUI.ItemInfo:LevelText(level.data.gear,true),"已识别 15/16"))
     assert(string.find(DFUI.ItemInfo:LevelText({count=1,total=1,average="65.0"},true),"评分|r —",1,true))
-    assert(string.find(score.data.detail,"尚未获取"))
+    assert(pane.dfComparison.entry==score.metric and string.find(pane.dfComparison.note.content,DFUI.L("部分装备信息尚未获取，暂时无法计算评分。"),1,true))
+    assert(pane.dfComparison.lines[2].right.content=="15 / 16")
+    checkCells()
+    call(score,"OnLeave")
+    MouseIsOver=mouse
+    DFUI.ItemInfo.player={count=15,total=16,average="100.0"}
+    call(pane,"OnShow")
+    assert(average.valueText.content=="100.0*")
+    checkCells()
+    DFUI.ItemInfo.player={count=0,total=16}
+    call(pane,"OnShow")
+    assert(average.valueText.content=="—" and score.valueText.content=="—")
+    checkCells()
     DFUI.ItemInfo.player={count=0,total=0}
     call(pane,"OnShow")
     assert(not visible("装等") and not visible("平均装等") and not visible("权重评分") and visible("主属性").y==0)
@@ -2014,15 +2055,17 @@ do
     DFUI.ItemInfo.player=player
     E.onLevels()
     call(pane,"OnUpdate",.2)
-    assert(visible("装等").y==0 and visible("主属性").y==-66)
+    assert(visible("装等").y==0 and visible("主属性").y==-48)
     assert(score:IsVisible() and score.valueText.content==(player.score or "—"))
     checkSidebarSpacing()
     log("PASS stats: cold layout, delayed item levels, stripe bounds and scrollbar clearance")
+    call(score,"OnEnter")
     call(list,"OnMouseWheel",-1)
-    assert(not visible("装等") and not visible("平均装等") and visible("权重评分").y==0 and visible("主属性").y==-18)
+    assert(not visible("装等") and not visible("平均装等") and visible("主属性").y==0)
+    assert(not average:IsVisible() and not score:IsVisible() and not pane.dfComparison:IsShown())
     scrollToEquipment()
     call(group,"OnClick","LeftButton")
-    assert(E.db.statGroups.primary and not visible("力量") and visible("权重评分") and visible("平均装等"))
+    assert(E.db.statGroups.primary and not visible("力量") and score:IsVisible() and visible("平均装等"))
     call(pane,"OnShow")
     assert(not visible("力量") and group.fold.uv[3]==0)
     call(group,"OnClick","LeftButton")
@@ -2051,7 +2094,7 @@ do
     call(pane,"OnShow")
     assert(not E.bonuses.pending)
     event=nil
-    log("PASS stats: matching level and weighted score rows, persistent group toggle, missing tooltip, recovery and retry bound")
+    log("PASS stats: single equipment row, separate level and score hovers, persistent group toggle, missing tooltip, recovery and retry bound")
 end
 do
     local oldWorn,oldScan,oldStat=worn,tip.SetInventoryItem,UnitStat
@@ -2181,7 +2224,7 @@ do
             drag(step/10)
             for _,w in ipairs(frames) do
                 local d=w.data
-                if w.parent==list and w:IsVisible() and d and d.summary and not seen[d.label] then
+                if w.parent==list and w:IsVisible() and d and d.summary and not d.gear and not seen[d.label] then
                     call(w,"OnEnter")
                     assert(panel:IsVisible() and panel.height<=150 and not panel.note:IsShown(),d.label)
                     shiftTooltip(panel,true)
@@ -2467,7 +2510,18 @@ for step=0,100 do
     checkSidebarSpacing()
     for _,w in ipairs(frames) do
         if w.parent==list and w.data and w:IsVisible() then
-            if w.data.value and not seen[w.data.label] then
+            if w.data.gear and not seen[w.data.label] then
+                local panel=pane.dfComparison
+                for _,cell in ipairs({w.averageCell,w.scoreCell}) do
+                    call(cell,"OnEnter")
+                    assert(panel:IsVisible() and panel.entry==cell.metric and panel.note:IsShown())
+                    shiftTooltip(panel,true)
+                    shiftTooltip(panel,false)
+                    assert(panel.note:IsShown() and panel.note.content==cell.metric.analysis.note)
+                    call(cell,"OnLeave")
+                    assert(not panel:IsVisible())
+                end
+            elseif w.data.value and not seen[w.data.label] then
                 local panel=pane.dfComparison
                 call(w,"OnEnter")
                 assert(panel:IsVisible() and not panel.note:IsShown() and panel.height<=150,w.data.label)

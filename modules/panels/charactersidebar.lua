@@ -959,12 +959,12 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
     tip:SetScript("OnHide",function() watchResources(false) end)
     local function compare(d,current)
         tip.entry=d
-        tip.expanded=IsShiftKeyDown() and true or false
+        tip.expanded=d.direct or IsShiftKeyDown() and true or false
         if d.analysis.read then E:UpdateResource(d,current) end
         local lines=tip.expanded and d.analysis or d.summary
-        local title=d.label
+        local title=d.direct and DFUI.L(d.label) or d.label
         if d.analysis.read and tip.expanded then title=title.."上限" end
-        local value=lines.value or (d.gear and (d.gear.average or "—") or d.value)
+        local value=lines.value or d.value
         tipTitle:SetText(title.."   "..value)
         T.Apply(tipTitle,"groupTitle")
         if tipTitle:GetStringWidth()>comparisonWidth-26 then T.Apply(tipTitle,"groupTitle",nil,nil,T.dense) end
@@ -974,7 +974,7 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
     end
     -- 1.12 has no modifier event. Only the visible tooltip polls Shift.
     tip:SetScript("OnUpdate",function()
-        if tip.entry and tip.expanded~=(IsShiftKeyDown() and true or false) then compare(tip.entry) end
+        if tip.entry and not tip.entry.direct and tip.expanded~=(IsShiftKeyDown() and true or false) then compare(tip.entry) end
     end)
     tip:SetScript("OnEvent",function()
         if arg1=="player" and tip:IsVisible() and tip.entry and tip.entry.analysis.read then
@@ -984,6 +984,63 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
         end
     end)
     tip:Hide()
+    -- Separate hit regions let the client switch tips without polling the cursor.
+    local function gearTip(cell)
+        local d=cell.metric
+        tip.hover=d.label
+        compare(d)
+        if d.gear then
+            -- Anchor outside the whole row so the list cannot cover the score.
+            GameTooltip:SetOwner(cell:GetParent(),"ANCHOR_RIGHT")
+            GameTooltip:SetText(DFUI.L("已穿戴装备"),1,.82,0)
+            DFUI.ItemInfo:List(d.gear)
+        end
+    end
+    local function leaveMetric()
+        if tip.entry==this.metric then dismiss() end
+        if GameTooltip:IsOwned(this:GetParent()) then GameTooltip:Hide() end
+    end
+    local function metricButton(r,right)
+        local cell=CreateFrame("Button",nil,r)
+        local side=right and "RIGHT" or "LEFT"
+        cell:SetPoint(side,r,side,0,0)
+        cell:SetWidth(right and math.ceil(width/2) or math.floor(width/2))
+        cell:SetHeight(18)
+        cell.nameText=label(cell,"note")
+        cell.nameText:SetPoint("LEFT",cell,"LEFT",right and 7 or 10,0)
+        cell.nameText:SetText(DFUI.L(right and "评分" or "平均"))
+        cell.valueText=label(cell,"value")
+        cell.valueText:SetPoint("RIGHT",cell,"RIGHT",-8,0)
+        local hover=cell:CreateTexture(nil,"HIGHLIGHT")
+        hover:SetTexture(DOLL.."hover.tga")
+        hover:SetAllPoints(cell)
+        hover:SetBlendMode("ADD")
+        hover:SetAlpha(.4)
+        cell:SetScript("OnEnter",function() gearTip(this) end)
+        cell:SetScript("OnLeave",leaveMetric)
+        cell:SetScript("OnHide",leaveMetric)
+        return cell
+    end
+    local function drawMetric(cell,d)
+        cell.metric=d
+        local partial=d.gear and d.gear.count>0 and d.gear.count<d.gear.total
+        local state=d.value=="—" and "disabled" or nil
+        T.Apply(cell.valueText,"value",state)
+        cell.valueText:SetText(partial and d.value.."*" or d.value)
+        T.Apply(cell.nameText,"note")
+        -- Keep a gap for localized labels and a three-digit partial average.
+        local room=cell:GetWidth()-21
+        if cell.nameText:GetStringWidth()+cell.valueText:GetStringWidth()>room then
+            T.Apply(cell.nameText,"note",nil,nil,T.secondary)
+            T.Apply(cell.valueText,"value",state,nil,T.dense)
+            if cell.nameText:GetStringWidth()+cell.valueText:GetStringWidth()>room then
+                T.Apply(cell.nameText,"note",nil,nil,T.small)
+                T.Apply(cell.valueText,"value",state,nil,T.secondary)
+            end
+        end
+        cell:Show()
+        if tip.hover==d.label and MouseIsOver and MouseIsOver(cell) then gearTip(cell) end
+    end
     local function rowClick()
         local d=this.data
         if not d or E.job then return end
@@ -1069,11 +1126,6 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
             if d and d.analysis then
                 tip.hover=d.label
                 compare(d)
-                if d.gear then
-                    GameTooltip:SetOwner(this,"ANCHOR_RIGHT")
-                    GameTooltip:SetText(DFUI.L("已穿戴装备"),1,.82,0)
-                    DFUI.ItemInfo:List(d.gear)
-                end
             else showDetail(this) end
         end)
         r:SetScript("OnLeave",function()
@@ -1102,6 +1154,13 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
             local d=data[off+i]
             local h=d and mode==STATS and statHeight(d) or (mode==TITLES and 22 or 44)
             if GameTooltip:IsOwned(r) then GameTooltip:Hide() end
+            if r.averageCell and r.averageCell.metric and (full or not d or not d.gear or used+h>height) then
+                r.averageCell:Hide()
+                r.scoreCell:Hide()
+                r.divider:Hide()
+                r.averageCell.metric,r.scoreCell.metric=nil,nil
+                r:EnableMouse(true)
+            end
             if full or not d or used+h>height then
                 full=true
                 r.data=nil
@@ -1131,7 +1190,7 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
                 r.hover:SetTexture(DOLL.."hover.tga")
                 local chosen=(d.set and selected==d.set) or (d.titleID and d.active)
                 rowRoles(r,mode==STATS,heading,chosen)
-                if d.analysis and tip.hover==d.label and MouseIsOver and MouseIsOver(r) then
+                if d.analysis and not d.gear and tip.hover==d.label and MouseIsOver and MouseIsOver(r) then
                     compare(d)
                 end
                 r.hover:SetAlpha((heading or chosen) and 0 or .4)
@@ -1174,10 +1233,21 @@ function DFUI.CreateCharacterSidebar(bg,sizeBackground)
                 elseif statLine and d.gear then
                     r.stripe:SetTexture(DOLL.."itemlevel.tga")
                     r.stripe:SetAlpha(.4)
-                    r.nameText:SetPoint("LEFT",r,"LEFT",11,0)
                     r.nameText:SetText("")
-                    r.valueText:SetPoint("CENTER",r,"CENTER",0,0)
-                    r.valueText:SetText(d.value)
+                    r.valueText:SetText("")
+                    r:EnableMouse(false)
+                    if not r.averageCell then
+                        r.averageCell=metricButton(r,false)
+                        r.scoreCell=metricButton(r,true)
+                        r.divider=r:CreateTexture(nil,"ARTWORK")
+                        r.divider:SetTexture(.75,.64,.43,.5)
+                        r.divider:SetWidth(1)
+                        r.divider:SetHeight(12)
+                        r.divider:SetPoint("CENTER",r,"CENTER",0,0)
+                    end
+                    r.divider:Show()
+                    drawMetric(r.averageCell,d)
+                    drawMetric(r.scoreCell,d.score)
                 else
                     r.stripe:SetTexture(DOLL.."line.tga")
                     if mode==STATS then r.stripe:SetAlpha(d.striped and .3 or 0)

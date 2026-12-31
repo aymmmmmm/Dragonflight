@@ -1113,19 +1113,22 @@ function E:Stats()
     local gear=DFUI.ItemInfo.player
     if gear and DFUI.ItemInfo:Enabled() and gear.total>0 then
         group("itemLevel","装等")
-        local level=row("平均装等",DFUI.ItemInfo:LevelText(gear))
-        level.gear=gear
-        local line=comparison(level,"按已知物品等级取平均，不计衬衫、战袍和弹药。悬停可查看逐件装备。")
-        line("已识别装备",gear.count.." / "..gear.total)
-        compact(level)("已识别装备",gear.count.." / "..gear.total)
-        local score=row("权重评分",gear.score or "—")
-        line=comparison(score,gear.score and "根据装备等级和品质评分。不同职业和装备部位的权重不同。"
-            or "部分装备信息尚未获取，暂时无法计算评分。")
-        line("平均装等",gear.average or "—")
-        line("已识别装备",gear.count.." / "..gear.total)
-        local brief=compact(score)
-        brief("平均装等",gear.average or "—")
-        brief("已识别装备",gear.count.." / "..gear.total)
+        -- One scroll row, with separate details from the same equipment scan.
+        local level=row("平均装等",gear.average or "—")
+        local score={label="装备评分",value=gear.score or "—"}
+        level.gear,level.score=gear,score
+        local known=gear.count.." / "..gear.total
+        local line=comparison(level,DFUI.L("取已穿戴装备的物品等级平均值。仅计算已识别等级的装备，不计衬衫、战袍和弹药。"))
+        line(DFUI.L("已识别装备"),known)
+        local note=DFUI.L("每件装备按物品等级、品质和部位加权后合计。武器权重还取决于职业和武器类型。")
+        if not gear.score then note=DFUI.L("部分装备信息尚未获取，暂时无法计算评分。").."\n"..note end
+        line=comparison(score,note)
+        line(DFUI.L("平均装等"),level.value)
+        line(DFUI.L("已识别装备"),known)
+        for _,cell in ipairs({level,score}) do
+            cell.direct=true
+            compact(cell)(DFUI.L("已识别装备"),known)
+        end
     end
     group("primary","主属性")
     for i,name in ipairs(statNames) do
