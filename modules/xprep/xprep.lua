@@ -202,6 +202,9 @@ DFUI:NewMod("Xprep", 1, function()
             if show then
                 self.xpBar:SetMinMaxValues(0,cap)
                 self.xpBar:SetValue(value)
+                if DFUI.Motion and previous and s.lastLevel>previous then
+                    DFUI.Motion.sweep(self.xpBar,s.rest>0 and 20880 or 20883)
+                end
                 -- 休息经验事件可能提前读到新值，以已入账的经验为起点。跨级只播放新等级的余量。
                 if previous and not s.provisional then
                     if previous~=s.lastLevel or (provisional and s.lastValue<from) then from=0 end
@@ -246,6 +249,7 @@ DFUI:NewMod("Xprep", 1, function()
                 if max == min then max = min + 1 end
                 self.repBar:SetMinMaxValues(min, max)
                 self.repBar:SetValue(value)
+                if DFUI.Motion then DFUI.Motion.reputation(self.repBar,changed,standing,value,min,max) end
 
                 if standing == 1 then
                     -- hated - red
@@ -436,6 +440,7 @@ DFUI:NewMod("Xprep", 1, function()
             elseif event == "CHAT_MSG_COMBAT_FACTION_CHANGE" then
                 TrackGain(arg1)
             else
+                if event=="PLAYER_LEVEL_UP" and DFUI.Motion then DFUI.Motion.level(arg1) end
                 Setup:UpdateXPBar(event == "PLAYER_LEVEL_UP" and arg1 or nil, event == "PLAYER_XP_UPDATE")
             end
         end)

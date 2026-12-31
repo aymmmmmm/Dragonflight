@@ -168,7 +168,10 @@ DFUI:NewMod("WorldMap", 6, function()
         if WorldMapFrame._dfWorldMapSkinned then return end  -- 幂等守卫
         WorldMapFrame._dfWorldMapSkinned = true
         local window=DFUI.Tweaks:MapWindow()
-        HookScript(WorldMapButton,"OnUpdate",DFUI.ShowZoneLevels)
+        HookScript(WorldMapButton,"OnUpdate",function()
+            DFUI.ShowZoneLevels()
+            if DFUI.Motion then DFUI.Motion.zone(WorldMapFrame,WorldMapFrameAreaLabel) end
+        end)
 
         -- 1) 隐藏暴雪 chrome + 冗余导航控件
         hideChrome()

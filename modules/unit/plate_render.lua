@@ -396,6 +396,7 @@ local function marker(d,v,c)
 end
 local function combo(d,v,c)
     local n=d.target and c.comboPoints and not v.totemIcon and GetComboPoints("target") or 0
+    local previous=v.comboCount
     v.comboCount=math.min(5,math.max(0,n))
     for i=1,5 do
         local t=v.points[i]
@@ -409,6 +410,9 @@ local function combo(d,v,c)
             end
             shown(t,true)
         elseif t then shown(t,false) end
+    end
+    if DFUI.Motion and (v.comboCount>0 or previous and previous>0 or d.target) then
+        DFUI.Motion.plateCombo(d,v,previous)
     end
 end
 local resolution,pixelBase

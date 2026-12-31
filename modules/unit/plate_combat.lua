@@ -170,6 +170,7 @@ local function castBar(d,c)
     local v,b=d.view,d.combatCast
     local cast,important=P:VisibleCast(d,c)
     if not cast then
+        if b and DFUI.Motion then DFUI.Motion.important(b,nil,false) end
         if b and b.cast then b:Bind(nil) end
         return 0
     end
@@ -182,6 +183,7 @@ local function castBar(d,c)
         b.clock:SetPoint("RIGHT",b,"LEFT",-4,0)
         b.clock:SetTextColor(1, 1, 1)
     end
+    if DFUI.Motion then DFUI.Motion.important(b,cast,important and d.target) end
     if v.classic then
         if not b.classic or b.texture~=c.healthTexture then
             b.classic,b.texture=true,c.healthTexture
@@ -405,6 +407,7 @@ end
 
 function P:ClearCombat(d)
     d.sortedRows,d.ranks,d.castSpace,d.auraColumns=nil,nil,nil,nil
+    if d.combatCast and DFUI.Motion then DFUI.Motion.important(d.combatCast,nil,false) end
     if d.combatCast and d.combatCast.cast then d.combatCast:Bind(nil) end
     hideUnused(d,0)
     d.combatRows,d.combatSerial,d.combatGuid,d.combatName=nil,nil,nil,nil

@@ -890,6 +890,7 @@ DFUI:NewMod("Talents", 1, function()
                 local now = GetTime()
                 if this.requestRank == rank and now < this.requestUntil then return end
                 this.requestRank, this.requestUntil = rank, now + 3
+                this.motionRank=rank
                 LearnTalent(this.tabIndex, this.talentIndex)
             end
         end)
@@ -912,6 +913,8 @@ DFUI:NewMod("Talents", 1, function()
         button:SetScript("OnHide", function()
             if focus.owner == this then ClearFocus(); focus.owner = nil end
             DFUI.tools.LeavePanelTip()
+            this.motionRank=nil
+            if DFUI.Motion then DFUI.Motion.stop(this,"talent") end
             this.hovered, this.hoverLevel = nil, 0
             this:SetScript("OnUpdate", nil)
             this.hoverBorder:SetAlpha(0)
@@ -1232,6 +1235,17 @@ DFUI:NewMod("Talents", 1, function()
                         end
 
                         PaintNode(button, rank, maxRank, prereqsMaxed and tierUnlocked, cp1 > 0, isPlanned)
+                        if DFUI.Motion then
+                            if isPlanned or not button:IsVisible() then
+                                button.motionRank=nil
+                                DFUI.Motion.stop(button,"talent")
+                            elseif button.motionRank and rank~=button.motionRank then
+                                if rank>button.motionRank and GetTime()<=button.requestUntil then
+                                    DFUI.Motion.talent(button)
+                                end
+                                button.motionRank=nil
+                            end
+                        end
 
                         -- 分支线条（复用已缓存的 prereqResults）
                         local forceDesaturated

@@ -2122,6 +2122,7 @@ do
     assert(first.highlight:IsShown() and first.highlight.opacity==.65 and first.textBg2.opacity==1 and not first.pushedFlash:IsShown())
     assert(marked(bars[1]) and marked(bars[4]) and not marked(bars[3]) and actions==0)
     local glow=bars[1].dfuiSpellBookGlow
+    assert(bars[1].dfEffects.book.draw and bars[4].dfEffects.book.draw)
     mouse("OnMouseDown")
     assert(not first.highlight:IsShown() and first.pushedFlash:IsShown())
     assert(first.border.x==1.5 and first.border.y==0 and owner:GetWidth()==37 and not first.activeRim:IsShown())
@@ -2132,6 +2133,7 @@ do
     assert(not first.highlight:IsShown() and not first.pushedFlash:IsShown())
     checkShadow()
     assert(not marked(bars[1]) and not marked(bars[4]) and not GameTooltip:IsOwned(owner))
+    assert(not bars[1].dfEffects.book.draw and not bars[4].dfEffects.book.draw)
     mouse("OnMouseUp")
     assert(not first.highlight:IsShown())
     mouse("OnEnter")
@@ -2981,6 +2983,7 @@ do
     arg2=1500
     send(prof,"SPELLCAST_START","Dish1")
     assert(prof.craftMeter:IsShown() and not prof.craftMeter.mouse)
+    assert(DFUI.Motion.craftName=="Dish1" and DFUI.Motion.craftStart==GetTime())
     tick(prof.craftMeter,.5)
     assert(prof.craftMeter.fill.width>40 and prof.craftMeter.fill.width<50)
     assert(not cancel.disabled)
@@ -2988,8 +2991,11 @@ do
     call(create,"OnClick")
     assert(not submit and not cancel.disabled,"a second submit replaced the active craft")
     local s1=line.content
+    tick(prof.craftMeter,1)
     send(prof,"SPELLCAST_STOP")
     assert(not prof.craftMeter:IsShown())
+    local sweep=assert(prof.craftMeter.sweep)
+    assert(sweep.dfEffects.finish.draw==DFUI.Motion.preview.craft and not sweep.mouse)
     DFUI:SetTempDB("TradeSkill","craftProgress",false)
     send(prof,"UPDATE_TRADESKILL_RECAST")
     send(prof,"SPELLCAST_START","Dish1")

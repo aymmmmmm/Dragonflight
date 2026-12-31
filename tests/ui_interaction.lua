@@ -428,7 +428,10 @@ do
             tick(.05); alpha(.75)
             tick(pair[2]-.06); alpha(1)
             assert(loot:IsShown() and second.opacity==.85)
+            local firstX,secondX=DFUILootSlot1.x,second.x
             tick(.16); alpha(.25)
+            assert(DFUILootSlot1.x>firstX and second.x>secondX and DFUILootSlot1.x>second.x,
+                "cleared auto-loot receipts must slide in row order")
             assert(second.opacity==.85)
             tick(.16)
             assert(not loot:IsShown() and not loot:GetScript("OnUpdate"))

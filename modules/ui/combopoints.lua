@@ -53,6 +53,11 @@ DFUI:NewMod("ComboPoints", 1, function()
     local lastPoints = -1
     local function UpdateComboPoints()
         local points = GetComboPoints("target")
+        local before=lastPoints
+        local gain=event=="PLAYER_COMBO_POINTS" and before>=0
+        if DFUI.Motion and (not gain or points<before) then
+            for i=1,5 do DFUI.Motion.stop(frames[i],"combo") end
+        end
         if points == lastPoints then return end
         lastPoints = points
         for i = 1, 5 do
@@ -62,6 +67,7 @@ DFUI:NewMod("ComboPoints", 1, function()
                 frames[i]:Show()
                 if i <= points then
                     frames[i].full:Show()
+                    if gain and i>before and DFUI.Motion then DFUI.Motion.combo(frames[i]) end
                 else
                     frames[i].full:Hide()
                 end

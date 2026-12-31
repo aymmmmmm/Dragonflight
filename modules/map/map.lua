@@ -643,6 +643,7 @@ DFUI:NewMod("Map", 1, function()
             MiniMapMailBorder:Hide()
 
             self.mailIcon = MiniMapMailIcon
+            if DFUI.Motion then DFUI.Motion.watchMail(MiniMapMailFrame,MiniMapMailIcon) end
         end
 
         -- 信息栏移到下方时，光环仍占用小地图左上方原来的空间。

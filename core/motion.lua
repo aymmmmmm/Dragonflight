@@ -1,0 +1,256 @@
+-- 1.12 has no AnimationGroup. A single clock owns only active visual layers.
+-- Callers publish state first. Effects never defer clicks, combat events or data.
+local M={enabled=true}
+DFUI.Motion=M
+local root=DFUI:GetInfoOrCons("tex").."motion\\"
+local driver=CreateFrame("Frame")
+local playing={}
+local function stop(e)
+    playing[e]=nil
+    for _,t in ipairs(e.layers) do t:Hide() end
+    if e.cleanup then e.cleanup(e) end
+    e.draw,e.cleanup,e.data=nil,nil,nil
+    if not next(playing) then driver:SetScript("OnUpdate",nil) end
+end
+
+function M.stop(host,key)
+    local e=host and host.dfEffects and host.dfEffects[key]
+    if e and playing[e] then stop(e) end
+end
+
+local function render(e,age)
+    local ok,done=pcall(e.draw,e,age)
+    if not ok or done then
+        stop(e)
+        if not ok and DFUI.ReportError then DFUI:ReportError("Motion",done) end
+    end
+end
+
+local function tick()
+    local now=GetTime()
+    for e in pairs(playing) do
+        local age=now-e.start
+        if (e.duration and age>=e.duration) or not e.host:IsVisible() then stop(e)
+        else render(e,age) end
+    end
+end
+
+function M.play(host,key,duration,draw,data,cleanup)
+    if not host or not M.enabled then return end
+    if not host.dfEffects then host.dfEffects={} end
+    local e=host.dfEffects[key]
+    if not e then
+        e={host=host,layers={}}
+        host.dfEffects[key]=e
+    elseif playing[e] then stop(e) end
+    e.duration,e.draw,e.data,e.cleanup=duration,draw,data,cleanup
+    e.start=GetTime()
+    if not next(playing) then driver:SetScript("OnUpdate",tick) end
+    playing[e]=true
+    render(e,0)
+    return e
+end
+
+function M.clear()
+    for e in pairs(playing) do stop(e) end
+end
+local targetEpoch=0
+driver:RegisterEvent("PLAYER_LEAVING_WORLD")
+driver:RegisterEvent("PLAYER_TARGET_CHANGED")
+driver:SetScript("OnEvent",function()
+    targetEpoch=targetEpoch+1
+    if event=="PLAYER_LEAVING_WORLD" then M.clear() end
+end)
+
+function M.unit(x) return math.min(1,math.max(0,x)) end
+
+-- Texture regions, never additional clickable frames. Reuse layers on replay.
+function M.layer(e,n)
+    local t=e.layers[n]
+    if not t then
+        t=e.host:CreateTexture(nil,"OVERLAY")
+        t.motionParent=e.host
+        e.layers[n]=t
+    end
+    return t
+end
+
+function M.place(t,w,h,x,y,alpha)
+    t:SetWidth(w)
+    t:SetHeight(h)
+    t:ClearAllPoints()
+    t:SetPoint("CENTER",t.motionParent,"CENTER",x or 0,y or 0)
+    t:SetAlpha(M.unit(alpha or 1))
+    t:Show()
+    return t
+end
+
+function M.sprite(e,n,id,w,h,x,y,alpha,phase,part)
+    local t=M.layer(e,n)
+    local a=DFUI.MotionArt[id]
+    part=part or 0
+    local index=math.floor(M.unit(phase or 0)*a[5])
+    if index>=a[5] then index=a[5]-1 end
+    if t.motionID~=id or t.motionIndex~=index or t.motionPart~=part then
+        local page=math.floor(index/a[4])
+        if t.motionID~=id or t.motionPage~=page or t.motionPart~=part then
+            t:SetTexture(root..id.."-"..part.."-"..page..".tga")
+        end
+        t.motionID,t.motionPage,t.motionIndex,t.motionPart=id,page,index,part
+        local cell=math.mod(index,a[4])
+        local left,top=math.mod(cell,a[3])*a[1],math.floor(cell/a[3])*a[2]
+        -- Sample inside the original cell to avoid the adjacent flipbook frame.
+        t:SetTexCoord((left+.5)/a[6],(left+a[1]-.5)/a[6],(top+.5)/a[7],(top+a[2]-.5)/a[7])
+    end
+    return M.place(t,w,h,x,y,alpha)
+end
+
+local function outline(e,t)
+    local b=e.host
+    if t>0 and b.cast~=e.data then b.dfHighlightedCast=nil return true end
+    M.sprite(e,1,32758,b:GetWidth()+40,b:GetHeight()+6,0,0,.58+.37*math.cos(t*math.pi))
+end
+function M.important(b,cast,on)
+    if on and cast and b.dfHighlightedCast==cast then return end
+    if b.dfHighlightedCast then M.stop(b,"important") end
+    b.dfHighlightedCast=on and cast or nil
+    if b.dfHighlightedCast then M.play(b,"important",nil,outline,cast) end
+end
+
+local function slash(e,t)
+    local cat=e.data==19523
+    M.sprite(e,1,e.data,cat and 31 or 52,cat and 49 or 52,0,0,1,t/e.duration)
+end
+function M.combo(frame)
+    local _,class=UnitClass("player")
+    M.play(frame,"combo",class=="DRUID" and 1 or .57,slash,class=="DRUID" and 19523 or 19975)
+end
+
+-- When the independent HUD counter is disabled, animate the newest
+-- point on the target plate instead. Never infer a gain across targets.
+local function plateSlash(e,t)
+    local s=e.data
+    if targetEpoch~=s.epoch or s.unit.serial~=s.serial or not s.unit.target then return true end
+    local icon=M.sprite(e,1,s.id,16,16,0,0,1,t/e.duration)
+    icon:ClearAllPoints()
+    icon:SetPoint("CENTER",s.point,"CENTER",0,0)
+end
+function M.plateCombo(d,v,before)
+    local same=d.target and v.dfPointEpoch==targetEpoch and v.dfPointSerial==d.serial
+    v.dfPointEpoch,v.dfPointSerial=d.target and targetEpoch or nil,d.serial
+    if not same or not before or v.comboCount<before then M.stop(v.markers,"slash")
+    elseif v.comboCount>before and not (DFUI_ComboPoints and DFUI_ComboPoints:IsVisible()) then
+        local _,class=UnitClass("player")
+        local cat=class=="DRUID"
+        M.play(v.markers,"slash",cat and 1 or .57,plateSlash,{unit=d,serial=d.serial,epoch=targetEpoch,
+            point=v.points[v.comboCount],id=cat and 19523 or 19975})
+    end
+end
+
+local function interrupt(e,t)
+    -- Move only the highlight and spark. The live bar, its text and HUD anchor stay put.
+    local x,y=0,0
+    if t>=.15 and t<.20 then x,y=-1,1
+    elseif t>=.20 and t<.25 then x,y=0,-1
+    elseif t>=.25 and t<.30 then x,y=1,0 end
+    M.sprite(e,1,14358,e.host:GetWidth()+24,e.host:GetHeight()+12,x,y,.72*(1-t)):SetDrawLayer("ARTWORK")
+    local spark=M.layer(e,2)
+    if t<.1 then
+        M.sprite(e,2,18574,6,e.host:GetHeight()+12,e.data or 0,0,1-t*10):SetBlendMode("ADD")
+    else spark:Hide() end
+end
+function M.interrupt(bar,x) M.play(bar,"interrupt",1,interrupt,x) end
+
+local function complete(e,t)
+    local row=e.host
+    local k=math.max(0,1-math.abs(t/.15-1))
+    local size=16*(1+.2*k)
+    row.check:SetWidth(size)
+    row.check:SetHeight(size)
+    local glow=M.sprite(e,1,24236,size,size,0,0,k)
+    glow:ClearAllPoints()
+    glow:SetPoint("CENTER",row.check,"CENTER",0,0)
+    local expansion=1-M.unit((t-.1)/.66)
+    local w=math.max(1,math.min(180,row:GetWidth())*(1-expansion*expansion))
+    local strip=M.sprite(e,2,23720,w,row:GetHeight()+4,0,0,.52*(1-M.unit((t-.33)/.58)))
+    strip:ClearAllPoints()
+    strip:SetPoint("LEFT",row.text,"LEFT",-2,0)
+end
+local function resetCheck(e)
+    e.host.check:SetWidth(16)
+    e.host.check:SetHeight(16)
+end
+function M.quest(row,quest,done)
+    local id=quest.id and quest.id~=0 and quest.id or quest.name
+    local same=row.dfQuest==id and row:IsVisible()
+    if not same or not done then M.stop(row,"quest")
+    elseif not row.dfDone or (quest.ready and not row.dfReady) then M.play(row,"quest",.91,complete,nil,resetCheck) end
+    row.dfQuest,row.dfDone,row.dfReady=id,done,quest.ready
+end
+
+local function sweep(e,t)
+    -- The 1128px source is split horizontally for 512px clients.
+    local w,h=e.host:GetWidth()/3,e.host:GetHeight()
+    for i=1,3 do
+        M.sprite(e,i,e.data,w,h,(i-2)*w,0,.88*(1-M.unit((t-1)*2)),t,i-1)
+    end
+end
+function M.sweep(bar,id) M.play(bar,"sweep",1.5,sweep,id) end
+
+local function gain(e,t)
+    local bar=e.host
+    M.sprite(e,1,20882,57,math.max(10,bar:GetHeight()+3),bar:GetWidth()*(e.data-.5),0,1,t/.9)
+end
+function M.reputation(bar,changed,standing,value,low,high)
+    local last,rank=bar.dfWatchedValue,bar.dfStanding
+    bar.dfWatchedValue,bar.dfStanding=value,standing
+    if changed or not last or value<last then
+        M.stop(bar,"sweep")
+        M.stop(bar,"gain")
+    elseif rank and standing and standing>rank then
+        M.stop(bar,"gain")
+        M.sweep(bar,20881)
+    elseif value>last and high>low then
+        M.play(bar,"gain",.9,gain,M.unit((value-low)/(high-low)))
+    end
+end
+
+local classes={DRUID=17718,HUNTER=17722,MAGE=17723,PALADIN=17725,PRIEST=17726,
+    ROGUE=17727,SHAMAN=17728,WARLOCK=17729,WARRIOR=17730}
+local function commit(e,t)
+    local size=e.host:GetWidth()*(1.8+M.unit(t/.5))
+    M.sprite(e,1,e.data,size,size,0,0,(1-t/1.2)^2)
+end
+function M.talent(button)
+    local _,class=UnitClass("player")
+    if classes[class] then M.play(button,"talent",1.2,commit,classes[class]) end
+end
+
+-- Renderers shared with /dftest all. The demo owns its clock and hosts.
+M.preview={outline=outline,slash=slash,interrupt=interrupt,complete=complete,
+    sweep=sweep,gain=gain,commit=commit}
+
+function M.lootOffset(row,remaining)
+    local delay=math.min(.45,(row-1)*.09)
+    local t=math.max(0,(1-remaining-delay)/(1-delay))
+    return 100*t*t
+end
+
+-- Temporary accessibility switch, deliberately outside the saved profile.
+if SlashCmdList then
+    SLASH_DFUIMOTION1="/dfmotion"
+    SlashCmdList.DFUIMOTION=function(msg)
+        if msg=="aura on" or msg=="aura off" then
+            M.auraOn=msg=="aura on"
+        elseif msg=="cooldown on" or msg=="cooldown off" then
+            M.cooldownOn=msg=="cooldown on"
+            if M.resetCooldowns then M.resetCooldowns() end
+        elseif msg=="off" or msg=="on" then
+            M.enabled=msg=="on"
+            if not M.enabled then M.clear() end
+            if M.rebuildButtons then M.rebuildButtons() end
+        end
+        DEFAULT_CHAT_FRAME:AddMessage("DFUI  /dfmotion on | off   ["..(M.enabled and "ON" or "OFF")
+            .."]   aura ["..(M.auraOn and "ON" or "OFF").."]   cooldown ["..(M.cooldownOn and "ON" or "OFF").."]")
+    end
+end

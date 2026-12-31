@@ -1341,6 +1341,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                 end
             end)
         end
+        if self.meter.sweep and DFUI.Motion then DFUI.Motion.stop(self.meter.sweep,"finish") end
         cast.duration=ms/1000
         cast.ends=GetTime()+cast.duration
         self.progress:Hide()
@@ -1358,9 +1359,25 @@ DFUI:NewMod("TradeSkill", 5, function()
     function recipes:CastEvent(ev, name, ms)
         local cast = self.cast
         if not cast or ev == "UI_ERROR_MESSAGE" then return end
+        if ev=="SPELLCAST_STOP" and cast.running and cast.ends and self.meter
+            and DFUI.tempDB.TradeSkill.craftProgress and DFUI.Motion and DFUI.Motion.enabled then
+            -- The meter hides immediately. Keep its effect on a non-interactive sibling.
+            local meter=self.meter
+            if not meter.sweep then
+                local sweep=CreateFrame("Frame",nil,panel.recipeHost)
+                sweep:SetWidth(meter:GetWidth())
+                sweep:SetHeight(meter:GetHeight())
+                sweep:SetPoint("CENTER",meter,"CENTER",0,0)
+                sweep:EnableMouse(false)
+                meter.sweep=sweep
+            end
+            DFUI.Motion.finish(meter.sweep,"craft",cast.ends)
+        end
         if ev == "SPELLCAST_START" then
             if name ~= cast.name or GetTime() > cast.deadline then return self:ClearCast() end
             cast.running = true
+            -- A matching request identifies this cast even when the optional meter is off.
+            if DFUI.Motion then DFUI.Motion.craftName,DFUI.Motion.craftStart=name,GetTime() end
             self:Meter(tonumber(ms))
             enableAction(cancelBtn, true)
         elseif ev == "SPELLCAST_STOP" and cast.running and cast.left > 1 then
@@ -4085,6 +4102,13 @@ DFUI:NewMod("TradeSkill", 5, function()
     table.insert(UISpecialFrames, panel:GetName())
 
     local callbacks = {}
-    callbacks.craftProgress=function(on) if not on then recipes:StopMeter() end end
+    callbacks.craftProgress=function(on)
+        if not on then
+            recipes:StopMeter()
+            if recipes.meter and recipes.meter.sweep and DFUI.Motion then
+                DFUI.Motion.stop(recipes.meter.sweep,"finish")
+            end
+        end
+    end
     DFUI:NewCallbacks("TradeSkill", callbacks)
 end)

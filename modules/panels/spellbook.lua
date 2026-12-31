@@ -568,11 +568,13 @@ DFUI:NewMod("SpellBook", 5, function()
         local color = DFUI:GetTempDB("Bars", "highlightColor")
         if color then glow:SetVertexColor(unpack(color)) else glow:SetVertexColor(1, 0.82, 0) end
         glow:Show()
-        marked[glow] = true
+        marked[glow] = button
+        if DFUI.Motion then DFUI.Motion.mark(button,true,color) end
     end
 
     function spellbook:UpdateActionMarks()
-        for glow in pairs(marked) do
+        for glow, button in pairs(marked) do
+            if DFUI.Motion then DFUI.Motion.mark(button,false) end
             glow:Hide()
             marked[glow] = nil
         end

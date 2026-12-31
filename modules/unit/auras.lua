@@ -122,6 +122,8 @@ local function resetBinding(data,hide)
             local btn=row[i]
             if btn then
                 btn.timerStart,btn.timerDuration,btn._lastTimerText,btn.timerSpell=nil,nil,nil,nil
+                btn.dfTimedEnd=nil
+                if DFUI.Motion then DFUI.Motion.stop(btn,"expiry") end
                 if btn.timer then btn.timer:Hide() end
                 if btn.cooldown then btn.cooldown:Hide() end
                 if hide then btn:Hide() end
@@ -766,12 +768,12 @@ local function buildAuras(roots)
     end
 
     -- Record a duration for a spell on a target
-    local function TrackDuration(targetGuid, spellId, durationSec, ownName)
+    local function TrackDuration(targetGuid, spellId, durationSec, ownName, exact)
         if not targetGuid or not spellId or not durationSec or durationSec <= 0 then return end
         if not auraDurations[targetGuid] then auraDurations[targetGuid] = {} end
         local data = {
             start = GetTime(),
-            duration = durationSec,
+            duration = durationSec, exact = exact,
             effect = ownName or CachedGetSpellName(spellId),
         }
         local spells = auraDurations[targetGuid]
@@ -799,7 +801,7 @@ local function buildAuras(roots)
             if effect and data.effect and effect~=data.effect then return nil,nil end
             local remaining = (data.start + data.duration) - GetTime()
             if remaining > 0 then
-                return data.duration, remaining
+                return data.duration, remaining, data.exact
             else
                 auraDurations[guid][spellId] = nil
             end
@@ -949,7 +951,7 @@ local function buildAuras(roots)
         name=name or CachedGetSpellName(spellId)
         if duration>=PERMANENT_THRESHOLD or (name and buffDurations[name]==0) then return end
         local pg=DFUI_Libs.libunitscan:Guid("player")
-        TrackDuration(targetGuid,spellId,duration,pg and caster==pg and name)
+        TrackDuration(targetGuid,spellId,duration,pg and caster==pg and name,true)
         if name then learnedDurations[name]=duration end
     end
 
@@ -1622,14 +1624,17 @@ local function buildAuras(roots)
                         end
                     end
 
+                    local confirmed=timeleft
                     -- 2) GUID-based tracking (UNIT_CASTEVENT / Nampower)
                     if not timeleft and guid then
-                        duration, timeleft = GetTrackedDuration(guid, id)
+                        duration, timeleft, confirmed = GetTrackedDuration(guid, id)
                         if not timeleft then
-                            duration, timeleft = GetTrackedDuration(guid, "tex:" .. key, buffName)
+                            duration, timeleft, confirmed = GetTrackedDuration(guid, "tex:" .. key, buffName)
                         end
                     end
 
+                    -- Never call a first-sighting estimate a confirmed expiry.
+                    if timeleft then data.buffs[i].dfTimedEnd=confirmed and GetTime()+timeleft or nil end
                     -- 3) Pet fallback: tooltip scan + LookupDuration
                     --    宠物 buff 来源明确（玩家施放），start=GetTime() 基本准确
                     if not timeleft and data.unit == "pet" and not data.buffs[i].timerStart then
@@ -1670,6 +1675,7 @@ local function buildAuras(roots)
                     data.buffs[i].timerDuration = nil
                 end
 
+                if not data.buffs[i].timerStart then data.buffs[i].dfTimedEnd=nil end
                 data.buffs[i]:Show()
                 visible = visible + 1
             else
@@ -1771,18 +1777,20 @@ local function buildAuras(roots)
                         end
                     end
 
+                    local confirmed=timeleft
                     -- Prefer the current named slot over a texture estimate from
                     -- before a dispel. The plate consumes the same record.
                     if not timeleft and guid and observed and observed.start then
+                        confirmed=observed.exact
                         duration=observed.duration
                         timeleft=observed.start+duration-GetTime()
                     end
                     -- 2) GUID-based tracking (UNIT_CASTEVENT / Nampower)
                     if not timeleft and guid then
                         local spellId = texToSpell[NormalizeTexture(texture)]
-                        duration, timeleft = GetTrackedDuration(guid, spellId, debuffName)
+                        duration, timeleft, confirmed = GetTrackedDuration(guid, spellId, debuffName)
                         if not timeleft and spellId~=false then
-                            duration, timeleft = GetTrackedDuration(guid, "tex:" .. NormalizeTexture(texture), debuffName)
+                            duration, timeleft, confirmed = GetTrackedDuration(guid, "tex:" .. NormalizeTexture(texture), debuffName)
                         end
                     end
 
@@ -1806,6 +1814,7 @@ local function buildAuras(roots)
                     end
 
                     if duration and timeleft and timeleft > 0 then
+                        btn.dfTimedEnd=confirmed and GetTime()+timeleft or nil
                         local label, fitted = DFUI.FitDebuffText(btn.timer, FormatTime(timeleft, timerStyle, true), iconSize, DFUI.Typography.face, ts, "OUTLINE")
                         DFUI.Typography.CombatFont(btn.timer, DFUI.Typography.face, math.max(5,fitted))
                         btn.timer:SetText(label)
@@ -1833,6 +1842,7 @@ local function buildAuras(roots)
                     data.debuffs[i].timerDuration = nil
                     if data.debuffs[i].cooldown then data.debuffs[i].cooldown:Hide() end
                 end
+                if not btn.timerStart then btn.dfTimedEnd=nil end
                 data.debuffs[i]:Show()
                 -- 鼠标不动时同一槽位也会因驱散、切换目标而换成新效果。
                 if data.unit=="target" and GameTooltip:IsOwned(btn) then
@@ -2400,6 +2410,7 @@ local function buildAuras(roots)
                     if tl and tl > 0 then
                         btn.timerStart = GetTime() + tl - dur
                         btn.timerDuration = dur
+                        btn.dfTimedEnd=nil
                         btn.timerStyle = btn.timerStyle or GetTimerStyle("target")
                     end
                 end
@@ -2424,11 +2435,17 @@ local function buildAuras(roots)
                             end
                             btn.timerStart = GetTime() + tl - dur
                             btn.timerDuration = dur
+                            btn.dfTimedEnd=GetTime()+tl
                             btn.timerStyle = btn.timerStyle or GetTimerStyle(unit)
                         end
                     end
                 end
 
+                if DFUI.Motion then
+                    local ends=btn.timerDuration and btn.timerStart and btn.timerStart+btn.timerDuration
+                    local timed=ends and btn.dfTimedEnd and math.abs(ends-btn.dfTimedEnd)<.15
+                    DFUI.Motion.expiry(btn,timed and (ends-GetTime()) or nil,ends)
+                end
                 if btn.timerDuration and btn.timerStart then
                     local remaining = btn.timerDuration - (GetTime() - btn.timerStart)
                     if remaining > 0 then
@@ -2847,6 +2864,7 @@ local function buildAuras(roots)
         if not aura then
             if btn.buffIndex and GameTooltip:IsOwned(btn) then GameTooltip:Hide() end
             btn.buffIndex, btn.cdTotalDur = nil, nil
+            if DFUI.Motion then DFUI.Motion.stop(btn,"expiry") end
             btn:Hide()
             return
         end
@@ -2866,6 +2884,7 @@ local function buildAuras(roots)
         BB_UpdateBorder(btn)
         BB_UpdateCount(btn)
         BB_UpdateDuration(btn, aura.timeLeft)
+        if DFUI.Motion then DFUI.Motion.expiry(btn,not aura.permanent and aura.timeLeft or nil) end
         BB_UpdateTimerPosition(btn)
     end
 

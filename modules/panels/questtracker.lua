@@ -234,6 +234,7 @@ local function addLine(b,text,plain,done)
     size(line,width-12,h)
     line:SetPoint("TOPLEFT",b,"TOPLEFT",indent,-b.height-lineGap)
     line:Show()
+    if DFUI.Motion then DFUI.Motion.quest(line,b.quest,done) end
     b.height=b.height+lineGap+h
 end
 
@@ -265,7 +266,7 @@ local function layout(b,q,y,number,dash)
         addLine(b,L[2],true)
     elseif q.ready then
         local who=P.TurnIn(q.id)
-        addLine(b,who and string.format(L[4],who) or L[3],true)
+        addLine(b,who and string.format(L[4],who) or L[3],true,true)
     elseif q.protected then
         nativeProgress(b)
     else

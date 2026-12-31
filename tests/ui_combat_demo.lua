@@ -1,5 +1,6 @@
 -- Lua 5.0.3, from an isolated addon copy. Use the real slash handler and TOC.
 local log=print
+DFUI_TEST_TOC=arg[4] or DFUI_TEST_TOC
 local file=assert(io.open("tests/ui_interaction.lua"))
 local src=file:read("*a")
 file:close()
@@ -46,6 +47,13 @@ local function tick(dt) call(f,"OnUpdate",dt) end
 local function click(b) call(b,"OnClick") end
 local function near(a,b) assert(math.abs(a-b)<.001,tostring(a).." ~= "..tostring(b)) end
 assert(f.index==1 and f:IsShown() and f:GetScript("OnUpdate"))
+assert(f.once and table.getn(f.motions)==24 and string.find(f.heading:GetText(),"1 / 24",1,true))
+click(f.mode)
+assert(not f.once and f.index==1 and string.find(f.heading:GetText(),"1 / 4",1,true))
+click(f.mode)
+assert(f.once and f.index==1)
+cmd("") assert(not f:IsShown())
+cmd("1")
 local first=f.pages[1].banner
 tick(.25) near(first.opacity,.5)
 tick(1.75) near(first.opacity,1)
@@ -114,12 +122,86 @@ for _,screen in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440},{480,300}
     cmd("2")
     assert(f.index==2 and f:GetWidth()*f:GetScale()<=screen[1] and f:GetHeight()*f:GetScale()<=screen[2])
     for i=1,480 do tick(.125) end
-    cmd("") closed()
+    cmd("stop") closed()
 end
 cmd("2") click(f.close) closed()
 cmd("3") click(f.pause) cmd("stop") closed()
 assert(total==table.getn(frames) and not config.enabled and not config.masterOn and style==config.targetArrowStyle)
+inCombat=true
+cmd("all") closed()
+inCombat=false
+local enabled=DFUI.Motion.enabled
+DFUI.Motion.enabled=false
+local play=DFUI.Motion.play
+DFUI.Motion.play=function() error("Preview scheduled a live animation") end
+cmd("all")
+assert(f.index==1 and f.once and f.pages==f.motionPages and f:IsShown())
+click(f.prev) assert(f.index==1)
+tick(.65) click(f.pause) assert(not f:GetScript("OnUpdate"))
+click(f.replay) assert(f.elapsed==0 and not f.paused)
+click(f.next) assert(f.index==2)
+cmd("2") assert(not f.once and f.pages==f.normalPages and not f.motionPages[2]:IsShown())
+cmd("") assert(f.once and f.index==1)
+cmd("all") call(f,"OnEvent") closed()
+cmd("all") cmd("stop") closed()
+local reused
+for _,scale in ipairs({.8,1}) do
+for _,screen in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440}}) do
+    local effective=scale*screen[2]/768
+    UIParent:SetWidth(screen[1]/effective) UIParent:SetHeight(screen[2]/effective)
+    cmd("")
+    assert(f:GetWidth()*f:GetScale()*effective<=screen[1] and f:GetHeight()*f:GetScale()*effective<=screen[2])
+    local seconds=0
+    for i=1,24 do
+        local page=assert(f.pages[i])
+        assert(f:IsShown() and page:IsShown() and f.index==i and f.elapsed==0)
+        if i>1 then assert(not f.pages[i-1]:IsShown()) end
+        for n=1,page.duration*32-1 do
+            tick(1/32)
+            if i==15 and n==80 then
+                local b=page.effects[1].host
+                assert(b:GetWidth()==418 and b:GetHeight()==72 and b.reached.opacity==1 and b.number.opacity==1)
+                assert(page.effects[1].layers[1].motionID==397908)
+                if GetLocale()=="zhCN" then
+                    assert(b.reached.fontSize==17 and b.number.fontSize==38 and b.number:GetText()=="40级")
+                end
+            end
+            for _,e in ipairs(page.effects) do
+                if e.active then
+                    assert(e.preview and e.layers[1] and not e.host.dfEffects)
+                    e.testSeen=true
+                end
+            end
+        end
+        for _,e in ipairs(page.effects) do assert(e.testSeen) e.testSeen=nil end
+        if i==14 then
+            local roll=page.effects[1].host
+            assert(not roll.dice:IsShown() and roll.number:GetText()=="87")
+            click(f.replay) assert(roll.dice:IsShown() and roll.number.opacity==0)
+            tick(2.5) assert(not roll.dice:IsShown())
+            tick(page.duration-2.5)
+        else tick(1/32) end
+        seconds=seconds+page.duration
+    end
+    closed()
+    assert(f.index==24 and seconds==74 and not DFUI.Motion.enabled)
+    cmd("new")
+    assert(string.find(f.heading:GetText(),"1 / 11",1,true))
+    for j,id in ipairs({15,16,17,18,19,20,3,21,22,23,24}) do
+        assert(f.index==j and f.current==f.motionPages[id] and f.current:IsShown())
+        tick(.6) click(f.replay)
+        assert(f.elapsed==0)
+        tick(f.current.duration)
+    end
+    closed()
+    if reused then assert(reused==table.getn(frames)) end
+    reused=table.getn(frames)
+end
+end
+DFUI.Motion.play=play
+DFUI.Motion.enabled=enabled
+cmd("4") assert(f.pages==f.normalPages and f.index==4) cmd("stop") closed()
 assert(liveCast==DFUI.castbar and liveAlert==DFUIAssistCombatAlert and liveAttack==A.AttackBarFrame)
 assert(swing==A.AttackBarState and not swing.isAttacking and not swing.isRangedAttacking)
 assert(active==(DFUI.activeScripts and DFUI.activeScripts.CastbarScript))
-log("PASS: /dftest 4 scenes, playback, combat exit, resize, repeat, no live frame or setting writes")
+log("PASS: /dftest 4 scenes + 24 once + 11 new, playback, combat exit, resize, repeat, no live frame or setting writes")

@@ -62,6 +62,7 @@ local function replaceOnBars(old, current)
                 scanner:SetAction(btn)
                 local placed, actual = scanner:GetLine(1)
                 if placed ~= name or (actual or "") ~= after.rank then warn() return end
+                if DFUI.Motion then DFUI.Motion.rank(btn) end
                 DFUI.Assist.Print(string.format(L["learnReplaceFmt"], btn, name, after.rank))
             end
         end

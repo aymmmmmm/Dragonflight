@@ -652,7 +652,12 @@ do
     fire(buttons[1],"OnMouseDown","LeftButton")
     fire(buttons[1],"OnClick","LeftButton")
     assert(learned==4,"normal learning did not recover")
+    ranks[1]=1
+    send("CHARACTER_POINTS_CHANGED")
+    local fx=assert(buttons[1].dfEffects.talent)
+    assert(fx.draw and fx.layers[1].motionID==17723,"confirmed mage talent did not light up")
     fire(tabs[DFUI.L("规划")],"OnClick")
+    assert(not fx.draw,"learn effect leaked into planning")
     local selected=plans.selectedPlan
     local saved=plans.plans[selected]
     local points,rank=saved.points,saved[1][1]

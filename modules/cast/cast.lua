@@ -475,6 +475,12 @@ local function newCastBar(sample)
             if DFUI_Libs.libunitscan.PendingDeath(s,"player") or UnitIsDeadOrGhost("player") then return end
         end
 
+        if not sample and DFUI.Motion and (event=="SPELLCAST_START" or event=="SPELLCAST_CHANNEL_START"
+            or event=="PLAYER_DEAD" or (event=="SPELLCAST_CHANNEL_UPDATE" and s.interruptedChannel)) then
+            DFUI.Motion.stop(self.frame,"interrupt")
+            DFUI.Motion.stop(self.frame,"finish")
+            s.finishAt=nil
+        end
         if event=="SPELLCAST_DELAYED" and not s.casting then return end
         if event ~= "SPELLCAST_CHANNEL_UPDATE" then s.interruptedChannel = nil end
         if event=="PLAYER_LEAVING_WORLD" or event=="PLAYER_DEAD" then
@@ -493,6 +499,8 @@ local function newCastBar(sample)
             self:UpdateIcon(arg1)
             s.startTime = GetTime()
             s.maxValue = s.startTime + (arg2 / 1000)
+            s.finishAt=s.maxValue
+            s.castStart=s.startTime
             s.currentProgress = 0
 
             self.barTexture:SetVertexColor(c.barColor.r, c.barColor.g, c.barColor.b)
@@ -514,9 +522,17 @@ local function newCastBar(sample)
             -- A trailing stop must not repaint a failed or interrupted cast as a success.
             if s.mode == "hold" or s.mode == "flash" then return end
             if (s.channeling and event=="SPELLCAST_STOP") or (s.casting and event=="SPELLCAST_CHANNEL_STOP") then return end
+            local castName=self.spellName
             self:ClearTime()
             self:UpdateIcon(nil)
             if self.frame:IsShown() then
+            if not sample and DFUI.Motion and s.finishAt then
+                local channel=event=="SPELLCAST_CHANNEL_STOP"
+                local craft=not channel and castName and DFUI.Motion.craftName==castName
+                    and DFUI.Motion.craftStart==s.castStart
+                DFUI.Motion.finish(self.frame,channel and "channel" or craft and "craft" or "standard",s.finishAt)
+            end
+            s.finishAt=nil
             -- complete the bar instantly like blizz
             s.currentProgress = 1
             self:UpdateBarVisual(1)
@@ -543,6 +559,9 @@ local function newCastBar(sample)
             local predictor=not sample and DFUI_Libs.libpredict
             if event=="SPELLCAST_FAILED" and s.casting and predictor and predictor.IsRejectedRepeat
                 and predictor:IsRejectedRepeat() then return end
+            local location=(s.currentProgress or 0)-.5
+            if c.fillDirection=="right" then location=-location
+            elseif c.fillDirection=="center" then location=(s.currentProgress or 0)/2 end
             -- 另一次尝试失败不结束引导。明确打断则立即提示，后续停止不能显示成功。
             if s.channeling then
                 if event == "SPELLCAST_FAILED" then return end
@@ -558,12 +577,15 @@ local function newCastBar(sample)
 
             s.flash = false
             s.flashAlpha = 0
+            s.finishAt=nil
+            if not sample and DFUI.Motion then DFUI.Motion.stop(self.frame,"finish") end
             self.flashTex:Hide()
 
             if event == "SPELLCAST_FAILED" then
                 self:SetLabel(FAILED)
             else
                 self:SetLabel(INTERRUPTED)
+                if not sample and DFUI.Motion then DFUI.Motion.interrupt(self.frame,location*self.frame:GetWidth()) end
             end
 
             s.casting = false
@@ -577,6 +599,7 @@ local function newCastBar(sample)
             if not delay or delay<=0 then return end
             s.startTime = s.startTime + delay / 1000
             s.maxValue = s.maxValue + delay / 1000
+            s.finishAt=s.maxValue
             s.mode = "delayed"
             if not sample and DFUI.tempDB.Cast.showPushback then
                 self.delay=(self.delay or 0)+delay/1000
@@ -591,6 +614,7 @@ local function newCastBar(sample)
             s.startTime = GetTime()
             s.duration = arg1 / 1000
             s.endTime = s.startTime + s.duration
+            s.finishAt=s.endTime
             s.currentProgress = 1 -- channeling starts full
 
             self.barTexture:SetVertexColor(c.barColor.r, c.barColor.g, c.barColor.b)
@@ -624,6 +648,8 @@ local function newCastBar(sample)
             if not s.channeling then return end
             if arg1==0 then self:ClearTime() self:UpdateIcon(nil) end
             s.endTime = GetTime() + (arg1 / 1000)
+            -- Zero may signal early cancellation. Keep the last positive deadline.
+            if arg1>0 then s.finishAt=s.endTime end
             s.startTime = s.endTime - s.duration
             s.mode = "channel_update"
             end

@@ -46,6 +46,8 @@ do
  assert(not DFUI.callbacks.Cast_castColor_changed)
  log("PASS: failed cast initialization retains native events, hides custom frame and rolls back settings")
 end
+local now=85
+GetTime=function() return now end
 run("Cast")
 local f=DFUI.castbar
 assert(not CastingBarFrame:IsShown() and not CastingBarFrame:GetScript("OnEvent") and not CastingBarFrame:GetScript("OnUpdate"))
@@ -89,6 +91,37 @@ DFUI:SetTempDB("Cast","showPushback",false)
 fire(f,"OnEvent",500,nil,"SPELLCAST_DELAYED")
 assert(not f.pushback:IsShown())
 log("PASS: cumulative pushback resets on interruption, late hit and disabled option")
+local function playing(key)
+    local e=f.dfEffects and f.dfEffects[key]
+    return e and e.draw
+end
+local P=DFUI.Motion.preview
+fire(f,"OnEvent","Test",1500,"SPELLCAST_START")
+now=now+1.5
+fire(f,"OnEvent",nil,nil,"SPELLCAST_STOP")
+assert(playing("finish")==P.finish)
+fire(f,"OnEvent","Test",1500,"SPELLCAST_START")
+assert(not playing("finish"))
+now=now+.6
+fire(f,"OnEvent",nil,nil,"SPELLCAST_INTERRUPTED")
+assert(playing("interrupt"))
+fire(f,"OnEvent",nil,nil,"SPELLCAST_STOP")
+assert(not playing("finish"))
+fire(f,"OnEvent",2000,"Test","SPELLCAST_CHANNEL_START")
+now=now+.5
+fire(f,"OnEvent",0,nil,"SPELLCAST_CHANNEL_UPDATE")
+fire(f,"OnEvent",nil,nil,"SPELLCAST_CHANNEL_STOP")
+assert(not playing("finish") and not playing("interrupt"))
+fire(f,"OnEvent",2000,"Test","SPELLCAST_CHANNEL_START")
+now=now+2
+fire(f,"OnEvent",nil,nil,"SPELLCAST_CHANNEL_STOP")
+assert(playing("finish")==P.channel)
+DFUI.Motion.craftName,DFUI.Motion.craftStart="Craft",now
+fire(f,"OnEvent","Craft",1500,"SPELLCAST_START")
+now=now+1.5
+fire(f,"OnEvent",nil,nil,"SPELLCAST_STOP")
+assert(playing("finish")==P.craft)
+log("PASS: standard finish, interruption, early channel stop, channel finish, profession sweep")
 local errors=0
 geterrorhandler=function() return function(msg)
  assert(string.find(msg,"icon fault",1,true))

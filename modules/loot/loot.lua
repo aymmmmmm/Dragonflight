@@ -207,6 +207,17 @@ DFUI:NewMod("Loot", 1, function()
             else
                 local remaining = 1 - elapsed / fadeDuration
                 lootFrame:SetAlpha(remaining * remaining)
+                -- Move disabled receipts only. Never delay the next loot window.
+                if DFUI.Motion and DFUI.Motion.enabled then
+                    for _,slot in ipairs(slots) do
+                        if slot.cleared and slot:IsShown() and slot.dfRow then
+                            local dx=DFUI.Motion.lootOffset(slot.dfRow,remaining)
+                            slot:ClearAllPoints()
+                            slot:SetPoint("TOPLEFT",lootFrame,"TOPLEFT",PADDING+dx,slot.dfTop)
+                            slot:SetPoint("RIGHT",lootFrame,"RIGHT",dx-PADDING-slot.dfGutter,0)
+                        end
+                    end
+                end
             end
         elseif entering then
             local t = (now - entering) / FADE_IN
@@ -437,8 +448,9 @@ DFUI:NewMod("Loot", 1, function()
     -- ResizeFrame: shared frame sizing + border color from visible slots
     ---------------------------------------------------------------------------
     local function PositionSlot(frame, slot, row, height, gutter, last)
+        slot.dfRow,slot.dfGutter,slot.dfTop=row,gutter,-(TITLE_BAR_HEIGHT + PADDING + (row-1)*(height+SLOT_SPACING))
         slot:ClearAllPoints()
-        slot:SetPoint("TOPLEFT", frame, "TOPLEFT", PADDING, -(TITLE_BAR_HEIGHT + PADDING + (row-1)*(height+SLOT_SPACING)))
+        slot:SetPoint("TOPLEFT", frame, "TOPLEFT", PADDING, slot.dfTop)
         slot:SetPoint("RIGHT", frame, "RIGHT", -PADDING-gutter, 0)
         slot:SetHeight(height)
         if last then slot.divider:Hide() else slot.divider:Show() end

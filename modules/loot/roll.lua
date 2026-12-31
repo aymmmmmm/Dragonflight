@@ -70,6 +70,8 @@ local function diceFrame(btn,n)
     btn.diceIndex = n
 end
 
+art.DiceFrame=diceFrame
+
 local function stopDice(btn)
     if not btn or not btn.diceTime then return end
     btn.diceTime = nil
