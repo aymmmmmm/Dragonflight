@@ -239,9 +239,9 @@ for _,field in ipairs(host.fields) do
         extension=extension+1
     else previousFields=previousFields+1 end
 end
-assert(s.invalid==0 and previousFields==109 and extension==7 and s.config.debuffSpacing==1 and s.config.plateLayout=="legacyLayout")
+assert(s.invalid==0 and previousFields==109 and extension==8 and s.config.debuffSpacing==1 and s.config.plateLayout=="legacyLayout")
 assert(not s.config.importantCasts and not s.config.prioritizeDebuffs and not s.config.friendlyNameOnly
-    and not s.config.nameOnlyThrough and not s.config.attackMarker)
+    and not s.config.nameOnlyThrough and not s.config.attackMarker and not s.config.controlMarker)
 if arg[2]=="import" then assert(s.config.width==142 and s.config.glowColorAlpha==.8) end
 local bad=host:Read({nameplates={width=0,healthtexture="bogus",glowcolor="-1,0,0,1",heighthealth=13,showhp=false}})
 assert(bad.invalid==3 and bad.config.width==120 and bad.config.healthHeight==13 and bad.config.healthTexture=="bar")
@@ -308,7 +308,7 @@ do
     assert(host:Edit(share,"0") and host:Edit(share,"1") and not host.active.config.blizzardText)
     DFUI_PlatesCharacter,host.active=previous,old
 end
-log("PASS: 116 individual edits, reload and resets, style isolation, rollback",locale)
+log("PASS: 117 individual edits, reload and resets, style isolation, rollback",locale)
 do
     local char=DFUI_PlatesCharacter
     local before,undo=char.config,char.previous
@@ -994,6 +994,71 @@ do
         who="G2" L:Refresh()
         assert(d.attackState=="attackOther" and view.attackShape.h<view.attackShape.w and bar.cast)
         assert(view.attackR>view.attackG,"tank on other")
+        local field,can=GetUnitField,UnitCanAttack
+        UnitCanAttack=function(a,b) return a=="player" and b=="G1" or can(a,b) end
+        GetUnitField=function() return 262144 end
+        L:Refresh() assert(not d.controlled and view.attackShape.h<view.attackShape.w)
+        style.controlMarker=true
+        for _,flags in ipairs({262144,4194304,8388608,12582912}) do
+            GetUnitField=function(g,k) if g=="G1" and k=="flags" then return flags end end
+            L:Refresh()
+            assert(d.controlled and d.attackState=="attackOther" and view.attackR>view.attackG and view.attackShape.w==view.attackShape.h)
+            assert(view.attacker.text==DFUI.PlateSettings:Text(locale,"attackOther"))
+        end
+        do
+            -- A right-side raid icon and an adjacent plate leave only a
+            -- narrow strip for the marker. Do not resize either click target.
+            local oldWidth=UIParent.GetWidth
+            function UIParent:GetWidth() return 1366 end
+            local x=516
+            local neighbor=CreateFrame("Frame")
+            function neighbor:GetLeft() return x end
+            function neighbor:GetBottom() return 240 end
+            neighbor:SetWidth(100) neighbor:SetHeight(20)
+            neighbor.config=style
+            local pair={d,{view=neighbor}}
+            local scale=view:GetEffectiveScale()
+            function neighbor:GetEffectiveScale() return scale end
+            local oldW,oldH=a:GetWidth(),a:GetHeight()
+            L:FitAttackMarkers(pair)
+            assert(view.attackShape:IsShown() and not view.attacker:IsShown() and view.attackStripe:IsShown())
+            x=504 L:FitAttackMarkers(pair)
+            assert(not view.attackShape:IsShown() and not view.attackStripe:IsShown())
+            x=700 L:FitAttackMarkers(pair)
+            assert(view.attacker:IsShown() and view.attackShape:IsShown() and not view.attackStripe:IsShown())
+            assert(oldW==a:GetWidth() and oldH==a:GetHeight())
+            x=400
+            function neighbor:GetRight() return 500 end
+            neighbor.hasMarker,neighbor.attackRef,neighbor.fontSize=true,view.attackRef,12
+            neighbor.markerWidth,neighbor.attacker,neighbor.attackShape=50,CreateFrame(),CreateFrame()
+            view.target=true
+            L:FitAttackMarkers(pair)
+            assert(view.attacker:IsShown() and not neighbor.attacker:IsShown() and not neighbor.attackShape:IsShown(),"same anchor")
+            view.target=false
+            L:FitAttackMarkers(pair)
+            assert(not view.attacker:IsShown() and not neighbor.attacker:IsShown(),"ambiguous")
+            view.target=true
+            UIParent.GetWidth=oldWidth
+        end
+        GetUnitField=function() return 4194304 end style.attackMarker=false L:Refresh()
+        assert(d.controlled and not d.attackState and view.attacker.text==DFUI.PlateSettings:Text(locale,"controlled"))
+        style.attackMarker=true
+        GetUnitField=function() return 524288 end
+        L:Refresh() assert(not d.controlled and d.attackState=="attackOther")
+        GetUnitField=function() error("not supported") end
+        L:Refresh() assert(not d.controlled and d.attackState=="attackOther")
+        local old=effects[1].effect
+        effects.name,effects[1].effect=d.name,"Polymorph"
+        local before=scans
+        GetUnitField=nil L:Refresh()
+        assert(d.controlled and scans==before+1)
+        effects[1].ambiguous=true L:Refresh() assert(not d.controlled and d.attackState=="attackOther")
+        effects[1].ambiguous=nil
+        GetUnitField=function() return 0 end
+        L:Refresh() assert(not d.controlled and d.attackState=="attackOther")
+        style.controlMarker=false
+        effects.name,effects[1].effect=nil,old
+        GetUnitField,UnitCanAttack=field,can
         who="friendly" L:Refresh() assert(not view.attacker:IsShown())
         who="" L:Refresh() assert(not view.attacker:IsShown())
         who=nil L:Refresh() assert(not view.attacker:IsShown() and not view.attackShape:IsShown())

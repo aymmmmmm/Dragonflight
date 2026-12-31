@@ -171,6 +171,11 @@ local function bind(p,d,mode,name)
     end
 end
 
+local function fitMarkers()
+    local c=P.active=="full" and DFUI.Plates.active and DFUI.Plates.active.config
+    if c and (c.controlMarker or c.attackMarker) then P:FitAttackMarkers(P.plates) end
+end
+
 function P:Refresh()
     for d in pairs(pending) do pending[d]=nil end
     local mode=self:Mode()
@@ -210,6 +215,7 @@ function P:Refresh()
             if mode=="full" and p:IsVisible() then self:BeginReveal(d) end
         end
     end
+    fitMarkers()
 end
 
 -- A new WorldFrame child has no hooks yet. A recycled one can receive
@@ -321,6 +327,7 @@ DFUI:NewMod("Nameplates",26,function()
                         bind(d.parent,d,d.mode,d.name)
                     end
                 end
+                fitMarkers()
             end
         end
         local mode,casting,ready

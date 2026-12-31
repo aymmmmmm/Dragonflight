@@ -637,6 +637,7 @@ P.zhHints={
     prioritizeDebuffs="先应用名单和本人过滤，再优先显示控制与本人关键减益。剩余三秒内提前，目标两行，其他一行。",
     friendlyNameOnly="未选中的满血友方玩家仅显示姓名和团标，受伤或选中时展开。仍受客户端友方显隐控制。",
     nameOnlyThrough="友方只名时鼠标穿透，展开后沿用全局穿透设置。需要先启用友方只名。",
+    controlMarker="蓝色方块表示受控。需要可靠的单位标识和控制状态，保留攻击对象文字和施法颜色。",
     attackMarker="默认绿色标我，红色标他人，优先使用自定义战斗颜色。需要 SuperWoW 提供可靠单位信息，不能判断仇恨排名或施法指向。",
     [1]="使用暴雪边框样式。关闭后使用纯色边框。",
     [2]="设置姓名板上单位文字的字体。",
@@ -801,6 +802,7 @@ local combatLabels={
     koKR={"중요 시전 강조","주요 약화 효과 우선","생명력이 가득 찬 아군은 이름만","아군 이름 클릭 통과","적의 대상 표시","나","타인"},
     ruRU={"Выделять важные заклинания","Приоритет ослаблений","Только имена здоровых союзников","Щелчок сквозь имена союзников","Показывать цель врага","Я","Другие"},
 }
+local controlledLabels={zhCN="受控",zhTW="受控",enUS="CC",deDE="CC",frFR="CC",esES="CC",ruRU="Контр.",koKR="제어"}
 local spacingLabels={
     zhCN="图标横向间距",zhTW="圖示水平間距",enUS="Horizontal icon spacing",
     deDE="Horizontaler Symbolabstand",frFR="Espacement horizontal des icônes",
@@ -809,6 +811,10 @@ local spacingLabels={
 for lang,row in pairs(layouts) do
     local t=regional[lang] or english
     t.debuffSpacing=spacingLabels[lang]
+    t.controlMarker=({zhCN="标记受控怪物",zhTW="標記受控敵人",enUS="Mark controlled enemies",
+        deDE="Kontrollierte Gegner",frFR="Ennemis contrôlés",esES="Enemigos controlados",
+        ruRU="Враги под контролем",koKR="적 CC 표시"})[lang]
+    t.controlled=controlledLabels[lang]
     t.importantCasts,t.prioritizeDebuffs,t.friendlyNameOnly,t.nameOnlyThrough,t.attackMarker,t.attackMe,t.attackOther=unpack(combatLabels[lang])
     t.plateLayout,t.legacyLayout,t.dragonflight,t.layoutOnly=unpack(row)
     t.sceneTank,t.sceneDamage,t.sceneHeal,t.scenePvP=unpack(sceneLabels[lang])

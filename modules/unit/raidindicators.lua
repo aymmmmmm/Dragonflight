@@ -483,7 +483,7 @@ end
 -- A texture confirms presence only. Ownership comes from a cast, never the icon alone.
 local hotNames,hotIds,activeHots={},{},{}
 local function hot(icon,seconds,names,ids)
-    local info={path="interface\\icons\\"..icon,seconds=seconds}
+    local info={path="interface\\icons\\"..icon,seconds=seconds,shield=icon=="spell_holy_powerwordshield"}
     for _,name in ipairs(names) do hotNames[name]=info end
     for _,id in ipairs(ids) do hotIds[id]=info end
 end
@@ -493,6 +493,13 @@ hot("spell_nature_rejuvenation",12,{"回春术","回春術","Rejuvenation","Verj
     {774,1058,1430,2090,2091,3627,8910,9839,9840,9841,25299})
 hot("spell_nature_resistnature",21,{"愈合","癒合","Regrowth","Nachwachsen","Rétablissement","Recrecimiento","Восстановление","재생"},
     {8936,8938,8939,8940,8941,9750,9856,9857,9858})
+
+-- Remaining time only. The live buff check below removes a spent shield.
+hot("spell_holy_powerwordshield",30,
+    {"真言术：盾","真言术: 盾","真言術：盾","真言術: 盾","Power Word: Shield","Machtwort: Schild",
+     "Mot de pouvoir : Bouclier","Mot de pouvoir\194\160: Bouclier","Palabra de poder: escudo",
+     "Palabra de poder: Escudo","Слово силы: Щит","Слово силы: щит","신의 권능: 보호막"},
+    {17,592,600,3747,6065,6066,10898,10899,10900,10901})
 
 local function clearTimers(b)
     if b.hotSlots then
@@ -507,11 +514,45 @@ end
 function R:ResetHots()
     for b in pairs(activeHots) do forget(b) self.dirty[b]=true end
 end
-local function enabled()
-    return R.active and not R.preview and DFUI.tempDB.Raid.ownHots and N:LiveOption(55)
+local function enabled(shield)
+    local key=shield and "ownShield" or "ownHots"
+    return R.active and not R.preview and DFUI.tempDB.Raid[key] and N:LiveOption(55)
 end
-local function record(b,info,own,duration)
-    if not b or not info or not enabled() or not R:Valid(b) then return end
+-- A numerically free slot may still make a narrow frame shrink the name
+-- or repack its existing icons. Evaluate both plans before touching the cell.
+function R:ShieldFits(b,shown,n,harmful)
+    if n>=6 then return false end
+    local db=DFUI.tempDB.Raid
+    local marked=b.mark:IsShown() and true or false
+    local a,p
+    if b.layout and b.layout.dragon then
+        a=self:DragonPlan(b.layout,b.role,marked,shown,n,harmful,db,b.digits,b.status)
+        p=self:DragonPlan(b.layout,b.role,marked,shown,n+1,harmful,db,b.digits,b.status)
+        if (harmful>0 or n>0) and a.size~=p.size then return false end
+        if shown>0 and p.ay<p.top+p.ds then return false end
+        if harmful>0 and p.right-p.count*p.size<=p.left+harmful*p.size then return false end
+    else
+        local w,h=math.floor(b:GetWidth()+.5),math.floor(b:GetHeight()+.5)
+        local font=math.min(db.nameSize or DFUI.Typography.secondary,h-2)
+        a=self:IndicatorPlan(w,h,font,self.watch,marked,shown,n,db)
+        p=self:IndicatorPlan(w,h,font,self.watch,marked,shown,n+1,db)
+        if p.overlap or p.conflict or n>0 and a.size~=p.size then return false end
+        for i=1,n do
+            local ax,ay=self:BuffPoint(a,i)
+            local x,y=self:BuffPoint(p,i)
+            if x~=ax or y~=ay then return false end
+        end
+    end
+    return p.count==n+1 and p.size>=4 and p.x==a.x and p.width==a.width
+        and p.display==a.display and p.center==a.center
+end
+local function current(b,e)
+    return enabled(e.shield) and (not e.shield or e.target==b.guid and e.target==DFUI_Libs.libunitscan:Guid(b.unit))
+end
+local function record(b,info,own,duration,target)
+    if not b or not info or not enabled(info.shield) or not R:Valid(b) then return end
+    if info.shield and (type(target)~="string" or target=="" or b.guid~=target
+        or DFUI_Libs.libunitscan:Guid(b.unit)~=target) then own=false end
     local entries=activeHots[b]
     if not own then
         if entries and entries[info.path] then entries[info.path]=nil R.dirty[b]=true end
@@ -521,7 +562,7 @@ local function record(b,info,own,duration)
     entries=entries or {}
     local previous=entries[info.path]
     if previous and previous.exact and not duration and now-previous.start<.4 then return end
-    entries[info.path]={start=now,duration=duration or info.seconds,exact=duration~=nil}
+    entries[info.path]={start=now,duration=duration or info.seconds,exact=duration~=nil,shield=info.shield,target=target}
     activeHots[b],R.dirty[b]=entries,true
 end
 function R:HotCast(caster,target,kind,id,duration)
@@ -530,14 +571,14 @@ function R:HotCast(caster,target,kind,id,duration)
     local b=self.membersByGuid[target]
     if not b then return end
     local player=DFUI_Libs.libunitscan:Guid("player")
-    record(b,info,player and player==caster,duration)
+    record(b,info,player and player~="" and player==caster,duration,target)
 end
 function R:WatchHotAction()
     return (class=="PRIEST" or class=="DRUID") and not self.hotEvents and enabled()
 end
-function R:IsHot(spell) return hotNames[spell]~=nil end
+function R:IsHot(spell) return hotNames[spell]~=nil and not hotNames[spell].shield end
 function R:LocalHot(spell,name)
-    if self.hotEvents or not hotNames[spell] or not name or not self.membersByName then return end
+    if self.hotEvents or not self:IsHot(spell) or not name or not self.membersByName then return end
     local b=self.membersByName[name]
     if b and not b.sameName and name~=UNKNOWN and name~=UNKNOWNOBJECT then record(b,hotNames[spell],true) end
 end
@@ -582,16 +623,18 @@ function R:TickHots(now)
     if not next(activeHots) or now<nextHot then return end
     nextHot=now+.2
     for b,entries in pairs(activeHots) do
-        if not enabled() or not self:Valid(b) or not UnitIsConnected(b.unit) or UnitIsDeadOrGhost(b.unit) then
+        if not self:Valid(b) or not UnitIsConnected(b.unit) or UnitIsDeadOrGhost(b.unit) then
             forget(b)
             self.dirty[b]=true
         else
             for path,e in pairs(entries) do
-                if now>=e.start+e.duration or not e.index and now-e.start>.8 then
+                if not current(b,e) or now>=e.start+e.duration or not e.index and not e.suppressed and now-e.start>.8 then
+                    local slot=b.hotSlots and b.hotSlots[e]
+                    if slot then slot.line:Hide() slot.label:Hide() b.hotSlots[e]=nil end
                     entries[path]=nil
                     self.dirty[b]=true
                 elseif e.index then timer(b,e.index,e,now)
-                else self.dirty[b]=true end
+                elseif not e.suppressed then self.dirty[b]=true end
             end
             if not next(entries) then forget(b) end
         end
@@ -672,7 +715,7 @@ function R:Auras(b)
     local entries=activeHots[b]
     if entries then
         clearTimers(b)
-        if not enabled() or not self:Valid(b) or not UnitIsConnected(u) or fallen(u) then
+        if not self:Valid(b) or not UnitIsConnected(u) or fallen(u) then
             forget(b)
             entries=nil
         end
@@ -712,10 +755,13 @@ function R:Auras(b)
         end
         local whitelist=N:LiveOption(55) and next(buffs)
         if entries then
-            for _,entry in pairs(entries) do entry.index=nil end
+            for path,entry in pairs(entries) do
+                if current(b,entry) then entry.index,entry.suppressed=nil,nil else entries[path]=nil end
+            end
         end
         if whitelist or names or entries then
             -- A tracked HoT takes one of the existing six slots. Keep other buffs in UnitBuff order.
+            local shield,pathShield
             local waiting=entries and {}
             local count=0
             for i=1,32 do
@@ -724,7 +770,10 @@ function R:Auras(b)
                 if names then readAura(b,hits,i,path) end
                 local key=(whitelist or entries) and string.lower(path)
                 local entry=entries and entries[key]
-                if entry and not entry.index then
+                if entry and entry.shield and not (whitelist and buffs[key]) then
+                    -- Preserve every existing HoT and whitelisted buff slot.
+                    shield,pathShield=entry,path
+                elseif entry and not entry.index then
                     n=n+1
                     entry.index=n
                     auraIcon(b.buffs[n],path)
@@ -743,6 +792,14 @@ function R:Auras(b)
                     n=n+1
                     auraIcon(b.buffs[n],waiting[i])
                 end
+                if shield and self:ShieldFits(b,shown,n,harmful) then
+                    n=n+1
+                    shield.index=n
+                    auraIcon(b.buffs[n],pathShield)
+                elseif shield then
+                    -- The live aura may regain room without a new cast.
+                    shield.suppressed=true
+                end
             end
         end
     end
@@ -752,9 +809,9 @@ function R:Auras(b)
     if entries then
         local now=GetTime()
         for path,e in pairs(entries) do
-            if e.index and now<e.start+e.duration then
+            if (e.index or e.suppressed) and now<e.start+e.duration then
                 e.seen=true
-                timer(b,e.index,e,now)
+                if e.index then timer(b,e.index,e,now) end
             elseif e.seen or now-e.start>.8 then entries[path]=nil end
         end
         if not next(entries) then forget(b) end

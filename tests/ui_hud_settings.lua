@@ -49,7 +49,7 @@ for _,group in ipairs(W:DirectoryIndex()) do
         total=total+item.count
     end
 end
-assert(total==684 and total==W.catalog.total,total.." / "..W.catalog.total)
+assert(total==688 and total==W.catalog.total,total.." / "..W.catalog.total)
 assert(table.getn(keys)==242 and W.catalog.pages==80,W.catalog.pages)
 print("PASS route ownership",table.getn(keys),n,plates,total)
 local function checkPage(name)

@@ -138,6 +138,7 @@ local windowLayers = {
         {"SpellFilter", 38, 3},
         {"InventoryMenu", 42, 6},
         {"RecipeFilter", 50, 7},
+        {"DFUIProfiler", 58, 5},
     },
     FULLSCREEN_DIALOG = {{"WorldMapFilter", 60, 7}},
 }

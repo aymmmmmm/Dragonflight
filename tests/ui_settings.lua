@@ -273,7 +273,7 @@ do
     log("PASS: cold index, disabled modules, single construction, no configuration changes")
 end
 local normal,hiddenCount=auditSettings()
-local fullCount=109+1+6 -- original editor, layout and combat options
+local fullCount=109+1+7 -- original editor, layout and combat options
 local indexed=normal+33+13+2+fullCount -- Assist, SuperWoW, diagnostics and the full editor
 local function click(key,on)
     local w = assert(controls[key],key)
@@ -903,7 +903,7 @@ local function topicTests()
     end
     local raidRows=0
     for _,r in pairs(S.entries) do if r.raidPage then raidRows=raidRows+1 end end
-    assert(raidRows==39 and total==indexed-fullCount-raidRows-2-1-hiddenCount,"missing topic assignment: "..total.." raid "..raidRows)
+    assert(raidRows==40 and total==indexed-fullCount-raidRows-2-1-hiddenCount,"missing topic assignment: "..total.." raid "..raidRows)
     base:SelectTab(8)
     local bags=S.topicPage
     for i,id in ipairs({"Assist.autoSell","Assist.autoRepair","ItemCompare.enableItemCompare"}) do
@@ -2932,7 +2932,7 @@ local function previewTests()
     log("PASS: inline plate editor, shared preview, resizing, close, search, tabs and scroll return")
     DFUI.Plates.active,DFUI_PlatesCharacter=old,config
     S:Write("Nameplates","renderMode",mode)
-    log("PASS: 116 native settings, validation, reset, search, nameplate editor entry, basic, reload pending, external and active states")
+    log("PASS: 117 native settings, validation, reset, search, nameplate editor entry, basic, reload pending, external and active states")
     P:Close()
     log("PASS: preview switching, all modes, 6 grids, isolation, reuse, copy, compact, stop on hide")
 end

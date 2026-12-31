@@ -61,7 +61,7 @@ local original={
     "plateLayout width healthHeight showHostile showFriendly castbar",
     "- plateLayout enemyClassColor friendlyClassColor healthOffset healthTexture healthHeight verticalHealth "..
     "width - unitFont unitFontSize friendlyNameClass fontStyle guildName useUnitFont shortNames - "..
-    "attackMarker combatBar stateCasting stateOnOther stateNoTarget stateOnMe castingColor onOtherColor "..
+    "attackMarker controlMarker combatBar stateCasting stateOnOther stateNoTarget stateOnMe castingColor onOtherColor "..
     "noTargetColor onMeColor combatBorder - estimateHP minDamageFraction minImprovements hpFormat hpAlign "..
     "combatName showHP shortNumbers - glowColor highlightColor inactiveAlpha targetGlow targetHighlight "..
     "targetZoom zoomBonus - backgroundColor borderColor blizzardBorder hiDPI borderSize pixelPerfect "..
@@ -436,7 +436,7 @@ for i=1,13 do
     local line=W.visible[i]
     local fold=not line.id
     local tier=({[11]="edit",[12]="more",[13]="global"})[i] or "main"
-    local count=({[11]=18,[12]=69,[13]=8})[i]
+    local count=({[11]=18,[12]=70,[13]=8})[i]
     if fold then
         local text=line.text:GetText()
         if GetLocale()~="zhCN" and GetLocale()~="zhTW" then assert(not string.find(text,"[\228-\233][\128-\191][\128-\191]"),text) end
@@ -461,7 +461,7 @@ for i=1,13 do
         for _,row in ipairs(rows) do assert(not row:IsShown(),row.id) end
     end
 end
-assert(total==116 and table.getn(P.fields)==116)
+assert(total==117 and table.getn(P.fields)==117)
 for _,field in ipairs(P.fields) do assert(seen[field.record.id],field.path) end
 print("PASS original inputs, draft and discard",total,"21 + 18 + 69 + 8")
 

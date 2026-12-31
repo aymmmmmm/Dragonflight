@@ -4,7 +4,9 @@ local tapped={.5,.5,.5,.8}
 local priority=DFUI_Libs.plateData
 
 local tankMe,tankOther={.24,.87,.49},{1,.31,.25}
+local controlled={.30,.72,1}
 function P:AttackColor(c,state)
+    if state=="controlled" then return controlled end
     local me=state=="attackMe"
     local key=me and "onMeColor" or "onOtherColor"
     local rgb,base=c[key],DFUI.PlateSettings.keys[key].default
@@ -12,10 +14,35 @@ function P:AttackColor(c,state)
     return me and tankMe or tankOther
 end
 
-local function combatState(d,c)
+local function hasControl(d)
+    if type(GetUnitField)=="function" then
+        local ok,flags=pcall(GetUnitField,d.guid,"flags")
+        if ok and type(flags)=="number" and flags>=0 and flags<=4294967295 then
+            return math.mod(math.floor(flags/262144),2)==1 or math.mod(math.floor(flags/4194304),4)>0
+        end
+    end
+    -- SuperWoW without flags: only a live, named aura on this exact GUID.
+    -- The following debuff pass consumes this same scan, never a combat-log estimate.
+    local rows=D:Snapshot(d.unit,d.guid)
+    d.controlRows=rows
+    if rows and rows.name==d.name then
+        for _,row in ipairs(rows) do
+            if row.texture and not row.ambiguous and priority.controlEffects[row.effect] then return true end
+        end
+    end
+end
+
+local function combatState(d,c,gray)
     local unit=d.unit
     if not UnitAffectingCombat("player") or not UnitAffectingCombat(unit)
         or UnitCanAssist("player",unit) then return end
+    -- Nampower UNIT_FIELD_FLAGS. The victim may remain selected during CC.
+    -- Never infer control from a missing victim, a slow or a root.
+    if c.controlMarker and not gray and d.kind=="ENEMY_NPC" and unit==d.guid and not d.dead
+        and UnitIsDead and not UnitIsDead(unit)
+        and UnitCanAttack and UnitCanAttack("player",unit) and hasControl(d) then
+        d.controlled=true
+    end
     local casting=(c.combatBorder or c.combatBar) and c.stateCasting and C:PlateCast(d)
     if casting and not c.attackMarker then return "castingColor" end
     local victim=unit.."target"
@@ -39,17 +66,17 @@ local function combatState(d,c)
 end
 
 function P:CombatColors(d,c)
-    d.attackState=nil
+    d.attackState,d.controlRows,d.controlled=nil,nil,nil
     local unit=d.unit
     if not unit or not UnitExists(unit) then return end
     local gray=UnitIsTapped and UnitIsTappedByPlayer and UnitIsTapped(unit)
         and not UnitIsTappedByPlayer(unit) and tapped or nil
-    if not (c.combatBorder or c.combatBar or c.attackMarker) or not d.guid or not SUPERWOW_VERSION
+    if not (c.combatBorder or c.combatBar or c.attackMarker or c.controlMarker) or not d.guid or not SUPERWOW_VERSION
         or not UnitAffectingCombat or not UnitCanAssist or not UnitIsUnit or not UnitIsPlayer then
         return nil,gray
     end
     if gray and c.attackMarker then return nil,gray end
-    local key=combatState(d,c)
+    local key=combatState(d,c,gray)
     local rgb=key and c[key]
     if d.attackState and (key=="onMeColor" or key=="onOtherColor") then rgb=self:AttackColor(c,d.attackState) end
     local color
@@ -298,9 +325,11 @@ local function display(f,c,row,size,v,highlight,now)
 end
 
 local function prepareDebuffs(d,c)
+    local scanned=d.controlRows
+    d.controlRows=nil
     if not c.showDebuffs then d.combatRows=nil return end
     if d.unit then
-        d.combatRows=D:Snapshot(d.unit,d.guid or DFUI_Libs.libunitscan:Guid(d.unit))
+        d.combatRows=scanned or D:Snapshot(d.unit,d.guid or DFUI_Libs.libunitscan:Guid(d.unit))
     elseif not c.estimateDebuffs or not DFUI_Libs.libunitscan:Unique(d.name) then
         d.combatRows=nil
     end

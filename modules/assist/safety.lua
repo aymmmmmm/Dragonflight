@@ -12,54 +12,60 @@ local L, T = DFUI.Assist.L, DFUI.Typography
 ----------------------------------------------------------------------
 -- 区域推荐等级表（中英双语 key，兼容中/英文客户端 GetZoneText）
 local ZONE = {}
+-- Also used by the world map, independently of the zone warning toggle.
+DFUI.ZoneLevels={}
 do
+    -- Columns after max are map aliases only, never new warning triggers.
+    local column=({zhTW=5,deDE=6,frFR=7,esES=8,ruRU=9,koKR=10})[GetLocale()]
     local list = {
-        { "Dun Morogh", "丹莫罗", 1, 12 },
-        { "Elwynn Forest", "艾尔文森林", 1, 12 },
-        { "Tirisfal Glades", "提瑞斯法林地", 1, 12 },
-        { "Westfall", "西部荒野", 10, 20 },
-        { "Loch Modan", "洛克莫丹", 10, 20 },
-        { "Silverpine Forest", "银松森林", 10, 20 },
-        { "Darkshore", "黑海岸", 10, 20 },
-        { "Redridge Mountains", "赤脊山", 15, 25 },
-        { "Duskwood", "暮色森林", 18, 30 },
-        { "Hillsbrad Foothills", "希尔斯布莱德丘陵", 20, 30 },
-        { "Wetlands", "湿地", 20, 30 },
-        { "Ashenvale", "灰谷", 18, 30 },
-        { "Stonetalon Mountains", "石爪山脉", 15, 27 },
-        { "Thousand Needles", "千针石林", 25, 35 },
-        { "Alterac Mountains", "奥特兰克山脉", 30, 40 },
-        { "Arathi Highlands", "阿拉希高地", 30, 40 },
-        { "Desolace", "凄凉之地", 30, 40 },
-        { "Stranglethorn Vale", "荆棘谷", 30, 45 },
-        { "Badlands", "荒芜之地", 35, 45 },
-        { "Swamp of Sorrows", "悲伤沼泽", 35, 45 },
-        { "Dustwallow Marsh", "尘泥沼泽", 35, 45 },
-        { "The Hinterlands", "辛特兰", 40, 50 },
-        { "Feralas", "菲拉斯", 40, 50 },
-        { "Tanaris", "塔纳利斯", 40, 50 },
-        { "Searing Gorge", "灼热峡谷", 43, 50 },
-        { "Azshara", "艾萨拉", 45, 55 },
-        { "Blasted Lands", "诅咒之地", 45, 55 },
-        { "Un'Goro Crater", "安戈洛环形山", 48, 55 },
-        { "Felwood", "费伍德森林", 48, 55 },
-        { "Burning Steppes", "燃烧平原", 50, 58 },
-        { "Western Plaguelands", "西部瘟疫之地", 51, 58 },
-        { "Eastern Plaguelands", "东部瘟疫之地", 53, 60 },
-        { "Winterspring", "冬泉谷", 53, 60 },
-        { "Deadwind Pass", "逆风小径", 55, 60 },
-        { "Silithus", "希利苏斯", 55, 60 },
+        { "Dun Morogh", "丹莫罗", 1, 12, "丹莫洛", "Dun Morogh", "Dun Morogh", "Dun Morogh", "Дун Морог", "던 모로" },
+        { "Elwynn Forest", "艾尔文森林", 1, 12, "艾爾文森林", "Wald von Elwynn", "Forêt d'Elwynn", "Bosque de Elwynn", "Элвиннский лес", "엘윈 숲" },
+        { "Tirisfal Glades", "提瑞斯法林地", 1, 12, "提瑞斯法林地", "Tirisfal", "Clairières de Tirisfal", "Claros de Tirisfal", "Тирисфальские леса", "티리스팔 숲" },
+        { "Westfall", "西部荒野", 10, 20, "西部荒野", "Westfall", "Marche de l'Ouest", "Páramos de Poniente", "Западный Край", "서부 몰락지대" },
+        { "Loch Modan", "洛克莫丹", 10, 20, "洛克莫丹", "Loch Modan", "Loch Modan", "Loch Modan", "Лок Модан", "모단 호수" },
+        { "Silverpine Forest", "银松森林", 10, 20, "銀松森林", "Silberwald", "Forêt des Pins-Argentés", "Bosque de Argénteos", "Серебряный бор", "은빛소나무 숲" },
+        { "Darkshore", "黑海岸", 10, 20, "黑海岸", "Dunkelküste", "Sombrivage", "Costa Oscura", "Темные берега", "어둠해안" },
+        { "Redridge Mountains", "赤脊山", 15, 25, "赤脊山", "Rotkammgebirge", "Les Carmines", "Montañas Crestagrana", "Красногорье", "붉은마루 산맥" },
+        { "Duskwood", "暮色森林", 18, 30, "暮色森林", "Dämmerwald", "Bois de la Pénombre", "Bosque del Ocaso", "Сумеречный лес", "그늘숲" },
+        { "Hillsbrad Foothills", "希尔斯布莱德丘陵", 20, 30, "希爾斯布萊德丘陵", "Vorgebirge des Hügellands", "Contreforts de Hautebrande", "Laderas de Trabalomas", "Предгорья Хилсбрада", "힐스브래드 구릉지" },
+        { "Wetlands", "湿地", 20, 30, "濕地", "Sumpfland", "Les Paluns", "Los Humedales", "Болотина", "저습지" },
+        { "Ashenvale", "灰谷", 18, 30, "梣谷", "Eschental", "Orneval", "Vallefresno", "Ясеневый лес", "잿빛 골짜기" },
+        { "Stonetalon Mountains", "石爪山脉", 15, 27, "石爪山脈", "Steinkrallengebirge", "Les Serres-Rocheuses", "Sierra Espolón", "Когтистые горы", "돌발톱 산맥" },
+        { "Thousand Needles", "千针石林", 25, 35, "千針石林", "Tausend Nadeln", "Mille pointes", "Las Mil Agujas", "Тысяча Игл", "버섯구름 봉우리" },
+        { "Alterac Mountains", "奥特兰克山脉", 30, 40, "奧特蘭克山脈", "Alteracgebirge", "Montagnes d'Alterac", "Montañas de Alterac", "Альтеракские горы", "알터랙 산맥" },
+        { "Arathi Highlands", "阿拉希高地", 30, 40, "阿拉希高地", "Arathihochland", "Hautes-terres Arathies", "Tierras Altas de Arathi", "Нагорье Арати", "아라시 고원" },
+        { "Desolace", "凄凉之地", 30, 40, "淒涼之地", "Desolace", "Désolace", "Desolace", "Пустоши", "잊혀진 땅" },
+        { "Stranglethorn Vale", "荆棘谷", 30, 45, "荊棘谷", "Schlingendorntal", "Vallée de Strangleronce", "Vega de Tuercespina", "Тернистая долина", "가시덤불 골짜기" },
+        { "Badlands", "荒芜之地", 35, 45, "荒蕪之地", "Ödland", "Terres ingrates", "Tierras Inhóspitas", "Бесплодные земли", "황야의 땅" },
+        { "Swamp of Sorrows", "悲伤沼泽", 35, 45, "悲傷沼澤", "Sümpfe des Elends", "Marais des Chagrins", "Pantano de las Penas", "Болото Печали", "슬픔의 늪" },
+        { "Dustwallow Marsh", "尘泥沼泽", 35, 45, "塵泥沼澤", "Düstermarschen", "Marécage d'Âprefange", "Marjal Revolcafango", "Пылевые топи", "먼지진흙 습지대" },
+        { "The Hinterlands", "辛特兰", 40, 50, "辛特蘭", "Hinterland", "Les Hinterlands", "Tierras del Interior", "Внутренние земли", "동부 내륙지" },
+        { "Feralas", "菲拉斯", 40, 50, "菲拉斯", "Feralas", "Féralas", "Feralas", "Фералас", "페랄라스" },
+        { "Tanaris", "塔纳利斯", 40, 50, "塔納利斯", "Tanaris", "Tanaris", "Tanaris", "Танарис", "타나리스" },
+        { "Searing Gorge", "灼热峡谷", 43, 50, "灼熱峽谷", "Sengende Schlucht", "Gorge des Vents brûlants", "La Garganta de Fuego", "Тлеющее ущелье", "이글거리는 협곡" },
+        { "Azshara", "艾萨拉", 45, 55, "艾薩拉", "Azshara", "Azshara", "Azshara", "Азшара", "아즈샤라" },
+        { "Blasted Lands", "诅咒之地", 45, 55, "詛咒之地", "Verwüstete Lande", "Terres foudroyées", "Las Tierras Devastadas", "Выжженные земли", "저주받은 땅" },
+        { "Un'Goro Crater", "安戈洛环形山", 48, 55, "安戈洛環形山", "Krater von Un'Goro", "Cratère d'Un'Goro", "Cráter de Un'Goro", "Кратер Ун'Горо", "운고로 분화구" },
+        { "Felwood", "费伍德森林", 48, 55, "費伍德森林", "Teufelswald", "Gangrebois", "Frondavil", "Оскверненный лес", "악령의 숲" },
+        { "Burning Steppes", "燃烧平原", 50, 58, "燃燒平原", "Brennende Steppe", "Steppes ardentes", "Las Estepas Ardientes", "Пылающие степи", "불타는 평원" },
+        { "Western Plaguelands", "西部瘟疫之地", 51, 58, "西瘟疫之地", "Westliche Pestländer", "Maleterres de l'ouest", "Tierras de la Peste del Oeste", "Западные Чумные земли", "서부 역병지대" },
+        { "Eastern Plaguelands", "东部瘟疫之地", 53, 60, "東瘟疫之地", "Östliche Pestländer", "Maleterres de l'est", "Tierras de la Peste del Este", "Восточные Чумные земли", "동부 역병지대" },
+        { "Winterspring", "冬泉谷", 53, 60, "逆風小徑", "Gebirgspass der Totenwinde", "Défilé de Deuillevent", "Paso de la Muerte", "Перевал Мертвого Ветра", "죽음의 고개" },
+        { "Deadwind Pass", "逆风小径", 55, 60, "冬泉谷", "Winterquell", "Berceau-de-l'Hiver", "Cuna del Invierno", "Зимние Ключи", "여명의 설원" },
+        { "Silithus", "希利苏斯", 55, 60, "希利蘇斯", "Silithus", "Silithus", "Silithus", "Силитус", "실리더스" },
         -- Kalimdor
-        { "Durotar", "杜隆塔尔", 1, 12 },
-        { "Mulgore", "莫高雷", 1, 12 },
-        { "Teldrassil", "泰达希尔", 1, 12 },
-        { "The Barrens", "贫瘠之地", 10, 25 },
+        { "Durotar", "杜隆塔尔", 1, 12, "杜洛塔", "Durotar", "Durotar", "Durotar", "Дуротар", "듀로타" },
+        { "Mulgore", "莫高雷", 1, 12, "莫高雷", "Mulgore", "Mulgore", "Mulgore", "Мулгор", "멀고어" },
+        { "Teldrassil", "泰达希尔", 1, 12, "泰達希爾", "Teldrassil", "Teldrassil", "Teldrassil", "Тельдрассил", "텔드랏실" },
+        { "The Barrens", "贫瘠之地", 10, 25, "貧瘠之地", "Brachland", "Les Tarides", "Los Baldíos", "Степи", "불모의 땅" },
     }
     for i = 1, table.getn(list) do
         local z = list[i]
         local info = { min = z[3], max = z[4] }
         ZONE[z[1]] = info
         ZONE[z[2]] = info
+        DFUI.ZoneLevels[z[1]],DFUI.ZoneLevels[z[2]]=info,info
+        if column then DFUI.ZoneLevels[z[column]]=info end
     end
 end
 

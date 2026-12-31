@@ -478,11 +478,15 @@ function P:PlateColors(kind,target,c,edge)
     return base,edge,alpha or edge[4] or 1
 end
 local function attackMarker(d,v,c)
-    local state=d.attackState
+    local state=d.attackState or d.controlled and "controlled"
+    v.hasMarker=nil
     if not state or v.totemIcon or v.nameOnly then
+        v.compactMarker=nil
+        if v.attackStripe then shown(v.attackStripe,false) end
         if v.attacker then shown(v.attacker,false) shown(v.attackShape,false) end
         return
     end
+    v.hasMarker=true
     if not v.attacker then
         v.attacker=DFUI.Typography.Apply(v.markers:CreateFontString(nil,"OVERLAY"),"alert")
         v.attackShape=v.markers:CreateTexture(nil,"OVERLAY")
@@ -502,15 +506,110 @@ local function attackMarker(d,v,c)
         v.attackKey=nil
     end
     local color=P:AttackColor(c,state)
-    if v.attackKey~=state or v.attackR~=color[1] or v.attackG~=color[2] or v.attackB~=color[3] then
+    if v.attackKey~=state or v.attackControlled~=d.controlled or v.attackR~=color[1] or v.attackG~=color[2] or v.attackB~=color[3] then
         v.attackR,v.attackG,v.attackB=color[1],color[2],color[3]
-        v.attackKey=state
+        v.attackKey,v.attackControlled=state,d.controlled
         label:SetText(settings:Text(GetLocale(),state))
+        v.markerWidth=label:GetStringWidth()
         label:SetTextColor(color[1],color[2],color[3])
-        v.attackShape:SetTexture(color[1],color[2],color[3],1)
-        size(v.attackShape,me and 4 or 8,me and 8 or 4)
+        local shape=d.controlled and P:AttackColor(c,"controlled") or color
+        v.attackShape:SetTexture(shape[1],shape[2],shape[3],1)
+        if d.controlled then size(v.attackShape,6,6)
+        else size(v.attackShape,me and 4 or 8,me and 8 or 4) end
     end
-    shown(label,true) shown(v.attackShape,true)
+    if not v.compactMarker then shown(label,true) shown(v.attackShape,true) end
+end
+
+-- Measure only once per visible plate, after all names, zoom and raid icons
+-- have been laid out. Never change the native hit rectangles to make room.
+local neighbors={}
+local function extend(v,obj)
+    if not obj or not obj:IsShown() then return end
+    local l,r,b,t=obj:GetLeft(),obj:GetRight(),obj:GetBottom(),obj:GetTop()
+    if l and r and b and t then
+        v.ml,v.mr=math.min(v.ml,l*v.ms),math.max(v.mr,r*v.ms)
+        v.mb,v.mt=math.min(v.mb,b*v.ms),math.max(v.mt,t*v.ms)
+    end
+end
+local function fitMarker(v,count,sw)
+    local x,y,s=v.markerX,v.markerY,v.ms
+    local room=sw
+    if x then
+        for j=1,count do
+            local other=neighbors[j]
+            if other~=v then
+                if other.mt>y-v.markerHalf and other.mb<y+v.markerHalf and other.mr>x then
+                    room=math.min(room,other.ml-1)
+                end
+                -- Two plates can end at exactly the same pixel. Never let
+                -- the draw order decide which unit owns the shared marker.
+                if other.markerX and math.abs(other.markerY-y)<v.markerHalf+other.markerHalf then
+                    local dx=other.markerX-x
+                    if math.abs(dx)<11*math.max(s,other.ms) then
+                        if not v.target or other.target then room=x break end
+                    elseif dx>0 then room=math.min(room,other.markerX) end
+                end
+            end
+        end
+        room=(room-x)/s
+    end
+    local compact=room<14+v.markerWidth
+    local shape=room>=11
+    v.compactMarker=compact
+    shown(v.attacker,not compact)
+    shown(v.attackShape,shape)
+    -- In compact mode keep the victim color beneath the blue CC square.
+    local stripe=shape and compact and v.attackControlled and v.attackKey~="controlled"
+    if stripe then
+        if not v.attackStripe then
+            v.attackStripe=v.markers:CreateTexture(nil,"OVERLAY")
+            size(v.attackStripe,6,2)
+            anchor(v.attackStripe,"TOP",v.attackShape,"BOTTOM",0,-1)
+        end
+        if v.sr~=v.attackR or v.sg~=v.attackG or v.sb~=v.attackB then
+            v.sr,v.sg,v.sb=v.attackR,v.attackG,v.attackB
+            v.attackStripe:SetTexture(v.sr,v.sg,v.sb,1)
+        end
+    end
+    if v.attackStripe then shown(v.attackStripe,stripe) end
+end
+function P:FitAttackMarkers(plates)
+    local sw=UIParent:GetWidth()
+    if not sw or sw<=0 then return end
+    local count=0
+    local needed
+    for _,d in pairs(plates) do
+        if d.view and d.view.hasMarker then needed=true break end
+    end
+    if not needed then return end
+    for _,d in pairs(plates) do
+        local v=d.view
+        if v and v.config and v:IsShown() then
+            local l,b,r,t=DFUI.HUDBounds(v)
+            if l then
+                v.ml,v.mb,v.mr,v.mt=l,b,r,t
+                v.ms=v:GetEffectiveScale()/UIParent:GetEffectiveScale()
+                extend(v,v.name) extend(v,v.level) extend(v,v.skull) extend(v,v.raid)
+                extend(v,v.health) extend(v,d.combatCast)
+                v.markerX=nil
+                if v.hasMarker then
+                    local ref=v.attackRef
+                    local right,top,bottom=ref:GetRight(),ref:GetTop(),ref:GetBottom()
+                    if right and top and bottom then
+                        v.markerX,v.markerY=right*v.ms,(top+bottom)*v.ms/2
+                        v.markerHalf=math.max(v.fontSize,10)*v.ms/2+1
+                    end
+                end
+                count=count+1
+                neighbors[count]=v
+            end
+        end
+    end
+    for i=1,count do
+        local v=neighbors[i]
+        if v.hasMarker then fitMarker(v,count,sw) end
+    end
+    for i=1,count do neighbors[i]=nil end
 end
 local function paint(d,v,c)
     local combatEdge,fill=P:CombatColors(d,c)
@@ -909,6 +1008,8 @@ function P:Release(d,keepArt)
     v.config,v.savedMouse,v.previous,v.hooked,v.look=nil,nil,nil,nil,nil
     v.pw,v.ph,v.scale,v.zoom,v.width=nil,nil,nil,0,nil
     v.classic,v.arrowRise,v.downSerial,v.compactLayout=nil,nil,nil,nil
-    d.attackState=nil
+    d.attackState,d.controlled,d.controlRows=nil,nil,nil
+    v.hasMarker,v.compactMarker=nil,nil
+    if v.attackStripe then v.attackStripe:Hide() end
     if v.attacker then v.attacker:Hide() v.attackShape:Hide() end
 end

@@ -69,6 +69,7 @@ DFUI:NewMod("Frames", 2, function()
             end
             add(DFUI.PWB_Panel,"世界增益") add(DFUI.lootFrame,"拾取窗口")
             add(DFUI_TrackBtn,"小地图追踪")
+            if DFUI.tempDB.Map.showWear then add(DFUIWear,"最低装备耐久") end
             add(DFUIAssistAttackBar,"攻击计时条") add(DFUIRollAnchor,"掷骰窗口")
             add(DFUIFocusFrame,"焦点框体") add(DFUIRaidFrame,"团队框体") add(DFUIPartyGrid,"小队框体（团队样式）")
             return frames,labels
@@ -269,6 +270,7 @@ DFUI:NewMod("Frames", 2, function()
                 end
             end
             if DFUI.PositionMapQuestWatch then DFUI:PositionMapQuestWatch() end
+            if DFUI.PositionWear then DFUI.PositionWear(true) end
         end
 
         -- 暴露给外部调用（档案切换时恢复位置）
@@ -2421,6 +2423,18 @@ function E:Context()
                 show(self.keepHere,16)
                 if x then show(self.suggest,170) end
                 y=y+34
+            elseif a.f==DFUIWear and a.dirty then
+                -- The native doll, mail and the expanding quest list have no
+                -- editor handles. Warn without constraining a manual choice.
+                local function hits(frame)
+                    local l,b,r,t=DFUI.HUDBounds(frame)
+                    return l and overlaps(a,{x=l,y=self.sh-t,w=r-l,h=t-b})
+                end
+                local tracker=QuestWatchFrame and QuestWatchFrame.dfTracker
+                if hits(DurabilityFrame) or hits(MiniMapMailFrame) or hits(tracker)
+                    or hits(tracker and tracker.view) or hits(DFUIProfiler) then
+                    note(DFUI.L("可以移动框体或保留重叠。"))
+                end
             end
         end
         if locked(a) then
@@ -4007,6 +4021,7 @@ function E:Finish(saved)
     if self.selected and self.selected.f==DFUIFocusFrame and DFUI.HideFocusPreview then DFUI.HideFocusPreview() end
     if self.selected and self.selected.f==DFUIRollAnchor and DFUI.HideRollPreview then DFUI.HideRollPreview() end
     self:FinishEditPanels()
+    if DFUI.PositionWear then DFUI.PositionWear(true) end
     DFUI.hudParts:Finish()
     self.items,self.selected,self.hovered=nil,nil,nil
     if self.raid~=0 and DFUI.HideRaidPreview and not DFUI.Raid.raidRoot then DFUI.HideRaidPreview() end

@@ -113,6 +113,66 @@ HookScript = function(f, script, func)
     end)
 end
 
+-- Only the two optional readouts consume these rectangles. Never move the
+-- owners or store temporary avoidance coordinates in a player's layout.
+function DFUI.HUDBounds(f)
+    if not f or not f.IsVisible or not f:IsVisible() or not f.GetLeft or not f.GetBottom
+        or not f.GetEffectiveScale or not f.GetWidth or not f.GetHeight then return end
+    local x,y=f:GetLeft(),f:GetBottom()
+    if not x or not y then return end
+    local w,h=f:GetWidth(),f:GetHeight()
+    if not w or not h or w<=0 or h<=0 then return end
+    local scale=f:GetEffectiveScale()/UIParent:GetEffectiveScale()
+    return x*scale,y*scale,(x+w)*scale,(y+h)*scale
+end
+local function reserve(boxes,f)
+    local l,b,r,t=DFUI.HUDBounds(f)
+    if not l then return end
+    if f==DFUI.PWB_Panel and f.dfContentHeight then
+        b=math.min(b,t-f.dfContentHeight*f:GetEffectiveScale()/UIParent:GetEffectiveScale())
+    end
+    local i=boxes.n+1
+    local box=boxes[i] or {}
+    box.l,box.b,box.r,box.t=l,b,r,t
+    boxes[i],boxes.n=box,i
+end
+function DFUI.HUDReservations(boxes,profiler)
+    boxes.n=0
+    reserve(boxes,DFUIRaidFrame)
+    reserve(boxes,DFUIPartyGrid)
+    reserve(boxes,DFUI.Raid and DFUI.Raid.toggle)
+    for i=1,NUM_CHAT_WINDOWS or 10 do
+        reserve(boxes,_G["ChatFrame"..i])
+        reserve(boxes,_G["ChatFrame"..i.."Tab"])
+    end
+    reserve(boxes,ChatFrameEditBox)
+    reserve(boxes,DFUI.ChatDock and DFUI.ChatDock.rail)
+    reserve(boxes,DFUI.ChatDock and DFUI.ChatDock.holder)
+    reserve(boxes,PlayerFrame) reserve(boxes,TargetFrame)
+    reserve(boxes,DFUIFocusFrame) reserve(boxes,DFUIAssistAttackBar)
+    reserve(boxes,DFUI.castbar) reserve(boxes,DFUI.mainBar)
+    reserve(boxes,MultiBarRight) reserve(boxes,MultiBarLeft)
+    reserve(boxes,Minimap) reserve(boxes,DurabilityFrame)
+    reserve(boxes,DFUI_TrackBtn) reserve(boxes,MiniMapMailFrame)
+    reserve(boxes,DFUI.topPanel) reserve(boxes,DFUI_BuffBar_Buffs)
+    reserve(boxes,DFUI.PWBtoggleButton) reserve(boxes,DFUI.PWB_Panel)
+    reserve(boxes,DFUI.questframe) reserve(boxes,QuestWatchFrame)
+    -- The anchor can be only five units high. Include the visible, clipped list.
+    local tracker=QuestWatchFrame and QuestWatchFrame.dfTracker
+    reserve(boxes,tracker) reserve(boxes,tracker and tracker.view)
+    reserve(boxes,QuestTimerFrame)
+    if DFUI.MapQuestCompat and DFUI.MapQuestCompat.Tracker then reserve(boxes,DFUI.MapQuestCompat.Tracker()) end
+    if profiler then reserve(boxes,DFUIWear) else reserve(boxes,DFUIProfiler) end
+end
+function DFUI.HUDFree(boxes,x,y,w,h,sw,sh,pad)
+    if x<pad or x+w>sw-pad or y<pad or y+h>sh-pad then return false end
+    for i=1,boxes.n do
+        local b=boxes[i]
+        if x<b.r+pad and x+w>b.l-pad and y<b.t+pad and y+h>b.b-pad then return false end
+    end
+    return true
+end
+
 -- Hiding a frame can preempt OnDragStop. A late release must be harmless.
 function DFUI.SetPanelDrag(frame,handle,onStop)
     handle=handle or frame

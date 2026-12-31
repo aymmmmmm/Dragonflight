@@ -634,6 +634,59 @@ do
         end
         fire(mapDriver,"PLAYER_ENTERING_WORLD")
         CreateFrame,Minimap.GetChildren=create,children
+        do
+            local wear=assert(DFUIWear)
+            local read,sw,sh=DFUI.LowestDurability,UIParent.w,UIParent.h
+            local scans,result=0,15
+            function DFUI.LowestDurability() scans=scans+1 return result end
+            assert(not db.Map.showWear and not wear:IsShown())
+            UIParent.w,UIParent.h=1280,720
+            function Minimap:GetLeft() return 1050 end
+            function Minimap:GetBottom() return 470 end
+            local original=DurabilityFrame.point
+            function DurabilityFrame:GetLeft() return 0 end
+            function DurabilityFrame:GetBottom() return 0 end
+            set("Map","showWear",true)
+            assert(scans==1 and wear:IsShown())
+            local x,y=wear.point[4],wear.point[5]
+            assert(x+54<=1280 and y+16<470)
+            local tracker=QuestWatchFrame.dfTracker
+            local list=CreateFrame()
+            QuestWatchFrame.dfTracker=list
+            function list:GetLeft() return x end
+            function list:GetBottom() return y+34-self:GetHeight() end
+            list:SetHeight(12) DFUI.WearLayoutChanged()
+            assert(wear.point[4]==x and wear.point[5]==y)
+            list:SetHeight(64) list:GetScript("OnSizeChanged")()
+            assert(wear.point[4]~=x or wear.point[5]~=y)
+            list:Hide() list:GetScript("OnHide")()
+            assert(wear.point[4]==x and wear.point[5]==y and scans==1)
+            QuestWatchFrame.dfTracker=tracker
+            local savedPanel=DFUI.PWB_Panel
+            DFUI.PWB_Panel=list
+            list:SetHeight(12) list:Show() list.dfContentHeight=64
+            DFUI.WearLayoutChanged()
+            assert(wear.point[4]~=x or wear.point[5]~=y)
+            list:Hide() DFUI.PWB_Panel=savedPanel DFUI.WearLayoutChanged()
+            assert(wear.point[4]==x and wear.point[5]==y and scans==1)
+            function DurabilityFrame:GetLeft() return x end
+            function DurabilityFrame:GetBottom() return y end
+            DurabilityFrame:Show() DurabilityFrame:GetScript("OnShow")()
+            assert(wear.point[4]~=x or wear.point[5]~=y)
+            assert(DurabilityFrame.point==original)
+            DFUI_FRAMEPOS.DFUIWear={point="TOPLEFT",ox=31,oy=-35}
+            DFUI.PositionWear() assert(wear.point[4]==31 and wear.point[5]==-35)
+            DFUI_FRAMEPOS.DFUIWear=nil
+            local events=find("Map","UPDATE_INVENTORY_ALERTS")
+            fire(events,"UNIT_INVENTORY_CHANGED","party1") assert(not events:GetScript("OnUpdate"))
+            result=nil fire(events,"UPDATE_INVENTORY_ALERTS") tick(events) assert(not wear:IsShown())
+            result=100 fire(events,"MERCHANT_CLOSED") fire(events,"UPDATE_INVENTORY_ALERTS") tick(events)
+            assert(scans==3 and wear:IsShown() and not events:GetScript("OnUpdate"))
+            fire(events,"UPDATE_INVENTORY_ALERTS") set("Map","showWear",false)
+            assert(not wear:IsShown() and not events:GetScript("OnUpdate"))
+            UIParent.w,UIParent.h,DFUI.LowestDurability=sw,sh,read
+            Minimap.GetLeft,Minimap.GetBottom,DurabilityFrame.GetLeft,DurabilityFrame.GetBottom=nil,nil,nil,nil
+        end
         local overlay=DFUI_MinimapPlayerArrow
         assert(db.Map.playerArrow and native:IsShown() and native:GetAlpha()==0)
         local folder=DFUI_TEST_TOC=="Dragonflight-Fix.toc" and "Dragonflight-Fix" or "Dragonflight"

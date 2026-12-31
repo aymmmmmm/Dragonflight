@@ -364,6 +364,7 @@ function N:SetupQuestTracker()
         view:EnableMouseWheel(frame.limit>0)
         scroll(frame.offset or 0)
         frame:SetHeight(headerHeight+(frame.folded and 0 or h-glowPad))
+        if DFUI.WearLayoutChanged then DFUI.WearLayoutChanged() end
     end
     function frame:Refresh()
         local tracker=activeTracker()

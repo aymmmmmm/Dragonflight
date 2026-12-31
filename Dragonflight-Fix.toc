@@ -238,6 +238,7 @@ modules\gui\base.lua
 modules\gui\elem.lua
 modules\gui\home.lua
 modules\gui\homeb.lua
+modules\gui\profiler.lua
 modules\gui\info.lua
 modules\gui\bugs.lua
 modules\gui\prof.lua

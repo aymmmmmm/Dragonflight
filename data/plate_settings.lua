@@ -64,8 +64,9 @@ field(nil,5,nil,"debuffSpacing",1,{0,12,1})
 field(nil,3,nil,"friendlyNameOnly",false)
 field(nil,7,nil,"nameOnlyThrough",false)
 field(nil,4,nil,"attackMarker",false)
+field(nil,4,nil,"controlMarker",false)
 P.extensions={rightAttack=true,useSharedTimers=true,plateLayout=true,importantCasts=true,
-    debuffSpacing=true,prioritizeDebuffs=true,friendlyNameOnly=true,nameOnlyThrough=true,attackMarker=true}
+    debuffSpacing=true,prioritizeDebuffs=true,friendlyNameOnly=true,nameOnlyThrough=true,attackMarker=true,controlMarker=true}
 
 -- Presentation only. One representative per triage.csv row, in display order.
 -- SettingRows supplies the other full-mode members, SettingTiers the three folds.
@@ -106,14 +107,14 @@ P.dragonflight={
 P.sceneOrder={"dragonflight","sceneTank","sceneDamage","sceneHeal","scenePvP"}
 P.scenes={
     dragonflight={},
-    sceneTank={attackMarker=true,castTargetOnly=false,inactiveAlpha=.85},
+    sceneTank={attackMarker=true,controlMarker=true,castTargetOnly=false,inactiveAlpha=.85},
     sceneDamage={castTargetOnly=false,debuffTimers=true,inactiveAlpha=.80},
     sceneHeal={friendlyNameOnly=true,showHP=true,hpFormat="percent",friendlyNameClass=true},
     scenePvP={enemyClassColor=true,friendlyClassColor=true,friendlyNameClass=true,
         totemIcons=true,castTargetOnly=false,inactiveAlpha=.90},
 }
 function P:RequiresEnhanced(d)
-    return d.key=="attackMarker" or d.id and d.id>=70 and d.id<=79
+    return d.key=="attackMarker" or d.key=="controlMarker" or d.id and d.id>=70 and d.id<=79
 end
 
 -- 上级关闭时，这些设置不影响画面。列出多个上级时，任意一个开启即可生效。

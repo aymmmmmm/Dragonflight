@@ -10,7 +10,7 @@ def trace_plates(addon, lua):
     assert len(colors) == 13 and len(fields) == 107
     required = {key for _, _, key in fields} | {key+'Alpha' for key in colors}
     required.update(['useSharedTimers', 'rightAttack', 'plateLayout', 'enabled', 'classColor', 'matchScale', 'renderMode'])
-    required.update(['importantCasts', 'prioritizeDebuffs', 'debuffSpacing', 'friendlyNameOnly', 'nameOnlyThrough', 'attackMarker'])
+    required.update(['importantCasts', 'prioritizeDebuffs', 'debuffSpacing', 'friendlyNameOnly', 'nameOnlyThrough', 'attackMarker','controlMarker'])
     seen = {}
     for name in ('plate_combat', 'plate_render', 'plate_native', 'native', 'ui_settings'):
         result = subprocess.run([lua, 'tests/'+name+'.lua', 'zhCN', 'trace'], cwd=addon,

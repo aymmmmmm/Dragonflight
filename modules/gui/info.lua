@@ -121,6 +121,9 @@ self.grid:AddElement(6, 8,
             self.grid:AddElement(3, 18 + self.AREA_LINE, DFUI.tools.CreateCategoryHeader(nil, "内存 (KB)", nil, 100))
             T.GradientLine(self.perfFrame, "TOP", 35)
             T.GradientLine(self.perfFrame, "TOP", -5)
+            local profile=DFUI.tools.CreateButton(self.perfFrame,"插件采样",100,22,true)
+            profile:SetScript("OnClick",function() DFUI.Profiler:Toggle() end)
+            self.grid:AddElement(5,11,profile)
             self.perf = true
         end
 

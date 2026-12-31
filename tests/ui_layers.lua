@@ -536,7 +536,7 @@ for _,specs in ipairs({
         {"DFUIInventoryArchive",6},{"RecipeTracker",7}},
     {{"DFUIItemSearch",1},{"DFUI_ChatCopy",8},{"DFUILootFrame",7},{"LootRoll",2,-1},
         {"DFUICombatDemo",5},{"DFUI_URLCopyDialog",2},{"DFUI_FriendNoteEditor",5},
-        {"SpellFilter",3},{"InventoryMenu",6},{"RecipeFilter",7}},
+        {"SpellFilter",3},{"InventoryMenu",6},{"RecipeFilter",7},{"DFUIProfiler",5}},
 }) do
     local forward,backward,mixed={},{},{}
     for i=1,table.getn(specs) do

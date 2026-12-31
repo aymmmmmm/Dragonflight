@@ -25,6 +25,8 @@ option("TargetCast", "showBar", true, "目标施法条", "显示目标施法和�
 DFUI:NewDefaults("SuperWoW", {castTracking={true}})
 DFUI:NewDefaults("Assist", {autoStance={false}})
 
+option("WorldMap","zoneLevels",false,"世界地图","区域推荐等级","checkbox",nil,nil,
+    "在大陆地图的地名后显示参考等级。地标和未识别的区域保持原样。")
 option("WorldMap", "coordinates", true, "世界地图", "玩家和光标坐标", "checkbox", nil, nil,
     "在世界地图的筛选菜单中，可分别关闭玩家坐标和光标坐标。")
 option("WorldMap", "windowed", true, "世界地图", "窗口模式（拖动标题，Shift 滚轮调透明度）")
@@ -96,7 +98,9 @@ option("Raid", "feedback", true, "团队指示器", "战斗反馈数字")
 option("Raid", "dispel", true, "团队指示器", "显示可驱散效果","checkbox",nil,nil,"只显示你的职业能驱散的类型。")
 option("Raid", "buffs", true, "团队指示器", "按职业显示重要增益","checkbox",nil,nil,"只显示为你的职业预设的增益，不能自选。")
 option("Raid","ownHots",true,"团队指示器","我的持续治疗倒计时","checkbox",nil,"buffs",
-    "团框显示自己施放的恢复、回春术和愈合的预计剩余时间。小图标用短条，来源或目标不明时隐藏。")
+    "显示我施放的恢复、回春术和愈合的预计剩余时间。")
+option("Raid","ownShield",false,"团队指示器","我的真言术：盾倒计时","checkbox",nil,"buffs",
+    "仅在能确认施法者和目标时计时。盾破或被覆盖时清除，不显示吸收量。")
 option("Raid","buffLayout","完整优先","团队指示器","增益排布","dropdown",{"完整优先","姓名优先"},"buffs",
     "完整优先保留最多六个增益。姓名优先在空间不足时收起部分增益。两种方式都保留可驱散提示。")
 option("Raid", "aggro", true, "团队指示器", "成员被攻击提示")

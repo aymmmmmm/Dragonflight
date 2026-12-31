@@ -47,6 +47,10 @@ local tags = {
     ["Ui.controlWarn"]="失控 控制 恐惧 蓝边",
     ["Bags.poisonClick"]="盗贼 毒药 上毒 主手 副手",
     ["Raid.ownHots"]="持续治疗 HOT 回春 愈合 恢复 倒计时",
+    ["Raid.ownShield"]="盾 护盾 牧师 真言术 shield",
+    ["Map.showWear"]="装备 耐久 修理 durability",
+    ["WorldMap.zoneLevels"]="地图 练级 区域等级 zone level",
+    ["full.dfui.controlMarker"]="控制 变羊 恐惧 眩晕 受控 CC",
     ["Ui.lowHpWarn"]="残血 低血量 红屏 屏幕发红",
     ["Ui.hideErrorMessage"]="屏幕红字 错误红字",
     ["Mini.totFrameScale"]="目标的目标头像 tot",
@@ -1489,7 +1493,7 @@ Bars.multiBarThreeAlpha Bars.multiBarThreeGrid Bars.multiBarThreeScale Bars.mult
 Nameplates.castbar full.dfui.nameOnlyThrough full.appearance.cd.blizzard
 full.appearance.cd.font_size_blizz full.appearance.cd.font_size_foreign full.appearance.cd.foreign
 full.appearance.cd.hideanim full.appearance.cd.threshold full.nameplates.debuffs.blacklist
-full.nameplates.debuffs.whitelist full.dfui.attackMarker full.nameplates.barcombatstate
+full.nameplates.debuffs.whitelist full.dfui.attackMarker full.dfui.controlMarker full.nameplates.barcombatstate
 full.nameplates.ccombatcasting full.nameplates.ccombatnothreat full.nameplates.ccombatstun
 full.nameplates.ccombatthreat full.nameplates.combatcasting full.nameplates.combatnothreat
 full.nameplates.combatstun full.nameplates.combatthreat full.nameplates.outcombatstate

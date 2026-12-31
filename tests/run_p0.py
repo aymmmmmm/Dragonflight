@@ -212,6 +212,10 @@ class Run:
     def combat(self):
         cases = []
         for lang in LANGS:
+            for toc in TOCS:
+                cases.append(self.lua("runtime_tools", lang, toc, marker="PASS map levels"))
+                cases.append(self.lua("layout_combinations", lang, toc, marker="PASS HUD combinations"))
+                cases.append(self.lua("combat_additions", lang, toc, marker="PASS five combat additions"))
             # A broken translation file must not disable settings or combat modules.
             cases.extend(self.lua("p0_boot", lang, "battle", "stock", toc, "without-ui-locale",
                                   marker="PASS: profile startup") for toc in TOCS)

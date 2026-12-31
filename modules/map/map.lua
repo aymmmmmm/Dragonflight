@@ -73,6 +73,7 @@ DFUI:NewDefaults("Map", {
     zoneTextSize = {10, "slider", {6, 30, 1}, "showTopPanel", "信息栏区域", 18, "调整区域文字的字体大小", nil, nil},
     zoneTextY = {-3, "slider", {-50, 50, 1}, "showTopPanel", "信息栏区域", 19, "调整区域文字的垂直位置", nil, nil},
     zoneTextX = {4, "slider", {-50, 50, 1}, "showTopPanel", "信息栏区域", 20, "调整区域文字的水平位置", nil, nil},
+    showWear = {false,"checkbox",nil,nil,"信息栏",32,"最低装备耐久","显示已装备物品的最低耐久。可在 HUD 编辑中移动或缩放。"},
     mapTime = {true, "checkbox", nil, "showTopPanel", "信息栏时间", 21, "显示或隐藏小地图上的时间显示", "显示电脑时间。鼠标指向时间可查看服务器时间。"},
     timeSize = {10, "slider", {6, 30, 1}, "mapTime", "信息栏时间", 22, "调整时间显示的字体大小", nil, nil},
     timeY = {-3, "slider", {-50, 50, 1}, "mapTime", "信息栏时间", 23, "调整时间显示的垂直位置", nil, nil},
@@ -283,6 +284,136 @@ local function makeSignal()
             f:UnregisterAllEvents()
             clear()
         end
+    end
+end
+
+-- Scan only equipped slots with durability. Never borrow the visible tooltip.
+local wearSlots={1,3,5,6,7,8,9,10,16,17,18}
+local wearPattern
+function DFUI.LowestDurability()
+    if not DURABILITY_TEMPLATE or not GetInventoryItemLink or not DFUI_Libs.libtipscan then return end
+    if not wearPattern then
+        -- Format once so the client's localized punctuation is matched literally.
+        local ok,template=pcall(string.format,DURABILITY_TEMPLATE,98761,98762)
+        if not ok or not string.find(template,"98761.-98762") then return end
+        wearPattern=string.gsub(template,"(%p)","%%%1")
+        wearPattern="^"..string.gsub(wearPattern,"9876[12]","(%%d+)").."$"
+    end
+    local lowest
+    for _,slot in ipairs(wearSlots) do
+        if GetInventoryItemLink("player",slot) then
+            local tip=DFUI_Libs.libtipscan:GetScanner("DFUIWear")
+            tip:SetInventoryItem("player",slot)
+            local _,current,maximum=tip:FindText(wearPattern)
+            current,maximum=tonumber(current),tonumber(maximum)
+            if current and maximum and maximum>0 and current<=maximum then
+                lowest=math.min(lowest or 100,math.floor(100*current/maximum))
+            end
+        end
+    end
+    return lowest
+end
+
+local function wearDisplay()
+    local f=CreateFrame("Frame","DFUIWear",UIParent)
+    f:Hide()
+    f:EnableMouse(false)
+    f:SetClampedToScreen(true)
+    f:SetWidth(54) f:SetHeight(16)
+    local icon=f:CreateTexture(nil,"ARTWORK")
+    icon:SetWidth(14) icon:SetHeight(14)
+    icon:SetPoint("LEFT",f,"LEFT",0,0)
+    icon:SetTexture("Interface\\Icons\\INV_Chest_Plate04")
+    icon:SetTexCoord(.09,.91,.09,.91)
+    local label=DFUI.Typography.Apply(f:CreateFontString(nil,"OVERLAY"),"barValue")
+    label:SetPoint("LEFT",icon,"RIGHT",2,0)
+    local enabled,value
+    local boxes={}
+    local placedX,placedY
+    function DFUI.PositionWear(force)
+        if force then placedX=nil end
+        if not enabled or not value or not Minimap:IsVisible() then f:Hide() return end
+        if DFUI.activeScripts.FrameControlScript then return end
+        local saved=DFUI_FRAMEPOS and DFUI_FRAMEPOS.DFUIWear
+        if saved and DFUI.tempDB.Frames.enabled and DFUI:ApplyFramePos(f,saved) then
+            placedX=nil
+            f:Show()
+            return
+        end
+        local l,b,r,t=DFUI.HUDBounds(Minimap)
+        if not l then f:Hide() return end
+        local scale=f:GetEffectiveScale()/UIParent:GetEffectiveScale()
+        local w,h=f:GetWidth()*scale,f:GetHeight()*scale
+        local sw,sh=UIParent:GetWidth(),UIParent:GetHeight()
+        DFUI.HUDReservations(boxes,false)
+        local function place(x,y)
+            if not DFUI.HUDFree(boxes,x,y,w,h,sw,sh,3) then return end
+            if x/scale~=placedX or y/scale~=placedY or not f:IsShown() then
+                placedX,placedY=x/scale,y/scale
+                f:ClearAllPoints()
+                f:SetPoint("BOTTOMLEFT",UIParent,"BOTTOMLEFT",placedX,placedY)
+                f:Show()
+            end
+            return true
+        end
+        for i=1,4 do
+            local y=b-i*(h+6)
+            if place(r-w,y) or place(l,y) then return end
+        end
+        if not place(l-w-6,b) and not place(r+6,b) and not place(r-w,t+6) then f:Hide() end
+    end
+    -- A hidden percentage must still wake on repairs and gear changes.
+    local events=CreateFrame("Frame")
+    local function refresh()
+        events:SetScript("OnUpdate",nil)
+        local ok,result=pcall(DFUI.LowestDurability)
+        value=ok and result
+        if value then
+            label:SetText(value.."%")
+            local t=DFUI.Typography
+            local color=value<=10 and t.red or value<=25 and t.gold or t.white
+            label:SetTextColor(color[1],color[2],color[3])
+        end
+        DFUI.PositionWear()
+    end
+    events:SetScript("OnEvent",function()
+        if event~="UNIT_INVENTORY_CHANGED" or arg1=="player" then events:SetScript("OnUpdate",refresh) end
+    end)
+    local watched=setmetatable({},{__mode="k"})
+    local function watch(other)
+        if not other or watched[other] or not other.GetScript or not other.SetScript then return end
+        watched[other]=true
+        for _,script in ipairs({"OnShow","OnHide","OnSizeChanged"}) do
+            DFUI:GetEnv().HookScript(other,script,function()
+                if enabled then DFUI.PositionWear() end
+            end)
+        end
+    end
+    local function watchLayout()
+        local tracker=QuestWatchFrame and QuestWatchFrame.dfTracker
+        watch(QuestWatchFrame) watch(DFUI.questframe) watch(tracker) watch(tracker and tracker.view)
+        watch(DFUI.PWBtoggleButton) watch(DFUI.PWB_Panel) watch(DFUI_BuffBar_Buffs)
+        if DFUI.MapQuestCompat and DFUI.MapQuestCompat.Tracker then watch(DFUI.MapQuestCompat.Tracker()) end
+        watch(DFUIRaidFrame) watch(DFUIPartyGrid) watch(DFUIProfiler) watch(UIParent)
+    end
+    function DFUI.WearLayoutChanged()
+        if not enabled then return end
+        watchLayout()
+        DFUI.PositionWear()
+    end
+    return function()
+        enabled=DFUI.tempDB.Map.showWear
+        if not enabled then
+            events:UnregisterAllEvents()
+            events:SetScript("OnUpdate",nil)
+            f:Hide()
+            return
+        end
+        watch(DurabilityFrame) watch(Minimap) watch(DFUI.topPanel) watch(DFUI_TrackBtn)
+        watch(MiniMapMailFrame) watchLayout()
+        for _,e in ipairs({"PLAYER_ENTERING_WORLD","UPDATE_INVENTORY_ALERTS","UNIT_INVENTORY_CHANGED",
+            "MERCHANT_CLOSED","PLAYER_REGEN_ENABLED","PLAYER_UNGHOST"}) do events:RegisterEvent(e) end
+        refresh()
     end
 end
 
@@ -609,12 +740,14 @@ DFUI:NewMod("Map", 1, function()
             end
             self:PositionBelowMap()
             self:PositionZoneText()
+            if DFUI.PositionWear then DFUI.PositionWear() end
         end
 
         function Setup:Durability()
             self.placeDurability = DurabilityFrame.SetPoint
             DurabilityFrame.SetPoint = function() return end
             DurabilityFrame:SetScale(0.7)
+            self.setWear=wearDisplay()
         end
 
         -- 标准档案也带有任务追踪坐标。下置时只临时避让，不改写档案。
@@ -856,6 +989,11 @@ DFUI:NewMod("Map", 1, function()
                             end
 
                             updateText()
+                            local depth=math.max(0,-CONTROL.y_offset-yOffset)
+                            if PWB_Panel.dfContentHeight~=depth then
+                                PWB_Panel.dfContentHeight=depth
+                                if DFUI.WearLayoutChanged then DFUI.WearLayoutChanged() end
+                            end
                         end
                         PizzaWorldBuffs.frame._dfui_update_hooked = true
                     end
@@ -896,6 +1034,7 @@ DFUI:NewMod("Map", 1, function()
 
                     DFUI.PWBtoggleButton = toggleButton
                     self:PositionBelowMap()
+                    if DFUI.WearLayoutChanged then DFUI.WearLayoutChanged() end
                     local c = DFUI:GetTempDB("Map", "mapColor")
                     local scale = 1 - (DFUI:GetTempDB("Map", "mapDarkMode") or 0)
                     if c then TintPWBToggle(c[1] * scale, c[2] * scale, c[3] * scale) end
@@ -939,7 +1078,7 @@ DFUI:NewMod("Map", 1, function()
         Setup:Run()
 
         -- callbacks
-        local callbacks = {}
+        local callbacks = {showWear=Setup.setWear}
         -- NewCallbacks 同步回放。等尺寸和显隐全部就绪后，在本次事件内排版一次。
         local registering = true
         local function resizeHeader()

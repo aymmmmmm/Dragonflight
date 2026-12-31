@@ -445,10 +445,10 @@ function P:Raid(mode)
         end
         hint="第 "..group.." 小队  ·  "..hint
     end
-    if self.editKey=="ownHots" then
+    if self.editKey=="ownHots" or self.editKey=="ownShield" then
         -- Show a sample duration without starting a real raid timer.
-        local state=not d.buffs and "增益已关闭" or d.ownHots and "8s" or "已关闭"
-        hint=DFUI.L("我的持续治疗倒计时").." · "..DFUI.L(state).."  ·  "..hint
+        local state=not d.buffs and "增益已关闭" or d[self.editKey] and "8s" or "已关闭"
+        hint=DFUI.L(self.editKey=="ownShield" and "我的真言术：盾倒计时" or "我的持续治疗倒计时").." · "..DFUI.L(state).."  ·  "..hint
     end
     if example then
         if self.editKey=="buffLayout" or self.editKey=="buffs" or self.editKey=="dispel" then
@@ -1374,11 +1374,14 @@ local function combatSample(lib,c,selected,columns,actor)
     if c.prioritizeDebuffs then count=math.min(count,columns*(selected and 2 or 1)) end
     return sample.sortedRows,count,sample.ranks
 end
-local function sampleMarker(x,y,font,fs,other)
+local function sampleMarker(x,y,font,fs,other,c)
     local size=math.min(Type.style.alert.size,fs)
-    local color=other and Type.orange or Type.gold
-    box(x,y+(other and 2 or 4),other and 8 or 4,other and 4 or 8,color[1],color[2],color[3])
-    local value=DFUI.PlateSettings:Text(GetLocale(),other and "attackOther" or "attackMe")
+    local state=c.attackMarker and (other and "attackOther" or "attackMe") or "controlled"
+    local color=DFUI_Libs.libnameplate:AttackColor(c,state)
+    local mark=c.controlMarker and DFUI_Libs.libnameplate:AttackColor(c,"controlled") or color
+    local height=c.controlMarker and 6 or other and 4 or 8
+    box(x,y+height/2,12-height,height,mark[1],mark[2],mark[3])
+    local value=DFUI.PlateSettings:Text(GetLocale(),state)
     local width=math.max(size*2,DFUI.MeasureWidth(value,font,size,"OUTLINE"))+3
     plainText(value,x+10,y+size/2+1,width,size+2,size,font,"LEFT","OUTLINE")
         :SetTextColor(unpack(color))
@@ -1473,8 +1476,8 @@ local function classicSample(lib,c,mode,selected,visible,scale,actor)
     local levelWidth=math.max(ls*1.5,DFUI.MeasureWidth(level,font,ls,flags))+2
     sampleLevel(text(level,g.sideX,g.levelY+(ls+2)/2,levelWidth,ls+2,ls,font,"LEFT",flags),mode)
     if guild then text("<公会名称>",-w/2,g.guildTop,w,gs+2,gs,font,nil,flags) end
-    if c.attackMarker and mode==4 and (not actor or actor.victim) then
-        sampleMarker(math.max(g.sideX+levelWidth+2,raid and g.raidCX+g.mark/2+4 or 0),g.levelY,font,fs,actor and actor.victim=="other")
+    if (c.attackMarker or c.controlMarker) and mode==4 and (not actor or actor.victim) then
+        sampleMarker(math.max(g.sideX+levelWidth+2,raid and g.raidCX+g.mark/2+4 or 0),g.levelY,font,fs,actor and actor.victim=="other",c)
     end
     if raid then
         tile(g.raidCX-g.mark/2,g.raidCY+g.mark/2,g.mark,g.mark,DFUI.PlateSettings.media.."raidicons","OVERLAY")
@@ -1556,7 +1559,7 @@ local function sceneCaption(scene,style,draft)
         hint=t(shown and "friendsOn" or "friendsOff").." · "..t(clicks).." · "..t(style.showFriendly)
         if not shown then hint=hint.." · "..t("toggle") end
     elseif scene=="sceneTank" then
-        hint=not style.attackMarker and t("markerOff") or SUPERWOW_VERSION and (t("attackMe").." / ? / "..t("attackOther")) or t("markerDemo")
+        hint=style.controlMarker and not style.attackMarker and t("controlled") or not style.attackMarker and t("markerOff") or SUPERWOW_VERSION and (t("attackMe").." / ? / "..t("attackOther")) or t("markerDemo")
     elseif scene=="scenePvP" and not db.classColor then hint=t("colorsOff")
     elseif not style.castbar or style.castTargetOnly then hint=t(style.castbar and "onlyCast" or "castOff")
     elseif not style.showDebuffs then hint=t("debuffOff")
@@ -1870,8 +1873,8 @@ function P:Plate(mode,actor,style)
         tile(x+style.raidX,y+style.raidY,s,s,DFUI.PlateSettings.media.."raidicons","OVERLAY"):SetTexCoord(.75,1,.25,.5)
     end
     local bottom=-h-lower
-    if style and style.attackMarker and mode==4 and (not actor or actor.victim) then
-        sampleMarker(nameWidth/2+4,nameTop-fontSize/2,font,fontSize,actor and actor.victim=="other")
+    if style and (style.attackMarker or style.controlMarker) and mode==4 and (not actor or actor.victim) then
+        sampleMarker(nameWidth/2+4,nameTop-fontSize/2,font,fontSize,actor and actor.victim=="other",style)
     end
     if cast and mode~=5 and mode~=6 then
         local ch=style and style.castHeight or 12

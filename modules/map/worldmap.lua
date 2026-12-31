@@ -17,6 +17,51 @@ local P=DFUI.MapQuestCompat
 local S = DFUI.MapStyle
 local TEX = DFUI:GetInfoOrCons("tex")
 
+-- FrameXML sets areaName every frame. Leave it intact for POIs and map addons.
+local lastName,lastLevel,lastText
+-- Map-only ranges, never used for the independent zone danger alarm.
+local more={}
+-- Octo patch-9 WorldMapArea -> AreaTable names. Additional ranges are
+-- estimates and do not affect danger warnings.
+local function range(en,cn,lo,hi,...)
+    local r={min=lo,max=hi,estimate=en~="Moonglade"}
+    more[en],more[cn]=r,r
+    for _,name in ipairs(arg) do more[name]=r end
+end
+range("Moonglade","月光林地",1,60,"Лунная Поляна","Claro de la Luna")
+range("Thalassian Highlands","萨拉斯高地",1,10,"Thalassisches Hochland","Талассийские Высоты","Tierras Altas Thalassianas","Terras Altas Thalassianas")
+range("Gilneas","吉尔尼斯",39,46,"Гилнеас")
+range("Scarlet Enclave","血色领地",55,60,"Scharlachrote Enklave","Анклав Алого Ордена","Enclave Escarlata","Enclave Scarlet")
+range("Blackstone Island","黑石岛",1,10,"Schwarzstein Insel","Остров Черного Камня","Isla Piedra Negra","Ilha Negrito")
+range("Gillijim's Isle","吉利吉姆之岛",48,53,"Gillijims Insel","Остров Гиллиджима","Isla de Gillijim","Ilha de Gillijim")
+range("Lapidis Isle","拉匹迪斯之岛",48,53,"Insel des Doktor Lapidis","Остров Доктора Лапидиса","Isla Lapidis")
+range("Tel'Abim","泰拉比姆",54,60,"Тель'Абим")
+range("Hyjal","海加尔山",58,60,"Хиджал")
+function DFUI.ShowZoneLevels()
+    local map,label=WorldMapFrame,WorldMapFrameAreaLabel
+    if not map or not label then return end
+    local enabled=DFUI.tempDB.WorldMap.zoneLevels
+    if not enabled and not lastText then return end
+    local name,text=map.areaName,label:GetText()
+    if not enabled or map.poiHighlight or GetCurrentMapZone()~=0 or (GetCurrentMapContinent() or 0)<=0 then
+        if lastText and text==lastText then label:SetText(lastName) end
+        lastName,lastText=nil,nil
+        return
+    end
+    local range=more[name] or DFUI.ZoneLevels and DFUI.ZoneLevels[name]
+    if not range or text~=name and (not lastText or text~=lastText) then return end
+    local level=UnitLevel("player") or 0
+    if name~=lastName or level~=lastLevel then
+        local color=level<=0 and "ffffff" or level<range.min and "ff6659"
+            or level>range.max and "aaaaaa" or "79e699"
+        lastName,lastLevel=name,level
+        lastText=name.."  |cff"..color..(range.estimate and "~" or "")..range.min.."–"..range.max.."|r"
+    end
+    if text~=lastText then label:SetText(lastText) end
+    local width=label:GetWidth()
+    if width and width>0 and label:GetStringWidth()>width then label:SetText(name) end
+end
+
 DFUI:NewDefaults("WorldMap", {
     enabled = {true},
 })
@@ -123,6 +168,7 @@ DFUI:NewMod("WorldMap", 6, function()
         if WorldMapFrame._dfWorldMapSkinned then return end  -- 幂等守卫
         WorldMapFrame._dfWorldMapSkinned = true
         local window=DFUI.Tweaks:MapWindow()
+        HookScript(WorldMapButton,"OnUpdate",DFUI.ShowZoneLevels)
 
         -- 1) 隐藏暴雪 chrome + 冗余导航控件
         hideChrome()

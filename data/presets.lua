@@ -72,7 +72,7 @@ K.classLayer={
 }
 K.roleLayer={
     tank={Raid={compact=true,aggro=true,prediction=true,combat=true},HealPredict={enabled=true},
-        Plate={attackMarker=true,stateOnMe=true,combatBorder=true},mode="taken",threat=true},
+        Plate={attackMarker=true,controlMarker=true,stateOnMe=true,combatBorder=true},mode="taken",threat=true},
     healer={Raid={compact=false,dragon=true,prediction=true,healDisplay="条和数字",dispel=true,buffs=true,aggro=true,
         width=58,height=48,rows=5,gap=2,lowMana=20,deficit=90,hidePower=false},
         HealPredict={enabled=true,showParty=true,showTarget=true,showFocus=true},Plate={castHeight=12,castSpellName=true},mode="healing"},

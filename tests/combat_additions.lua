@@ -132,6 +132,27 @@ do
     R:Auras(b) assert(tonumber(slot.label:GetText())==6)
     R:HotCast("foreign",b.guid,"CAST",139)
     R:Auras(b) assert(not slot.label:IsShown())
+    path="Interface\\Icons\\Spell_Holy_PowerWordShield"
+    assert(not db.Raid.ownShield)
+    R:HotCast("me",b.guid,"CAST",17) R:Auras(b) assert(not b.hotSlots)
+    db.Raid.ownShield,db.Raid.ownHots=true,false
+    R:HotCast("foreign",b.guid,"CAST",17) R:Auras(b) assert(not b.hotSlots)
+    R:HotCast("me",b.guid,"CAST",10901) R:Auras(b) assert(slot.line:IsShown())
+    b:SetWidth(48) b:SetHeight(12) R:Auras(b)
+    assert(not slot.line:IsShown() and not slot.label:IsShown())
+    now=now+2 R:TickHots(now)
+    b:SetWidth(110) b:SetHeight(40) R:Auras(b) assert(slot.line:IsShown())
+    now=now+21 R:TickHots(now) assert(slot.label:IsShown() and tonumber(slot.label:GetText())==7)
+    path=nil R:Auras(b) assert(not slot.label:IsShown() and not b.hotSlots)
+    path="Interface\\Icons\\Spell_Holy_PowerWordShield"
+    R:Auras(b) assert(not b.hotSlots)
+    R:LocalHot("真言术：盾","Tank") R:Auras(b) assert(not b.hotSlots)
+    R:HotCast("me",b.guid,"CAST",17) R:Auras(b) assert(slot.line:IsShown())
+    b.guid="reordered" now=now+.3 R:TickHots(now) assert(not slot.line:IsShown())
+    b.guid="target-guid"
+    R:HotCast("me",b.guid,"CAST",17) R:Auras(b) assert(slot.line:IsShown())
+    db.Raid.ownHots=true
+    R:HotCast("other",b.guid,"CAST",17) R:Auras(b) assert(not b.hotSlots)
     path="Interface\\Icons\\Spell_Nature_Rejuvenation"
     R:HotCast("me",b.guid,"CAST",774) R:Auras(b) assert(slot.line:IsShown())
     path=nil R:Auras(b) assert(not slot.line:IsShown())

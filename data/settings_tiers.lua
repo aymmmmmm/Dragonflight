@@ -33,7 +33,7 @@ local tiers={
         Mini.noPartyPercent Mini.noPetPercent Mini.noTotPercent Nameplates.castbar Nameplates.classColor
         Nameplates.renderMode Player.classColor Player.combatGlow
         Player.frameHide Player.glowAlpha Player.glowSpeed Player.noPercent Player.restingAlpha Player.restingGlow
-        Player.restingSpeed Player.textMaxShow Player.textShow Raid.aggro Raid.buffLayout Raid.ownHots Raid.buffs Raid.combat
+        Player.restingSpeed Player.textMaxShow Player.textShow Raid.aggro Raid.buffLayout Raid.ownHots Raid.ownShield Raid.buffs Raid.combat
         Raid.compact Raid.debuffs Raid.dispel Raid.dragon Raid.greenHealth Raid.healDisplay Raid.hideParty
         Raid.hidePower Raid.partyMode Raid.pets Raid.prediction Raid.tracking Shield.shieldShowBar
         Shield.shieldShowText Shield.shieldTextFormat Shield.shieldTextShort Target.colorClass Target.colorReaction
@@ -92,7 +92,7 @@ local tiers={
         GUI-Dragonflight.homeTimeColor GUI-Dragonflight.sideView HealPredict.predictAlpha HealPredict.predictColor
         HealPredict.predictOverheal ItemCompare.showDelta Items.bagRightClick Loot.extend_quality Loot.fade_time
         Loot.glow_threshold Loot.hold_time Loot.no_animation Loot.quality_border Loot.quality_glow
-        Loot.roll_rarity_timer Loot.show_item_type Map.alphaShadow Map.headerBelow Map.mapShadow Map.playerArrow
+        Loot.roll_rarity_timer Loot.show_item_type Map.alphaShadow Map.headerBelow Map.showWear Map.mapShadow Map.playerArrow
         Map.showPing Map.showSunMoon Map.textColor Map.trackCycle Map.trackWaypoint Mini.enableCutout Mini.enablePulse
         Nameplates.matchScale Player.classPortrait
         Player.eliteBorder Player.enableCutout Player.enablePulse Player.energyTick Player.textColoringHealth
@@ -103,7 +103,7 @@ local tiers={
         Shield.shieldGlow Shield.shieldGlowOffset Shield.shieldGlowWidth Shield.shieldOverlay
         Shield.shieldSuppressCutout Shield.shieldTalentFix Shield.shieldTextColor Shield.shieldTint
         Shield.shieldTrackWards Shield.shieldUncertainMark Social.classColors Target.enableCutout Target.enablePulse
-        Target.textColoringHealth Target.textColoringResource WorldMap.memberColors full.appearance.border.background
+        Target.textColoringHealth Target.textColoringResource WorldMap.memberColors WorldMap.zoneLevels full.dfui.controlMarker full.appearance.border.background
         full.appearance.border.color full.appearance.border.force_blizz full.appearance.border.hidpi
         full.appearance.border.nameplates full.appearance.border.pixelperfect full.appearance.cd.blizzard
         full.appearance.cd.daycolor full.appearance.cd.debuffs full.appearance.cd.font_size_blizz
