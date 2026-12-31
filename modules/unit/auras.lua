@@ -110,6 +110,12 @@ local function retireMissing(records,old,new)
         end
     end
 end
+-- 目标框会在点击时整体抬层。图标跟随其层级，但字号、间距和 HUD 偏移仍用 UIParent 单位。
+local function syncTargetAuraScale(container)
+    local scale=DFUI:UIParentToFrameScale(TargetFrame)
+    if math.abs(container:GetScale()-scale)>.0001 then container:SetScale(scale) end
+end
+
 local function resetBinding(data,hide)
     for _,row in ipairs({data.buffs,data.debuffs}) do
         for i=1,16 do
@@ -1433,7 +1439,9 @@ local function buildAuras(roots)
             if UnitIsUnit(this.parentUnit, "player") then ApplyTooltipTalentFix() end
         end
     end
-    local function auraLeave() GameTooltip:Hide() end
+    local function auraLeave()
+        if GameTooltip:IsOwned(this) then GameTooltip:Hide() end
+    end
     local function CreateAuraButton(parent, unit, index, isDebuff)
         local btn = CreateFrame("Button", nil, parent)
         btn:SetWidth(20)
@@ -1474,6 +1482,10 @@ local function buildAuras(roots)
         btn.parentUnit = unit
         btn:SetScript("OnEnter", auraEnter)
         btn:SetScript("OnLeave", auraLeave)
+        if unit=="target" then
+            btn:EnableMouse(true)
+            btn:SetScript("OnHide",auraLeave)
+        end
         if partyIndex[unit] then btn:SetScript("OnShow",invalidateParty) end
         btn:Hide()
         return btn
@@ -1822,6 +1834,10 @@ local function buildAuras(roots)
                     if data.debuffs[i].cooldown then data.debuffs[i].cooldown:Hide() end
                 end
                 data.debuffs[i]:Show()
+                -- 鼠标不动时同一槽位也会因驱散、切换目标而换成新效果。
+                if data.unit=="target" and GameTooltip:IsOwned(btn) then
+                    GameTooltip:SetUnitDebuff("target",i)
+                end
             else
                 btn:Hide()
                 btn.timer:Hide()
@@ -1862,7 +1878,12 @@ local function buildAuras(roots)
 
     do
         local player = CreateAuraContainer(UIParent, "DFUI_PlayerAuras")
-        local target = CreateAuraContainer(UIParent, "DFUI_TargetAuras")
+        -- 作为原生框体的子层，不会被其透明点击区挡住，也不会盖住 MEDIUM 窗口。
+        local target = createRoot("DFUI_TargetAuras",TargetFrame)
+        target:SetAllPoints(TargetFrame)
+        target:EnableMouse(false)
+        target:SetFrameLevel(TargetFrame:GetFrameLevel()+1)
+        unitData.target.container=target
         local pet = CreateAuraContainer(UIParent, "DFUI_PetAuras")
         local party = {}
         for i = 1, 4 do
@@ -1918,6 +1939,7 @@ local function buildAuras(roots)
 
     local function UpdateTargetAuras(rosterOnly)
         local data=unitData.target
+        syncTargetAuraScale(data.container)
         local exists,guid=DFUI_Libs.libunitscan.UnitExists("target")
         if exists and (rosterOnly or data.offline or not UnitIsConnected("target")) then
             local unit=DFUI.ResolveToTrueUnit("target")
@@ -2491,6 +2513,7 @@ local function buildAuras(roots)
         end
         -- Target
         if UnitExists("target") then
+            syncTargetAuraScale(unitData.target.container)
             if ts.targetBuffTimer and ts.targetBuffs then
                 RefreshTimers(unitData.target.buffs, 16, "target", false)
             end

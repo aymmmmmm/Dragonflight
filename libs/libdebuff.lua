@@ -266,6 +266,10 @@ local snapshotInterval=.35
 -- 战斗日志可能晚于下一次施法。两处计时共用同一条撤销记录，
 -- CAST 和 AURA_CAST 的先后顺序不影响保存的旧值。
 local recentCasts={}
+local judgement
+local function isJudgement(effect)
+    return DFUI_Judgements[effect] or (DFUI_Libs.judgements and DFUI_Libs.judgements[effect])
+end
 function libdebuff:CastUndo(guid,name,now)
     local match
     for i=table.getn(recentCasts),1,-1 do
@@ -289,6 +293,8 @@ function libdebuff:CastEffect(guid,caster,id,name,rank,duration,exact)
     sweep(now)
     local player=DFUI_Libs.libunitscan:Guid("player")
     local owner=player and player==caster and "player" or caster
+    -- 带具体效果的施法或精确光环事件优先于通用审判的推断。
+    if judgement and judgement.guid==guid and isJudgement(name) then judgement.done=true end
     local input=self.finisher
     if exact and owner=="player" and input and input.guid==guid and input.effect==name then
         self.finisher=nil
@@ -320,13 +326,14 @@ function libdebuff:CastEffect(guid,caster,id,name,rank,duration,exact)
             end
         end
     end
+    return record
 end
 
 -- 日志没有 GUID。同名目标均可能命中时不猜测，也不能清除另一目标的待确认输入。
 local function revertCast(effect,victim)
     local undo,index,now=nil,nil,GetTime()
     for i,entry in ipairs(recentCasts) do
-        if entry.record and entry.effect==effect and now-entry.time<=3
+        if entry.record and (entry.effect==effect or entry.record.judgementCast==effect) and now-entry.time<=3
             and (not victim or not entry.victim or entry.victim==victim) then
             if undo then return nil,true end
             undo,index=entry,i
@@ -334,6 +341,7 @@ local function revertCast(effect,victim)
     end
     if not undo then return end
     table.remove(recentCasts,index)
+    effect=undo.effect
     local function live(r)
         if r and r.start and r.start+(r.duration or 0)>now then return r end
     end
@@ -355,11 +363,62 @@ local function revertCast(effect,victim)
     return undo.guid
 end
 
+-- 20271 只说明释放了圣印。只有同一目标短时间内唯一新增的审判才可认领。
+-- 同一帧内 UNIT_AURA 和 CAST 的顺序不固定，姓名板也可能先读到新槽位。
+local function matchJudgement(guid,rows,now)
+    local cast=judgement
+    if not cast or cast.done or cast.guid~=guid or not rows then return end
+    if now-cast.time>.6 then judgement=nil return end
+    local candidate
+    for _,row in ipairs(rows) do
+        local r=row.record
+        if isJudgement(row.effect) then
+            if row.ambiguous then cast.done=true return end
+            if r and r.start>=cast.time then
+                if candidate or r.caster or r.id then cast.done=true return end
+                candidate=row
+            end
+        end
+    end
+    if not candidate then return end
+    cast.done=true
+    local records=libdebuff.debuffsByGuid[guid]
+    if records and records[candidate.effect] then return end
+    local r=libdebuff:CastEffect(guid,cast.caster,candidate.spellID,candidate.effect,
+        candidate.rank,candidate.record.duration)
+    if r then
+        r.judgementCast=cast.name
+        cast.record=r
+    end
+end
+
+local function judgementCast(caster,guid,name,player)
+    if not player or not caster or guid~=DFUI_Libs.libunitscan:Guid("target") then return end
+    local now=GetTime()
+    local prior=judgement
+    if prior and prior.guid==guid and now-prior.time<=.6 and prior.caster~=caster then
+        -- 两名骑士同时释放，不能从一个新增图标推断归属。
+        prior.done=true
+        local r=prior.record
+        local records=libdebuff.debuffsByGuid[guid]
+        if r and records and records[r.effect]==r then revertCast(r.effect,UnitName("target")) end
+        return
+    end
+    judgement={time=now,guid=guid,caster=caster,name=name,done=caster~=player}
+    matchJudgement(guid,snapshots[guid],now)
+end
+
 local function onCast(caster,guid,kind,id)
     if kind~="CAST" or not id or not guid or guid=="" then return end
     local name,rank=DFUI_Libs.libcast.SpellInfo(id)
     if not name then return end
     local player=DFUI_Libs.libunitscan:Guid("player")
+    if playerClass=="PALADIN" and id==20271 then
+        judgementCast(caster,guid,name,player)
+        return
+    end
+    -- 光明/智慧审判的同名治疗、回蓝触发不是新的减益。
+    if isJudgement(name) and caster==guid then return end
     local duration
     if player and player==caster and finisher(name) then
         local input=libdebuff.finisher
@@ -417,6 +476,7 @@ function libdebuff:ForgetUnit(unit,guid)
     if guid and (self.pending[6]==guid or (self.finisher and self.finisher.guid==guid)) then self:RemovePending() end
     if guid then self.debuffsByGuid[guid]=nil end
     if guid or unit then snapshots[guid or unit]=nil end
+    if unit=="target" or (judgement and judgement.guid==guid) then judgement=nil end
     if unit=="target" then self.targetEffects,self.targetCast,self.targetTimerChanged=nil,nil,nil end
 end
 
@@ -477,7 +537,7 @@ function libdebuff:Snapshot(unit,guid,force,fresh)
     end
     local effects={}
     for i=1,16 do
-        local texture,stacks,dtype=UnitDebuff(unit,i)
+        local texture,stacks,dtype,spellID=UnitDebuff(unit,i)
         if not texture then break end
         local last=previous and previous[i]
         local effect,rank
@@ -490,6 +550,7 @@ function libdebuff:Snapshot(unit,guid,force,fresh)
             effect,rank=scanner:GetLine(1)
         end
         local row={texture=texture,stacks=stacks,dtype=dtype,effect=effect,rank=rank}
+        if playerClass=="PALADIN" and type(spellID)=="number" and isJudgement(effect) then row.spellID=spellID end
         rows[i]=row
         if effect and effect~="" then
             local prior=old[effect]
@@ -530,6 +591,7 @@ function libdebuff:Snapshot(unit,guid,force,fresh)
     rows.effects=effects
     if unit=="target" or (previous and self.targetEffects==previous.effects) then self.targetEffects=effects end
     snapshots[key]=rows
+    if judgement then matchJudgement(guid,rows,now) end
     for k in pairs(old) do old[k]=nil end
     for k in pairs(seen) do seen[k]=nil end
     spareOld,spareSeen=old,seen
@@ -580,13 +642,12 @@ local function refreshJudgement(victim,amount,confirmed)
     end
     pendingHit,wound=nil,nil
     local rows=libdebuff:Snapshot("target",guid)
-    local seals=DFUI_Libs.judgements or DFUI_Judgements
     local byName=libdebuff.debuffs[victim]
     local level=UnitLevel("target") or 0
     local now=GetTime()
     for _,row in ipairs(rows) do
         local r=row.record
-        if (seals[row.effect] or DFUI_Judgements[row.effect]) and not row.ambiguous and r and r.caster=="player"
+        if isJudgement(row.effect) and not row.ambiguous and r and r.caster=="player"
             and r.start+r.duration>now and (not guid or (libdebuff.debuffsByGuid[guid]
             and libdebuff.debuffsByGuid[guid][row.effect]==r)) then
             if r.start~=now then
@@ -683,7 +744,7 @@ libdebuff:SetScript('OnEvent', function()
 
     elseif event=="PLAYER_ENTERING_WORLD" then
         pendingHit,wound,lastSpell=nil,nil,nil
-        snapshots,recentCasts={},{}
+        snapshots,recentCasts,judgement={},{},nil
         libdebuff.debuffs,libdebuff.debuffsByGuid={},{}
         libdebuff.targetEffects,libdebuff.targetCast,libdebuff.targetTimerChanged=nil,nil,nil
         libdebuff:RemovePending()
@@ -725,6 +786,8 @@ libdebuff:SetScript('OnEvent', function()
             local effect, victim = cmatch(arg1, msg)
             local reverted,ambiguous
             if effect and not KEEPS_AURA[msg] then
+                if judgement and (effect==judgement.name or isJudgement(effect))
+                    and (not victim or victim==UnitName("target")) then judgement.done=true end
                 reverted,ambiguous=revertCast(effect,victim)
                 if ambiguous then return end
             end
@@ -868,7 +931,7 @@ function libdebuff:Stop(owner)
     self.targetEffects,self.targetCast,self.targetTimerChanged=nil,nil,nil
     self.debuffs,self.debuffsByGuid={},{}
     pendingHit,wound,lastSpell=nil,nil,nil
-    snapshots,recentCasts={},{}
+    snapshots,recentCasts,judgement={},{},nil
     -- Never unwind through a wrapper installed later by a different addon.
     -- A retained observer only forwards the call while no consumer is active.
     for name,hook in pairs(hooks) do
@@ -886,8 +949,7 @@ function libdebuff:TargetTimer(texture,observed)
     if not DFUI_Libs.libunitscan:Unique(UnitName("target")) then
         local guid=DFUI_Libs.libunitscan:Guid("target")
         local records=guid and self.debuffsByGuid[guid]
-        local seals=DFUI_Libs.judgements or DFUI_Judgements
-        if record.caster~="player" or not (seals[record.effect] or DFUI_Judgements[record.effect])
+        if record.caster~="player" or not isJudgement(record.effect)
             or not records or records[record.effect]~=record then return end
     end
     local left=record.start+record.duration-GetTime()

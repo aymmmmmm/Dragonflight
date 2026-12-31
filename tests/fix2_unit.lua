@@ -168,6 +168,38 @@ local function begin()
     shown(2,"16 秒后")
 end
 
+check("目标减益悬停、原地换槽、提示框归属及独立缩放",function()
+    begin()
+    local b=target.debuffs[1]
+    local layer=b.parent
+    assert(layer.parent==TargetFrame and layer.mouse==false and b.mouse)
+    assert(layer:GetFrameLevel()>TargetFrame:GetFrameLevel())
+    local tip,scale,set=GameTooltip.SetUnitDebuff,TargetFrame.GetEffectiveScale,layer.SetScale
+    local seen
+    function GameTooltip:SetUnitDebuff(unit,i)
+        assert(unit=="target" and i==1 and self:IsOwned(b))
+        seen=debuffs[guid[unit]][i]
+        self:Show()
+    end
+    fire(b,"OnEnter")
+    assert(seen==100)
+    debuffs.M={101} aura("target")
+    assert(seen==101)
+    GameTooltip:SetOwner(UIParent)
+    fire(b,"OnLeave")
+    assert(GameTooltip:IsShown() and GameTooltip:IsOwned(UIParent))
+    fire(b,"OnEnter") fire(b,"OnHide")
+    assert(not GameTooltip:IsShown())
+    GameTooltip.owner=nil
+    function layer:SetScale(value) self.scale=value end
+    for _,s in ipairs({.7,1.3,1}) do
+        function TargetFrame:GetEffectiveScale() return UIParent:GetEffectiveScale()*s end
+        timers.elapsed=1 tick(timers,.1)
+        near(layer:GetEffectiveScale(),UIParent:GetEffectiveScale(),"目标减益独立缩放")
+    end
+    GameTooltip.SetUnitDebuff,TargetFrame.GetEffectiveScale,layer.SetScale=tip,scale,set
+end)
+
 for label,text in pairs({["抵抗"]="Your Corruption was resisted by Mob.",["未命中"]="Your Corruption missed Mob.",
     ["免疫"]="Your Corruption failed. Mob is immune."}) do
     check("6 补施法"..label.."后恢复剩余时间",function()

@@ -13,6 +13,9 @@ DFUI_DynDebuffs = {
 }
 
 DFUI_Judgements = {
+    -- OCTO 的简中译名与旧版“公正审判”“圣光审判”并存。
+    ["正义审判"] = true,
+    ["光明审判"] = true,
     ["Judgement of Justice"] = true,
     ["Judgement of Light"] = true,
     ["Judgement of Wisdom"] = true,
@@ -956,4 +959,8 @@ DFUI_DebuffData = {
 
 -- custom entries not detected by DBC extractor
 DFUI_DebuffData['Cone of Cold']={[0]=8.0,}
+
+-- 复用相同审判的基础时长，未加载 OCTO 数据时也能识别这两个译名。
+DFUI_DebuffData["正义审判"]=DFUI_DebuffData["Judgement of Justice"]
+DFUI_DebuffData["光明审判"]=DFUI_DebuffData["Judgement of Light"]
 

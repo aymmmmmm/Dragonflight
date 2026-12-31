@@ -317,6 +317,67 @@ elseif scenario=="judgement" then
     clock=56
     fire("CHAT_MSG_COMBAT_SELF_HITS",hit)
     assert(mine.start==45,"expired judgement revived")
+    -- 实机只有通用审判 CAST，目标上的具体审判由 UNIT_AURA 提供。
+    local base=cn and "审判" or "Judgement"
+    local wisdom=cn and "智慧审判" or "Judgement of Wisdom"
+    local light=cn and "光明审判" or english
+    local effects={wisdom,light,cn and "十字军审判" or "Judgement of the Crusader",
+        cn and "正义审判" or "Judgement of Justice"}
+    function SpellInfo(id)
+        if id==20271 then return base end
+        if id==20352 or id==20354 then return wisdom,"Rank 2","icon1" end
+    end
+    local function prepare()
+        clock=clock+20
+        active,target={},"A"
+        fire("PLAYER_ENTERING_WORLD")
+        fire("PLAYER_TARGET_CHANGED")
+    end
+    local function judge(who)
+        fire("UNIT_CASTEVENT",who or "player","A","CAST",20271,0)
+    end
+    local function apply(a,b)
+        active={a,b}
+        fire("UNIT_AURA","target")
+    end
+    local function strike(expected)
+        clock=clock+4
+        fire("CHAT_MSG_COMBAT_SELF_HITS",hit)
+        local r=D:Snapshot("target",target)[1].record
+        if expected then
+            assert(r and r.caster=="player" and r.start==clock and r.duration==10)
+            assert(D.debuffsByGuid[target][r.effect]==r and D:TargetTimer("icon1")==10)
+        else
+            assert(not r or (r.start<clock and r.caster~="player"),"claimed unconfirmed judgement")
+        end
+    end
+    for _,name in ipairs(effects) do
+        prepare() judge() apply(name)
+        strike(true) strike(true) strike(true)
+    end
+    prepare() apply(wisdom) judge() strike(true) -- 同帧反序
+    prepare() judge() clock=clock+.25 apply(wisdom)
+    fire("UNIT_CASTEVENT","player","player","CAST",20352,0)
+    assert(not D.debuffsByGuid.player)
+    strike(true)
+    prepare() judge() apply(wisdom)
+    fire("AURA_CAST_ON_OTHER",20354,"other","A",nil,nil,10000)
+    strike(false)
+    prepare() judge("other") apply(wisdom) strike(false)
+    prepare() judge() judge("other") apply(wisdom) strike(false)
+    prepare() judge() apply(wisdom) judge("other") strike(false)
+    prepare() judge() apply(wisdom,light) strike(false)
+    prepare() judge() apply(wisdom,wisdom) strike(false)
+    prepare() apply(wisdom) clock=clock+1 judge() strike(false)
+    prepare() judge() clock=clock+1 apply(wisdom) strike(false)
+    prepare() judge() target="B" fire("PLAYER_TARGET_CHANGED") apply(wisdom) strike(false)
+    prepare() judge() fire("CHAT_MSG_SPELL_SELF_DAMAGE","Your "..base.." was resisted by Wolf.")
+    apply(wisdom) strike(false)
+    prepare() judge() apply(wisdom)
+    fire("CHAT_MSG_SPELL_SELF_DAMAGE","Your "..base.." was resisted by Wolf.")
+    strike(false)
+    prepare() judge() apply(wisdom) apply(nil) apply(wisdom) strike(false)
+    print("PASS: generic judgement, aura order, shared timers, proc, ambiguity, switch, resist and dispel",locale)
     print("PASS: judgement hit, duplicate name, foreign caster and shared timer",locale)
     return
 end
