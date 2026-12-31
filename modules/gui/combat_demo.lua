@@ -63,6 +63,7 @@ local function targetScene(scene)
             A.PaintTargetArrow(arrow,list[i].name)
             caption:SetText(i.." / "..table.getn(list).."  "..L(list[i].zh,list[i].en))
         end
+        A.FloatTargetArrow(arrow,t)
         local elapsed=math.mod(t,2.6)
         attack:Paint(elapsed/2.6,2.6-elapsed)
     end
@@ -155,7 +156,7 @@ end
 
 local scenes={
     {bannerScene,L("战斗横幅","Combat banner"),L("前 0.5 秒淡入，2 秒后淡出。最后一次模拟关闭应立即隐藏。","Fade in for 0.5 s, fade after 2 s. Disable hides the banner immediately.")},
-    {targetScene,L("目标箭头与攻击计时","Target markers and swing timer"),L("八款标记应居中且不变形。观察金属边框与移动亮点。","Check marker proportions, alignment, metal trim and moving spark.")},
+    {targetScene,L("目标箭头与攻击计时","Target markers and swing timer"),L("三色箭头应居中轻浮动。观察攻击计时条的移动亮点。","Check the gentle bob of all three arrows and the swing timer spark.")},
     {healthScene,L("治疗预读、护盾与受击","Incoming heals, shields and damage"),L("护盾应紧贴预读末端，不重叠。受击闪色后恢复原色。","Shield starts at the heal edge. The damage pulse returns to the base color.")},
     {castScene,L("施法与引导","Casting and channeling"),L("成功显示绿色。失败和中断后即使收到结束事件，也应保持红色。","Success is green. Failure and interruption stay red after a late stop.")}
 }

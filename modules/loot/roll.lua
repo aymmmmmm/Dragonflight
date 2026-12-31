@@ -256,23 +256,21 @@ DFUI.InitLootRoll = function()
     -- The movable anchor stays the size of the first slot. Only the visible
     -- container grows. Changing its height must not move a saved RIGHT anchor.
     local offsetX,offsetY
-    local function PositionContainer(height)
+    -- The handle, the stack and its children use the same scaled coordinates.
+    local function RollOffset(height)
         local x,y = 0,0
         local left,bottom = anchor:GetLeft(),anchor:GetBottom()
-        local sw,sh = UIParent:GetWidth(),UIParent:GetHeight()
+        local sw,sh = DFUI:GetScreenSizeFor(anchor)
         if left and bottom and sw and sw>0 and sh and sh>0 then
-            -- The editor can scale the drag handle separately from UIParent.
-            local ratio = DFUI:UIParentToFrameScale(anchor)
-            left,bottom = (left+128)/ratio-128,bottom/ratio
             -- 286-wide trim extends 15 units beyond the 256-wide container.
             x = math.max(15-left,math.min(0,sw-left-271))
             -- Only the default bottom position follows the bars. Never save
             -- this adjustment to the user's layout.
-            if math.abs(bottom-45)<1 and math.abs(left+128-sw/2)<1 then
+            if math.abs(bottom*anchor:GetScale()-45)<1 and math.abs(left+128-sw/2)<1 then
                 for _,key in ipairs(bottomBars) do
                     local bar = _G[key]
                     if bar and bar:IsVisible() then
-                        local scale = bar:GetEffectiveScale()/UIParent:GetEffectiveScale()
+                        local scale = bar:GetEffectiveScale()/anchor:GetEffectiveScale()
                         local l,r,t = bar:GetLeft(),bar:GetRight(),bar:GetTop()
                         if l and r and t and l*scale<left+271 and r*scale>left-15 and t*scale<sh/2 then
                             y = math.max(y,t*scale-bottom)
@@ -282,6 +280,11 @@ DFUI.InitLootRoll = function()
             end
             y = math.max(-bottom,math.min(y,sh-bottom-height))
         end
+        return x,y
+    end
+
+    local function PositionContainer(height)
+        local x,y = RollOffset(height)
         -- The anchor already follows dragging. Re-anchor only when the
         -- correction for the screen edges or action bars actually changes.
         if offsetX~=x or offsetY~=y then
@@ -297,7 +300,17 @@ DFUI.InitLootRoll = function()
             if rf.round then last = i end
         end
         if last == 0 then container:Hide() return end
-        local height = last * SLOT_HEIGHT
+        -- At 200% on a short screen, tighten the gaps before any button can leave the screen.
+        local _,available = DFUI:GetScreenSizeFor(anchor)
+        local stride = math.min(SLOT_HEIGHT, available/last)
+        if stride ~= (container.stride or SLOT_HEIGHT) then
+            container.stride = stride
+            for i,row in ipairs(rollFrames) do
+                row:ClearAllPoints()
+                row:SetPoint("CENTER",container,"BOTTOM",0,(i-.5)*stride)
+            end
+        end
+        local height = last * stride
         container:SetHeight(height)
         PositionContainer(height)
         container:Show()
@@ -502,7 +515,7 @@ DFUI.InitLootRoll = function()
     end
 
     local function CreateRollFrame(id)
-        local frame = CreateFrame("Frame", id and ("DFUIRollFrame" .. id) or "DFUIRollPreview", UIParent)
+        local frame = CreateFrame("Frame", id and ("DFUIRollFrame" .. id) or "DFUIRollPreview", anchor)
         frame:SetWidth(277)
         frame:SetHeight(67)
         DFUI.SetWindowLayer(frame, "LootRoll")
@@ -601,10 +614,7 @@ DFUI.InitLootRoll = function()
     ---------------------------------------------------------------------------
     -- Late item information must never reopen a round or reset its timer.
     ---------------------------------------------------------------------------
-    PaintRollItem = function(frame)
-        local texture, name, count, quality, bop = GetLootRollItemInfo(frame.rollID)
-        if texture == "" then texture = nil end
-        if name == "" then name = nil end
+    local function DrawRollItem(frame,texture,name,count,quality,bop)
         local color = SafeQualityColor(quality)
 
         frame.itemname = name
@@ -632,7 +642,13 @@ DFUI.InitLootRoll = function()
             frame.bindText:SetText(DFUI.L("装备绑定"))
             frame.bindText:SetTextColor(.78, .74, .65)
         end
+    end
 
+    PaintRollItem = function(frame)
+        local texture, name, count, quality, bop = GetLootRollItemInfo(frame.rollID)
+        if texture == "" then texture = nil end
+        if name == "" then name = nil end
+        DrawRollItem(frame,texture,name,count,quality,bop)
         rememberItem(frame.round,name)
         counts(frame)
 
@@ -712,7 +728,10 @@ DFUI.InitLootRoll = function()
     anchor:Show() -- The layout editor owns this anchor even when the container is empty.
     DFUI.rollAnchor = anchor
 
-    container = CreateFrame("Frame",nil,UIParent)
+    container = CreateFrame("Frame",nil,anchor)
+    function anchor:RollOffset()
+        return RollOffset(container:IsShown() and container:GetHeight() or SLOT_HEIGHT)
+    end
     container:SetWidth(256)
     container:Hide()
     for i=1,4 do
@@ -749,14 +768,17 @@ DFUI.InitLootRoll = function()
     end)
 
     ---------------------------------------------------------------------------
-    -- Layout-mode preview (布局模式下临时显示示例框，供 Ctrl+Shift+Alt 拖动定位)
+    -- Use the same artwork as a live roll, without a roll ID, a request or a timer deadline.
     ---------------------------------------------------------------------------
     function DFUI.ShowRollPreview()
+        if preview and preview:IsShown() then return end
         for _, rf in ipairs(rollFrames) do
             if rf:IsShown() then return end
         end
         if not preview then
             preview = CreateRollFrame(nil)
+            preview.iconBtn:EnableMouse(false)
+            for _,button in ipairs(preview.actions) do button:EnableMouse(false) end
             preview:SetScript("OnUpdate",function() PositionContainer(SLOT_HEIGHT) end)
             preview:SetScript("OnHide",function()
                 stopDice(preview.needBtn)
@@ -764,18 +786,12 @@ DFUI.InitLootRoll = function()
             end)
         end
         local rf = preview
-        rf.icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
-        art.Rim(rf.iconBorder,5)
-        art.Border(rf.border,1,.5,0)
-        rf.itemName:SetText(DFUI.L("拾取面板（示例）"))
-        rf.itemName:SetTextColor(unpack(DFUI.Typography.legendary))
-        positionBinding(rf)
-        rf.bindText:SetText(DFUI.L("拖动此框调整掷骰窗口的位置"))
-        rf.bindText:SetTextColor(.78,.74,.65)
-        rf.timer:SetMinMaxValues(0, 1)
-        rf.timer:SetValue(1)
-        rf.needBtn.count:SetText("")
-        rf.greedBtn.count:SetText("")
+        local item = DFUI.gui.Samples.lootItems[1]
+        DrawRollItem(rf,"Interface\\Icons\\"..item[1],DFUI.L(item[2]),item[5],item[3],true)
+        rf.timer:SetMinMaxValues(0,30)
+        rf.timer:SetValue(21)
+        rf.needBtn.count:SetText("2")
+        rf.greedBtn.count:SetText("1")
         rf.passBtn.count:SetText("")
         rf:Show()
         RelayoutRolls()

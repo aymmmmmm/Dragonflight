@@ -80,6 +80,11 @@ do
         local size,x,y=DFUI.Assist.TargetArrowLayout()
         assert(hit.w==size and hit.x==x and hit.y==scene.arrowY+y,style)
         assert(hit.sample:IsShown() and scene.box.label:GetText()==a.name)
+        local clock=GetTime
+        GetTime=function() return .775 end
+        fire(hit,"OnUpdate")
+        assert(hit.sample.uv[3]>28/128 and hit.x==x and hit.y==scene.arrowY+y)
+        GetTime=clock
         for i=1,scene.nt do assert(scene.textures[i].path~=hit.sample.path,"duplicate arrow") end
         local live=arrow.live
         arrow.live=function() return true end
@@ -89,6 +94,8 @@ do
         local old=hit.sample.path
         click(find(p,"Assist.targetArrowStyle",false).more)
         assert(hit.sample.path~=old and DFUI.Assist.TargetArrowTexture()==old)
+        local icon=p.scene.canvas.dfArrowPreview
+        assert(icon and icon.path==hit.sample.path and icon.uv[1]==30/128)
         click(p.back)
         assert(E.panelOwner==a and hit.relative==scene.canvas)
         E:StepPanel(a,{"full.nameplates.notargalpha"},-1)

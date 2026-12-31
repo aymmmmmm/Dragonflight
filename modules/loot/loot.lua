@@ -436,6 +436,14 @@ DFUI:NewMod("Loot", 1, function()
     ---------------------------------------------------------------------------
     -- ResizeFrame: shared frame sizing + border color from visible slots
     ---------------------------------------------------------------------------
+    local function PositionSlot(frame, slot, row, height, gutter, last)
+        slot:ClearAllPoints()
+        slot:SetPoint("TOPLEFT", frame, "TOPLEFT", PADDING, -(TITLE_BAR_HEIGHT + PADDING + (row-1)*(height+SLOT_SPACING)))
+        slot:SetPoint("RIGHT", frame, "RIGHT", -PADDING-gutter, 0)
+        slot:SetHeight(height)
+        if last then slot.divider:Hide() else slot.divider:Show() end
+    end
+
     local function ResizeFrame(visibleCount, maxWidth, maxQuality, slotH)
         local _, screenH = screenSize(lootFrame)
         local step = slotH + SLOT_SPACING
@@ -455,11 +463,7 @@ DFUI:NewMod("Loot", 1, function()
             if slot.present then index = index + 1 end
             local row = index - offset
             if slot.present and row > 0 and row <= rows then
-                slot:ClearAllPoints()
-                slot:SetPoint("TOPLEFT", lootFrame, "TOPLEFT", PADDING, -(TITLE_BAR_HEIGHT + PADDING + (row-1)*step))
-                slot:SetPoint("RIGHT", lootFrame, "RIGHT", -PADDING-gutter, 0)
-                slot:SetHeight(slotH)
-                if row == rows or index == visibleCount then slot.divider:Hide() else slot.divider:Show() end
+                PositionSlot(lootFrame, slot, row, slotH, gutter, row == rows or index == visibleCount)
                 slot:Show()
             else
                 slot:Hide()
@@ -490,26 +494,13 @@ DFUI:NewMod("Loot", 1, function()
     end
 
     -- Button i always belongs to native slot i, even if an earlier texture is late.
-    local function ReadSlot(i, slot)
-        local texture, item, quantity, quality = GetLootSlotInfo(i)
-        if not texture or texture == "" then return false end
-        local coin = LootSlotIsCoin(i)
-        local complete = item and item ~= "" and (coin or quality ~= nil)
-        if not complete and slot.present then return false end
-        if not item or item == "" then item = UNKNOWN or "?" end
-        local showInfo = GetDB("show_item_type")
+    local function SetSlotItem(slot, texture, item, quantity, quality, showInfo)
         local color = SafeQualityColor(quality)
-
-        if coin then
-            item = string.gsub(string.gsub(item, "\n", ", "), ", $", "")
-        end
-
         slot.icon:SetTexture(texture)
         art.Icon(slot.icon)
         slot.name:SetText(item)
         slot.name:SetTextColor(color.r, color.g, color.b)
         slot.quality = quality
-        slot.lootLink, slot.lootCount = not coin and GetLootSlotLink(i), quantity
 
         if quantity and quantity > 1 then
             slot.count:SetText(quantity)
@@ -519,6 +510,32 @@ DFUI:NewMod("Loot", 1, function()
         end
 
         PaintQuality(slot)
+
+        slot.name:ClearAllPoints()
+        if showInfo then
+            slot.name:SetPoint("TOPLEFT", slot.iconFrame, "TOPRIGHT", 6, 0)
+            slot.name:SetPoint("RIGHT", slot, "RIGHT", -4, 0)
+        else
+            slot.name:SetPoint("LEFT", slot.iconFrame, "RIGHT", 6, 0)
+            slot.name:SetPoint("RIGHT", slot, "RIGHT", -4, 0)
+        end
+    end
+
+    local function ReadSlot(i, slot)
+        local texture, item, quantity, quality = GetLootSlotInfo(i)
+        if not texture or texture == "" then return false end
+        local coin = LootSlotIsCoin(i)
+        local complete = item and item ~= "" and (coin or quality ~= nil)
+        if not complete and slot.present then return false end
+        if not item or item == "" then item = UNKNOWN or "?" end
+        local showInfo = GetDB("show_item_type")
+
+        if coin then
+            item = string.gsub(string.gsub(item, "\n", ", "), ", $", "")
+        end
+
+        SetSlotItem(slot, texture, item, quantity, quality, showInfo)
+        slot.lootLink, slot.lootCount = not coin and GetLootSlotLink(i), quantity
 
         if showInfo and slot.info then
             local link = slot.lootLink
@@ -539,15 +556,6 @@ DFUI:NewMod("Loot", 1, function()
             end
         elseif slot.info then
             slot.info:Hide()
-        end
-
-        slot.name:ClearAllPoints()
-        if showInfo then
-            slot.name:SetPoint("TOPLEFT", slot.iconFrame, "TOPRIGHT", 6, 0)
-            slot.name:SetPoint("RIGHT", slot, "RIGHT", -4, 0)
-        else
-            slot.name:SetPoint("LEFT", slot.iconFrame, "RIGHT", 6, 0)
-            slot.name:SetPoint("RIGHT", slot, "RIGHT", -4, 0)
         end
 
         slot:SetID(i)
@@ -751,6 +759,59 @@ DFUI:NewMod("Loot", 1, function()
     ---------------------------------------------------------------------------
     -- Init: called on PLAYER_ENTERING_WORLD
     ---------------------------------------------------------------------------
+    local function Window(name, parent, close)
+        local frame = DFUI.CreatePaperDollFrame(name, parent, FRAME_MIN_WIDTH, 60, 2)
+        if close then
+            -- Place the live window in its layer before creating child buttons.
+            DFUI.SetWindowLayer(frame)
+            frame:SetClampedToScreen(true)
+        end
+        frame:Hide()
+        frame.title = frame:CreateFontString(nil, "OVERLAY")
+        DFUI.StylePanelTitle(frame, frame.title)
+        frame.title:SetText(DFUI.L("物品"))
+        local button = DFUI.CreateRedButton(frame, "close", close)
+        button:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, -1)
+        if not close then button:EnableMouse(false) end
+        return frame
+    end
+
+    -- Same window and slot artwork as the bag of loot, with no LootButtons,
+    -- item queries, loot events or close handler in edit mode.
+    local function PrepareHUD(frame, parent)
+        local items = DFUI.gui.Samples.lootItems
+        local sample = frame.hudSample
+        if not sample then
+            sample = Window(nil, parent)
+            sample:EnableMouse(false)
+            sample.rows = {}
+            for i = 1, 4 do
+                local slot = CreateFrame("Frame", nil, sample)
+                slot:EnableMouse(false)
+                SetupSlotVisuals(slot)
+                sample.rows[i] = slot
+            end
+            frame.hudSample = sample
+        end
+        sample:Hide()
+        local info = GetDB("show_item_type")
+        local height = info and SLOT_HEIGHT_INFO or SLOT_HEIGHT
+        local width, quality = FRAME_MIN_WIDTH, 0
+        for i, slot in ipairs(sample.rows) do
+            local v = items[i]
+            SetSlotItem(slot, "Interface\\Icons\\"..v[1], DFUI.L(v[2]), v[5], v[3], info)
+            if info then slot.info:SetText(DFUI.L(v[4])) slot.info:Show() else slot.info:Hide() end
+            width = math.max(width, (slot.name:GetStringWidth() or 0) + ICON_SIZE + PADDING * 3)
+            quality = math.max(quality, v[3])
+            PositionSlot(sample, slot, i, height, 0, i == table.getn(sample.rows))
+        end
+        local c = SafeQualityColor(quality)
+        sample.title:SetTextColor(c.r, c.g, c.b)
+        sample:SetWidth(math.min(width, FRAME_MAX_WIDTH))
+        sample:SetHeight(TITLE_BAR_HEIGHT + 2*PADDING + table.getn(sample.rows)*(height+SLOT_SPACING) - SLOT_SPACING)
+        return sample
+    end
+
     local function Init()
         -- Disable default LootFrame (pfUI approach: UnregisterAllEvents only)
         LootFrame:UnregisterAllEvents()
@@ -759,28 +820,13 @@ DFUI:NewMod("Loot", 1, function()
             if btn then btn:Hide() end
         end
 
-        -- 使用 DFUI 通用窗体工厂（带金属边框 + 羊皮纸背景）
-        -- frameStyle=2 = 无头像金属框，适合小窗
-        lootFrame = DFUI.CreatePaperDollFrame("DFUILootFrame", UIParent,
-                                              FRAME_MIN_WIDTH, 60, 2)
-        DFUI.SetWindowLayer(lootFrame)
-        lootFrame:SetClampedToScreen(true)
-        lootFrame:Hide()
-
-        -- 标题：物品
-        lootFrame.title = lootFrame:CreateFontString(nil, "OVERLAY")
-        DFUI.StylePanelTitle(lootFrame, lootFrame.title)
-        lootFrame.title:SetText(DFUI.L("物品"))
-
-        -- 红色 X 关闭按钮
-        local closeBtn = DFUI.CreateRedButton(lootFrame, "close", function()
+        lootFrame = Window("DFUILootFrame", UIParent, function()
             if autoLootFading then ResetLootWindow() else
                 autoLootPending = false
                 CloseLoot()
             end
         end)
-        closeBtn:SetPoint("TOPRIGHT", lootFrame, "TOPRIGHT", 0, -1)
-
+        lootFrame.PrepareHUD = PrepareHUD
         lootFrame:SetScale(GetDB("scale") or 1.0)
         lootFrame:SetPoint("TOP", UIParent, "CENTER", 0, 100)
         local function scrollTo(value)

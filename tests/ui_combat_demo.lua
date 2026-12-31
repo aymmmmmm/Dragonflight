@@ -70,7 +70,10 @@ for i,s in ipairs(A.TargetArrowStyles) do
     near(row.bar:GetWidth(),math.max(.1,200*fraction))
     assert(row.bar.spark:IsShown()==(fraction>0 and fraction<1))
     assert(row.border.path==A.AttackBarArt.border and row.bg.path==A.AttackBarArt.background)
-    tick(1.5)
+    local v=arrow.uv[3]
+    tick(.4)
+    assert(arrow.uv[3]~=v and arrow.x==x and arrow.y==y)
+    tick(3.6)
 end
 assert(f.index==3)
 local hp=f.pages[3].hp

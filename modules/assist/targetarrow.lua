@@ -1,70 +1,80 @@
-----------------------------------------------------------------------
--- DFUI.Assist  --  Target Arrow Marker (目标箭头标记)
--- 移植自 STargetMark：在当前目标的姓名板上方贴一个箭头标记。
--- 兼容原版姓名板（扫描 WorldFrame 子框 + Nameplate-Border 判定）
--- 与 pfUI 姓名板（pfNamePlateN.istarget）。
--- 单一自管 OnUpdate 驱动，0.05s 节流；功能关闭即隐藏全部箭头。
-----------------------------------------------------------------------
-
--- Half-opacity bounds of the 128 px sources: left, top, right, bottom padding.
--- Scale uniformly. Preserve the soft halo outside these bounds.
-local bounds = {
-    Arrow2  = {5,4,5,2},     Arrow   = {29,7,31,14},
-    Arrow16 = {30,12,32,14}, Arrow4  = {8,2,8,2},
-    Arrow3  = {8,2,8,2},     Arrow6  = {35,36,28,29},
-    Arrow13 = {27,19,28,18}, Arrow1  = {24,24,23,23},
-}
-local GAP = 6
+-- DFUI / target marker. Keep the 50 ms target scan independent of the
+-- visual update, including when many identical nameplates are present.
+local A=DFUI.Assist
+local TEX_PATH=DFUI:GetInfoOrCons("tex").."assist\\"
+local GAP=6
 local hudX,hudY,hudScale=0,0,1
 
-local TEX_PATH   = DFUI:GetInfoOrCons("tex").."assist\\"
-
--- 可选样式（第一项为默认，对应原版 STargetMark 的 Arrow2）
-DFUI.Assist.TargetArrowStyles = {
-    { name = "Arrow2",  zh = "红V双箭", en = "Red Chevron" },
-    { name = "Arrow",   zh = "红色箭头", en = "Red Arrow" },
-    { name = "Arrow16", zh = "红实心箭", en = "Solid Arrow" },
-    { name = "Arrow4",  zh = "红色锥形", en = "Red Cone" },
-    { name = "Arrow3",  zh = "绿色锥形", en = "Green Cone" },
-    { name = "Arrow6",  zh = "蓝色V",   en = "Blue V" },
-    { name = "Arrow13", zh = "紫色双箭", en = "Purple Chevron" },
-    { name = "Arrow1",  zh = "红色准星", en = "Red Reticle" },
+-- Dragonflight 10.1 atlas 1995, members 15037, 16373, 15038, pointing down.
+-- Keep the existing saved keys. Each 58 px member is centered in a 128 px
+-- texture. The 68 px window leaves room for the glow and the whole stroke.
+A.TargetArrowStyles={
+    {name="Arrow2", zh="琥珀金", en="Amber Gold", bottom=7},
+    {name="Arrow",  zh="绯红",   en="Crimson",    bottom=8},
+    {name="Arrow6", zh="冰银",   en="Frost Silver", bottom=7},
 }
+local styles=A.TargetArrowStyles
+-- Resolve old profiles at read time, without rewriting the saved variables.
+local indices={Arrow2=1,Arrow=2,Arrow6=3,Arrow16=2,Arrow4=2,Arrow1=2,Arrow13=3}
+local function styleIndex(name)
+    if not name then
+        local db=DFUI.tempDB and DFUI.tempDB.Assist
+        name=db and db.targetArrowStyle
+    end
+    return indices[name] or 1
+end
+A.GetTargetArrowStyleIndex=styleIndex
+local function CurrentStyleName(name)
+    return styles[styleIndex(name)].name
+end
+A.ResolveTargetArrowStyle=CurrentStyleName
+
+-- Render the HUD draft on a real target too. The stored value is untouched
+-- until Save, and closing the editor releases the draft.
+local function renderStyle()
+    if DFUI.hudParts and DFUI.hudParts.active then
+        local prefs=DFUI.Interaction.editor.prefs
+        if prefs and prefs.panel then return CurrentStyleName(prefs.panel["Assist.targetArrowStyle"]) end
+    end
+    return CurrentStyleName()
+end
+function A.TargetArrowTexture(name)
+    return TEX_PATH..CurrentStyleName(name)
+end
+function A.GetTargetArrowStyleLabel(name)
+    return DFUI.L(styles[styleIndex(name)].zh)
+end
+
+-- All styles have 42 px of opaque width. Float the art only, never the
+-- nameplate, its buffs, the editor hit box or its saved anchor.
+local SCALE=38/42
+local PERIOD=1.55
+local function float(t,elapsed)
+    local lift=2.5*(1-math.cos(math.mod(elapsed,PERIOD)*(2*math.pi/PERIOD)))
+    -- Reserve 7 px above the artwork so the halo stays inside the window at the peak.
+    local v=(28+lift/SCALE)/128
+    t:SetTexCoord(30/128,98/128,v,v+68/128)
+end
+A.FloatTargetArrow=float
+
+local function previewTick()
+    float(this.dfArrowPreview,GetTime())
+end
+function A.PreviewTargetArrow(host,t)
+    host.dfArrowPreview=t
+    if t then
+        float(t,GetTime())
+        host:SetScript("OnUpdate",previewTick)
+    elseif host:GetScript("OnUpdate")==previewTick then
+        host:SetScript("OnUpdate",nil)
+    end
+end
 
 local arrows = {}   -- 已创建的箭头 texture 列表（用于换样式 / 一键隐藏）
 local timer       = 0
 local UPDATE_STEP = 0.05
 local wasEnabled  = nil
 local driver                                   -- 驱动 frame（load 时建一次）
-
-----------------------------------------------------------------------
--- 样式
-----------------------------------------------------------------------
-local function CurrentStyleName()
-    local db = DFUI.tempDB and DFUI.tempDB.Assist
-    local name = db and db.targetArrowStyle
-    return bounds[name] and name or "Arrow2"
-end
-
-local function CurrentTexPath()
-    return TEX_PATH .. CurrentStyleName()
-end
-DFUI.Assist.TargetArrowTexture=CurrentTexPath
-
-function DFUI.Assist.GetTargetArrowStyleIndex()
-    local cur = CurrentStyleName()
-    local list = DFUI.Assist.TargetArrowStyles
-    for i = 1, table.getn(list) do
-        if list[i].name == cur then return i end
-    end
-    return 1
-end
-
-function DFUI.Assist.GetTargetArrowStyleLabel()
-    local s = DFUI.Assist.TargetArrowStyles[DFUI.Assist.GetTargetArrowStyleIndex()]
-    if not s then return "" end
-    return DFUI.L(s.zh)
-end
 
 -- 重贴所有现存箭头的纹理（切换样式后调用）
 local function place(t)
@@ -74,17 +84,15 @@ local function place(t)
     t:SetPoint("BOTTOM",t.dfAnchor,"TOP",t.dfX+hudX*(k-1),t.dfY+hudY*(k-1)+t.dfRise)
 end
 
-function DFUI.Assist.TargetArrowLayout(name)
-    name=name or CurrentStyleName()
-    local l,top,r,bottom=unpack(bounds[name])
-    local scale=(name=="Arrow1" and 36 or 46)/math.max(128-l-r,128-top-bottom)
-    scale=scale*hudScale
-    return 128*scale,(r-l)*scale/2+hudX,GAP-bottom*scale+hudY
+function A.TargetArrowLayout(name)
+    local scale=SCALE*hudScale
+    return 68*scale,hudX,GAP-styles[styleIndex(name)].bottom*scale+hudY
 end
 
 local function paint(t,name)
     local size,x,y=DFUI.Assist.TargetArrowLayout(name)
-    t:SetTexture(TEX_PATH..name)
+    t:SetTexture(A.TargetArrowTexture(name))
+    float(t,GetTime())
     t:SetWidth(size)
     t:SetHeight(size)
     t.dfX,t.dfY=x,y
@@ -95,7 +103,7 @@ end
 DFUI.Assist.PaintTargetArrow = paint
 
 local function ApplyStyle()
-    local name=CurrentStyleName()
+    local name=renderStyle()
     for i = 1, table.getn(arrows) do
         paint(arrows[i],name)
     end
@@ -127,7 +135,7 @@ end
 local function ArrowShow(namePlate)
     local t=namePlate.Arrow
     local rise=namePlate.arrowRise or 0
-    local name=CurrentStyleName()
+    local name=renderStyle()
     if t.dfStyle~=name then paint(t,name) end
     if t.dfRise~=rise or t.dfAnchor~=namePlate then
         t.dfAnchor,t.dfRise=namePlate,rise
@@ -145,7 +153,10 @@ end
 local current
 local function OnUpdate()
     timer = timer + arg1
-    if timer < UPDATE_STEP then return end
+    if timer < UPDATE_STEP then
+        if current then float(current.Arrow,GetTime()) end
+        return
+    end
     timer = 0
 
     if ShaguPlates or not DFUI.Assist:IsEnabled("uiTargetArrow") then
@@ -194,7 +205,10 @@ local function OnUpdate()
     if conflict then candidate=nil end
     if current and current~=candidate then current.Arrow:Hide() end
     current=candidate
-    if current then ArrowShow(current) end
+    if current then
+        ArrowShow(current)
+        float(current.Arrow,GetTime())
+    end
 end
 
 ----------------------------------------------------------------------
@@ -222,9 +236,6 @@ DFUI.Assist:register({
                 local scene=DFUI.Interaction.editor.platePreview
                 if scene and scene.panel:IsShown() then return scene end
             end
-            local function sampleStyle()
-                return DFUI.Interaction.editor.prefs.panel["Assist.targetArrowStyle"] or CurrentStyleName()
-            end
             DFUI.hudParts:Bind({id="TargetArrow",label="目标箭头",category=6,parent="PlateSample",
                 settings="Assist.targetArrowStyle Assist.uiTargetArrow",page="Assist.targetArrowStyle",live=live,
                 apply=function(x,y,s)
@@ -238,10 +249,10 @@ DFUI.Assist:register({
                         local enabled=editor.prefs.panel["Assist.uiTargetArrow"]
                         if enabled==nil then enabled=DFUI.Assist:IsEnabled("uiTargetArrow") end
                         if scene.mode==3 or editor.panelSample==editor.plateSample and not enabled then return end
-                        local size,x,y=DFUI.Assist.TargetArrowLayout(sampleStyle())
+                        local size,x,y=DFUI.Assist.TargetArrowLayout(renderStyle())
                         return scene.canvas,"BOTTOM","CENTER",x,y+scene.arrowY,size,size
                     end
-                    local size,x,y=DFUI.Assist.TargetArrowLayout()
+                    local size,x,y=DFUI.Assist.TargetArrowLayout(renderStyle())
                     if live() then
                         local k=DFUI:UIParentToFrameScale(current.Arrow:GetParent())
                         return current,"BOTTOM","TOP",(x-hudX)/k+hudX,(y-hudY+current.Arrow.dfRise)/k+hudY,size/k,size/k
@@ -249,14 +260,20 @@ DFUI.Assist:register({
                     return UIParent,"BOTTOM","CENTER",x,y+80,size,size
                 end,
                 preview=function(d,get,z)
-                    local name=sampleStyle()
+                    local name=renderStyle()
                     local size=DFUI.Assist.TargetArrowLayout(name)*z/hudScale
-                    d.tile(0,0,size,size,TEX_PATH..name)
+                    d.targetArrow(0,0,size,name)
                 end,
                 paint=function(b)
                     if not b.sample then b.sample=b:CreateTexture(nil,"ARTWORK") b.sample:SetAllPoints(b) end
-                    if live() and not sample() then b.sample:Hide()
-                    else b.sample:SetTexture(TEX_PATH..sampleStyle()) b.sample:Show() end
+                    if live() and not sample() then
+                        b.sample:Hide()
+                        A.PreviewTargetArrow(b,nil)
+                    else
+                        b.sample:SetTexture(TEX_PATH..renderStyle())
+                        b.sample:Show()
+                        A.PreviewTargetArrow(b,b.sample)
+                    end
                 end})
         end
         refresh()

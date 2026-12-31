@@ -1562,6 +1562,7 @@ local function previewTests()
                 local bg=assert(findTexture(banner.texture))
                 assert(bg.w==200 and bg.h==70 and bg.drawLayer=="BACKGROUND")
                 assert(icon.w==size and icon.h==size and icon.drawLayer=="OVERLAY")
+                assert(icon.uv[1]==30/128 and icon.uv[2]==98/128 and P.canvas.dfArrowPreview==icon)
                 assert(math.abs(icon.x+size/2-x-bg.x-100)<.001)
                 assert(math.abs(icon.y-size-y-bg.y+121)<.001)
                 local edge=assert(findTexture(art.border))
@@ -1577,7 +1578,7 @@ local function previewTests()
             assert(not findTexture(banner.texture) and not findTexture(DFUI.Assist.TargetArrowTexture()))
             assert(not findTexture(art.border) and not findTexture(art.spark))
             a.targetArrowStyle,a.uiCombatAlert,a.uiAttackBar,a.uiTargetArrow=prev,alert,attack,true
-            log("PASS: 8 combat arrows, centered bounds, alert, attack frame, spark and clearing")
+            log("PASS: 3 floating combat arrows, centered bounds, alert, attack frame, spark and clearing")
         end
         local cases={
             {"Items.itemDetails","Tips",3},{"Cooldowns.showText","Cooldown",3},
@@ -1606,7 +1607,9 @@ local function previewTests()
                     chooseMode(i)
                     local fade=name=="Cooldown" and i==2 and db.RangeIndicator.indicatorFade and db.RangeIndicator.enabled
                     local gain=name=="Xprep" and i==3 and db.Xprep.showXpBar
-                    assert(P.mode==i and P.nt>0 and P.nf>0 and (not not P.canvas:GetScript("OnUpdate"))==(not not (fade or gain)),name)
+                    local arrow=name=="Assist" and i<=2 and db.Assist.enabled and db.Assist.masterOn and db.Assist.uiTargetArrow
+                    assert(P.mode==i and P.nt>0 and P.nf>0 and (not not P.canvas:GetScript("OnUpdate"))==(not not (fade or gain or arrow)),name)
+                    assert((P.canvas.dfArrowPreview~=nil)==(not not arrow),name)
                     checkBounds(name..i)
                 end
                 fire(P.toggle,"OnClick")

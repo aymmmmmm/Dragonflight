@@ -147,28 +147,68 @@ log("PASS: wheel highlight masks, live updates, target changes, opt-out, apply a
 
 local plate,view=CreateFrame(),CreateFrame()
 local data={mode="full",view=view,target=true}
-function DFUI_Libs.libnameplate:Scan() return {[plate]=data} end
+local time,scans=0,0
+function GetTime() return time end
+function DFUI_Libs.libnameplate:Scan() scans=scans+1 return {[plate]=data} end
 function DFUI_Libs.libnameplate:ArrowTarget(p,d) return d.target end
 DFUI:SetTempDB("Assist","uiTargetArrow",true)
-DFUI.Assist.modules.uiTargetArrow:load()
-local function tick() call(DFUIAssistTargetArrow,"OnUpdate",.06) end
-for _,style in ipairs(DFUI.Assist.TargetArrowStyles) do
+local A=DFUI.Assist
+A.modules.uiTargetArrow:load()
+local function tick(dt) call(DFUIAssistTargetArrow,"OnUpdate",dt or .06) end
+local function near(a,b) assert(math.abs(a-b)<.001,tostring(a).." ~= "..tostring(b)) end
+assert(table.getn(A.TargetArrowStyles)==3 and DFUI.tempDB.Assist.targetArrowStyle=="Arrow2")
+local labels={"琥珀金","绯红","冰银"}
+for i,style in ipairs(A.TargetArrowStyles) do
     DFUI:SetTempDB("Assist","targetArrowStyle",style.name)
     view.arrowRise=12
+    time=0
     tick()
     local arrow=view.Arrow
-    local size,x,y=DFUI.Assist.TargetArrowLayout()
+    local size,x,y=A.TargetArrowLayout()
     assert(arrow:IsShown() and arrow.width==size and arrow.height==size)
-    assert(arrow.x==x and arrow.y==12+y and arrow.path==DFUI.Assist.TargetArrowTexture())
+    assert(arrow.x==x and arrow.y==12+y and arrow.path==A.TargetArrowTexture())
+    near(size*42/68,38) near(x,0)
+    near(y+style.bottom*size/68,6)
+    assert(A.GetTargetArrowStyleLabel()==DFUI.L(labels[i]))
+    local n=scans
+    -- Visual updates must not rescan the nameplates or move the hit box.
+    for _,v in ipairs({{0,0},{.3875,2.5},{.775,5},{1.1625,2.5},{1.55,0}}) do
+        time=v[1]
+        tick(.008)
+        local uv=arrow.uv
+        near(uv[1],30/128) near(uv[2],98/128)
+        near(uv[4]-uv[3],68/128)
+        near((uv[3]*128-28)*size/68,v[2])
+        assert(uv[3]*128<=34 and uv[4]*128>=94,"glow outside sampled area")
+        assert(arrow.x==x and arrow.y==12+y and scans==n)
+    end
     log("ART",style.name,size,x,y)
     view.arrowRise=0
     tick()
     assert(arrow.y==y)
 end
-DFUI:SetTempDB("Assist","targetArrowStyle","Arrow1")
-DFUI.Assist.ApplyTargetArrowStyle()
-assert(view.Arrow.width==36*128/81)
+for old,new in pairs({Arrow1="Arrow",Arrow4="Arrow",Arrow16="Arrow",Arrow13="Arrow6",Arrow3="Arrow2",unknown="Arrow2"}) do
+    DFUI:SetTempDB("Assist","targetArrowStyle",old)
+    A.ApplyTargetArrowStyle()
+    tick()
+    assert(view.Arrow.path==A.TargetArrowTexture(new) and view.Arrow.dfStyle==new)
+    assert(DFUI.tempDB.Assist.targetArrowStyle==old)
+end
+local saved=DFUI.tempDB.Assist.targetArrowStyle
+local hud,editor=DFUI.hudParts,DFUI.Interaction.editor
+local was,prefs=hud.active,editor.prefs
+hud.active=true
+editor.prefs={panel={["Assist.targetArrowStyle"]="Arrow6"}}
+tick()
+assert(view.Arrow.dfStyle=="Arrow6" and DFUI.tempDB.Assist.targetArrowStyle==saved)
+hud.active,editor.prefs=was,prefs
+tick()
+assert(view.Arrow.dfStyle=="Arrow2")
 data.target=false
 tick()
 assert(not view.Arrow:IsShown())
-log("PASS: 8 target arrow styles, preserved aspect, plate rise, preview geometry and clearing")
+local stale=view.Arrow.uv
+time=.775
+tick(.01)
+assert(stale==view.Arrow.uv)
+log("PASS: three floating target arrows, exact stroke, independent polling, legacy profiles and clearing")

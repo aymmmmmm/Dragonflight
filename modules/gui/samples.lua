@@ -218,6 +218,10 @@ local function tint(t,rgb,dark)
 end
 local function bound(v,a,b) return math.max(a,math.min(b,v)) end
 P.draw={tile=tile,box=box,text=text,tint=tint,root=root,place=place,bounds=bounds,fitBlock=fitBlock}
+function P.draw.targetArrow(x,y,size,style)
+    local icon=tile(x,y,size,size,DFUI.Assist.TargetArrowTexture(style),"OVERLAY")
+    DFUI.Assist.PreviewTargetArrow(P.canvas,icon)
+end
 
 local classes={"WARRIOR","MAGE","PRIEST","ROGUE","DRUID","SHAMAN","PALADIN","HUNTER","WARLOCK"}
 function P:Raid(mode)
@@ -1534,7 +1538,7 @@ local function classicSample(lib,c,mode,selected,visible,scale,actor)
     end
     if selected and not P.hudPlate and DFUI.Assist:IsEnabled("uiTargetArrow") then
         local size,x,y=DFUI.Assist.TargetArrowLayout()
-        tile(x-size/2,g.highest+y+size,size,size,DFUI.Assist.TargetArrowTexture(),"OVERLAY")
+        P.draw.targetArrow(x-size/2,g.highest+y+size,size)
     end
     return g
 end

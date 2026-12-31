@@ -186,6 +186,7 @@ local function clear()
         for _,frame in pairs(P.actorOutlines) do frame:Hide() end
     end
     P.canvas:SetScript("OnUpdate",nil)
+    P.canvas.dfArrowPreview=nil
     for i=1,P.nt or 0 do P.textures[i]:Hide() end
     for i=1,P.nf or 0 do P.texts[i]:Hide() end
     for i=1,P.ns or 0 do P.spirals[i]:Hide() end

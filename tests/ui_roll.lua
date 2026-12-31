@@ -114,6 +114,10 @@ RollOnLoot=oldVote
 rolls:Reset()
 DFUI.ShowRollPreview()
 assert(DFUIRollPreview.needBtn.dice:IsShown() and not DFUIRollPreview.closeBtn)
+local example=DFUI.gui.Samples.lootItems[1]
+assert(DFUIRollPreview.itemName:GetText()==DFUI.L(example[2]))
+assert(DFUIRollPreview.icon.path=="Interface\\Icons\\"..example[1])
+assert(DFUIRollPreview.bindText:GetText()==DFUI.L("拾取绑定") and not DFUIRollPreview.round)
 start(26)
 assert(not DFUIRollPreview:IsShown() and not DFUIRollPreview.needBtn.dice:IsShown())
 call(one.passBtn,"OnClick")
@@ -122,16 +126,21 @@ rolls:Reset()
 log("PASS: dice 44 frames, expiry, submission, cancellation, preview, no animation on reused frame")
 
 local screenW,screenH,scale,left,bottom
-function UIParent:GetWidth() return screenW/scale end
-function UIParent:GetHeight() return screenH/scale end
-function UIParent:GetEffectiveScale() return scale end
-function anchor:GetEffectiveScale() return self:GetScale()*scale end
+function GetCVar(key)
+    if key=="gxResolution" then return screenW.."x"..screenH end
+    if key=="uiScale" then return tostring(scale) end
+    return "1"
+end
+function UIParent:GetWidth() return 768*(screenW/screenH)/scale end
+function UIParent:GetHeight() return 768/scale end
+function UIParent:GetEffectiveScale() return screenH*scale/768 end
+function anchor:GetEffectiveScale() return self:GetScale()*UIParent:GetEffectiveScale() end
 function anchor:GetLeft() return left end
 function anchor:GetBottom() return bottom end
 local main=CreateFrame()
 DFUI_MainBar=main
 local barTop=82
-function main:GetEffectiveScale() return scale end
+function main:GetEffectiveScale() return UIParent:GetEffectiveScale() end
 function main:GetLeft() return UIParent:GetWidth()/2-220 end
 function main:GetRight() return UIParent:GetWidth()/2+220 end
 function main:GetTop() return barTop end
@@ -260,13 +269,26 @@ left,bottom=center,45
 tick(0,95)
 anchor:SetScale(1.25)
 left,bottom=(center+128)/1.25-128,45/1.25
-tick(0,95)
+tick(0,95/1.25)
+assert(group:GetParent()==anchor and preview:GetParent()==anchor and one:GetParent()==anchor)
 left,bottom=UIParent:GetWidth()/1.25-256,45/1.25
-tick(0,0)
+tick(-15,0)
 anchor:SetScale(.5)
 left,bottom=0,0
-tick(79,0)
+tick(15,0)
 DFUI.HideRollPreview()
 assert(not group:IsShown() and not preview:IsShown() and not preview.needBtn.dice:IsShown())
 assert(anchor:GetScale()==.5 and anchor:GetLeft()==0 and anchor:GetBottom()==0)
 log("PASS: preview matches first live roll, bar changes, drag and local scale",locale)
+
+-- Four 2x rolls fit on the shortest screen. Shrinking the stack restores the normal spacing.
+screenW,screenH,scale=1366,768,1
+anchor:SetScale(2)
+left,bottom=100,40
+for id=401,404 do start(id) end
+assert(group.height==384 and group.y==-40 and slots[4].y==336)
+assert((group.y+bottom+slots[4].y+38)*2<=UIParent:GetHeight())
+rolls:Cancel(404)
+assert(group.height==300 and slots[1].y==50 and slots[3].y==250)
+rolls:Reset()
+log("PASS: 200% roll stack keeps all four actions visible and restores spacing",locale)

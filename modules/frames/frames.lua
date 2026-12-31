@@ -67,11 +67,12 @@ DFUI:NewMod("Frames", 2, function()
                 add(TempEnchant1,"临时附魔")
                 for i,n in ipairs({0,8,16,32}) do add(_G["BuffButton"..n],DFUI.L("光环栏").." "..i) end
             end
-            add(DFUI.PWB_Panel,"世界增益") add(DFUI.lootFrame,"拾取窗口")
+            add(DFUI.PWB_Panel,"世界增益")
+            add(DFUI.lootFrame,"拾取窗口") add(DFUIRollAnchor,"投骰窗口")
             add(DFUI_TrackBtn,"小地图追踪")
             if DFUI.tempDB.Auras and DFUI.tempDB.Auras.watchBars then add(DFUIWatchBars,"重要增益条") end
             if DFUI.tempDB.Map.showWear then add(DFUIWear,"最低装备耐久") end
-            add(DFUIAssistAttackBar,"攻击计时条") add(DFUIRollAnchor,"掷骰窗口")
+            add(DFUIAssistAttackBar,"攻击计时条")
             add(DFUIFocusFrame,"焦点框体") add(DFUIRaidFrame,"团队框体") add(DFUIPartyGrid,"小队框体（团队样式）")
             return frames,labels
         end
@@ -703,6 +704,26 @@ local function shortBar(a)
     if a.id=="DFUI_PetBar" then return "PetActionButton",10 end
 end
 local function content(a)
+    -- The first roll clears the action bars and the screen edges. Start dragging
+    -- at that visible position, without writing the automatic nudge to the profile.
+    if a.f==DFUIRollAnchor and type(a.f.RollOffset)=="function" then
+        local l,r,t,b=E.bounds(a.f)
+        if not l then return end
+        local x,y=a.f:RollOffset()
+        local z=factor(a)
+        return l+x*z,r+x*z,t+y*z,b+y*z
+    end
+    -- The closed loot frame only retains its last drop's dimensions. Project
+    -- the four example rows around the same anchor, leaving live slots alone.
+    if a.lootPreview and not a.f:IsVisible() then
+        local l,r,t,b=E.bounds(a.f)
+        if not l then return end
+        local fx,fy=factors(a.f:GetPoint(1) or "TOPLEFT")
+        local scale=factor(a)
+        local w,h=a.lootPreview:GetWidth()*scale,a.lootPreview:GetHeight()*scale
+        l,t=l+(r-l-w)*fx,t-(t-b-h)*fy
+        return l,l+w,t,t-h
+    end
     if a.f==DFUI_BuffBar_Buffs then
         local l,r,t,b=E.bounds(a.f)
         if not l then return end
@@ -793,6 +814,7 @@ function E:Place(a,x,y)
     if a.virtual then a.keep=nil return end
     local ratio=DFUI:UIParentToFrameScale(a.f)
     point(a.f,(x-(a.dx or 0))*ratio,(y-(a.dy or 0))*ratio)
+    if a.f==DFUIRollAnchor then self:Read(a) end
 end
 function E:Apply(s)
     self.meta,self.linked=copy(s.meta),s.linked
@@ -2929,7 +2951,21 @@ function E:Build()
             timer=timer+arg1
             if timer>=.5 then
                 timer=0 E:Viewport()
-                if not E.drag and not E.slide and not E.rangePreview then DFUI.hudParts:Draw() end
+                if not E.drag and not E.slide and not E.rangePreview then
+                    DFUI.hudParts:Draw()
+                    -- The real window can open or close while its HUD inspector stays up.
+                    local roll=E.byId and E.byId.DFUIRollAnchor
+                    if roll and E.selected==roll and not E.clean and not E.trial and DFUI.ShowRollPreview then
+                        if not DFUIRollPreview or not DFUIRollPreview:IsShown() then DFUI.ShowRollPreview() end
+                        local x,y=roll.x,roll.y
+                        if E:Read(roll) and (x~=roll.x or y~=roll.y) then E:Draw(roll) end
+                    end
+                    local loot=E.byId and E.byId.DFUILootFrame
+                    if loot and loot.lootPreview and loot.lootLive~=loot.f:IsVisible() then
+                        E:Read(loot)
+                        E:Draw(loot)
+                    end
+                end
                 local p=E.byId and E.byId.PlayerFrame
                 if p and DFUI_PlayerAuras and p.box:IsShown() and not E.drag and not E.slide then
                     local x,y,w,h=E:PlayerRect(p)
@@ -2962,7 +2998,7 @@ function E:Panel(kind)
     if kind=="list" then self.offset=0 self:Filter() end
     if not kind and self.items then self:Context() end
     self:Marks()
-    DFUI.tools.ButtonRole(self.listToggle,"subTab",kind=="list")
+    self.listToggle:SetLabel(DFUI.L(kind=="list" and "收起" or "所有框体"))
 end
 function E:Hover(a)
     if a and a.panelOnly then return end
@@ -3057,10 +3093,11 @@ function E:Read(a)
         return true
     end
     if not x then return end
+    if a.lootPreview then a.lootLive=a.f:IsVisible() end
     local l,right,top,bot=content(a)
     a.dx,a.dy=0,0
     if l then
-        a.dx,a.dy=l-x,t-top
+        if not a.lootPreview and a.f~=DFUIRollAnchor then a.dx,a.dy=l-x,t-top end
         x,r,t,b=l,right,top,bot
     end
     a.x,a.y,a.w,a.h=x,self.sh-t,math.max(1,r-x),math.max(1,t-b)
@@ -3174,6 +3211,12 @@ function E:Draw(a)
     local active=a==self.selected or self.multi and self.multi[a]
     local hover=a==self.hovered
     local sim=self:SampleVisible(a)
+    if a.f==DFUIRollAnchor and DFUI.ShowRollPreview then
+        if (active or hover) and not self.clean and not self.trial then
+            DFUI.ShowRollPreview()
+            self:Read(a)
+        else DFUI.HideRollPreview() end
+    end
     if self.clean or a.party and (self.raid>0 or self.party and self.byId.DFUIPartyGrid and self.prefs.Raid.partyMode)
         or a.virtual and not sim and (self.raid>0 or self.party or not a.f:IsVisible())
         or a.f==DFUIRaidFrame and not sim and not a.virtual and not hover and not (GetNumRaidMembers and GetNumRaidMembers()>0) then
@@ -3196,6 +3239,11 @@ function E:Draw(a)
         height=18
     end
     local x,y,width=a.x,a.y,a.w
+    if a.f==DFUIRollAnchor then
+        -- The 286 × 76 trim is centered inside the 256 × 100 anchor slot.
+        local z=factor(a)
+        x,y,width,height=x-15*z,y+12*z,286*z,76*z
+    end
     if a.f==PlayerFrame and DFUI_PlayerAuras then
         x,y,width,height=self:PlayerRect(a)
         a.overlayRight,a.overlayBottom=x+width,y+height
@@ -3305,7 +3353,6 @@ function E:Select(a)
         self.followId,self.followGap,self.side=nil,nil,nil
         if prev and prev.f==DFUIRollAnchor and DFUI.HideRollPreview then DFUI.HideRollPreview() end
         if prev and prev.f==DFUIFocusFrame and DFUI.HideFocusPreview then DFUI.HideFocusPreview() end
-        if a.f==DFUIRollAnchor and DFUI.ShowRollPreview then DFUI.ShowRollPreview() end
         if a.f==DFUIFocusFrame and DFUI.ShowFocusPreview then DFUI.ShowFocusPreview() self:Read(a) end
     end
     for _,b in ipairs(self.items) do self:Draw(b) end
@@ -3490,6 +3537,9 @@ function E:Add(f,label,meter)
     local name=meter and "DFUI_MeterWindow"..meter.id or f:GetName()
     if not name or not DFUI:IsFramePositionTarget(name) then return end
     local a={f=f,id=name,name=label,anchors={},meter=meter}
+    if f==DFUI.lootFrame and type(f.PrepareHUD)=="function" then
+        a.lootPreview=f:PrepareHUD(self.view)
+    end
     if f==ChatFrame1 or name=="ChatFrame1" then
         -- Native #132 may occur before GetPoint even returns. Do not enter
         -- the normal anchor, scale, login or profile position paths.
@@ -3562,6 +3612,11 @@ function E:Add(f,label,meter)
     elseif string.find(label,"地图") or string.find(label,"任务") or f==DFUI.questframe then a.category=5 a.alias="任务追踪"
     elseif string.find(label,"计时") or f==DFUI.castbar or string.find(label,"光环") then a.category=6 a.alias="读条增益" end
     if f==DFUI_BuffBar_Buffs then a.category=6 a.alias="光环增益减益附魔buff debuff" end
+    if f==DFUIRollAnchor then
+        a.alias=" 掷骰窗口 骰子 需求 贪婪 拾取 Roll roll ROLL "..DFUI.L(label)
+    elseif f==DFUI.lootFrame then
+        a.alias=" 拾取 战利品 loot Loot "..DFUI.L(label)
+    end
     if meter then
         a.pin="TOPRIGHT"
         a.alias="伤害治疗仇恨统计dps meter"
@@ -3590,6 +3645,11 @@ function E:Add(f,label,meter)
         b:SetScript("OnLeave",function() if E.hovered==b.item then E:Hover(nil) end end)
     end
     a.box,b.item=b,a
+    if a.lootPreview then
+        a.lootPreview:SetParent(b)
+        a.lootPreview:ClearAllPoints()
+        a.lootPreview:SetPoint("TOPLEFT",b,"TOPLEFT",0,0)
+    end
     table.insert(self.items,a)
     self:Draw(a)
 end
@@ -3825,7 +3885,7 @@ function E:Commit()
             end
             table.insert(meters,{cfg=w.cfg,x=r-self.sw,y=t-self.sh,scale=a.value})
         elseif a.dirty and changed(a) then
-            if a.virtual then
+            if a.virtual or a.lootPreview and not a.f:IsVisible() then
                 local v=portable(a,a)
                 draft[a.id]={point=v.pin,ox=v.x,oy=-v.y}
             else self.save(a.f,draft,a.pin) end
@@ -4017,10 +4077,11 @@ function E:Finish(saved)
     if self.quick then self.shield:Hide() self.quick:Hide() self.grip:Hide() self.tip:Hide() end
     for _,a in ipairs(self.items or {}) do
         if not a.chat and a.dirty and (not saved or not changed(a)) then resize(a,a.initial) restoreAnchors(a) end
+        if a.lootPreview then a.lootPreview:Hide() end
         a.box:Hide()
     end
     if self.selected and self.selected.f==DFUIFocusFrame and DFUI.HideFocusPreview then DFUI.HideFocusPreview() end
-    if self.selected and self.selected.f==DFUIRollAnchor and DFUI.HideRollPreview then DFUI.HideRollPreview() end
+    if DFUI.HideRollPreview then DFUI.HideRollPreview() end
     self:FinishEditPanels()
     if DFUI.PositionWear then DFUI.PositionWear(true) end
     DFUI.hudParts:Finish()
@@ -4069,7 +4130,7 @@ function E:PreviewUnitScale(slider)
     local a=slider.owner
     local party=slider.id=="Mini.partyFrameScale"
     if not party and slider.id~="Player.frameScale" and slider.id~="Target.frameScale"
-        and slider.id~="Mini.petFrameScale" then return end
+        and slider.id~="Mini.petFrameScale" and slider.id~="Loot.scale" then return end
     if not party and geometryKey(a,slider.entry)~="value" then return end
     if not slider.before then slider.before=capture() end
     if party then self:PartyChange("partyScale",round(slider.current*100))
@@ -4740,6 +4801,14 @@ end
 function E:PaintSample(a)
     local b=a.box
     local sim=self:SampleVisible(a)
+    if a.lootPreview then
+        if a.f:IsVisible() then a.lootPreview:Hide()
+        else
+            a.lootPreview:SetScale(a.w/a.lootPreview:GetWidth())
+            a.lootPreview:Show()
+        end
+        return
+    end
     if a.virtual and sim then paint(b,a.plan)
     elseif b.sample then b.sample:Hide() b.displayed=nil end
     if b.placeholder then b.placeholder:Hide() end
@@ -5107,7 +5176,8 @@ function E:BuildManager()
     tutorial:SetPoint("TOPLEFT",t,"TOPLEFT",-20,20)
     tutorial:SetHitRectInsets(20,20,20,20)
     self.managerHelp=tutorial
-    self.listToggle=link("所有框体",105,function() E:Panel("list") end)
+    self.listToggle=DFUI.CreateActionButton(t,166,DFUI.L("所有框体"),function() E:Panel("list") end,32)
+    self.listToggle:SetHitRectInsets(-4,-4,-1,-2)
     self.previewButton=link("隐藏编辑工具",128,function() E:Preview(true) end)
     self.expand=link("展开主窗",130,function() E.expanded=true E:Refresh() end)
     self.back=DFUI.CreateActionButton(t,220,DFUI.L("撤销所有变更"),function() if E.selected and not E.expanded then E:Undo() else E:RevertMoves() end end,28)
@@ -5259,10 +5329,10 @@ function E:Manager()
     end
     self.optionsBorder:SetHeight(y-160+30)
     self.optionsBorder:Show()
-    show(self.listToggle,94,y+3,105)
-    show(self.stepUndo,205,y+3,72)
+    show(self.listToggle,24,y+3,166)
+    show(self.stepUndo,210,y+6,90)
     if self.history[1] then self.stepUndo:Enable() else self.stepUndo:Disable() end
-    show(self.previewButton,286,y+3,128)
+    show(self.previewButton,330,y+6,155)
     show(self.back,15,y+41,220) show(self.saveButton,275,y+41,220)
     -- Fit both captions after restoring the full button widths.
     self.back:SetLabel(DFUI.L("撤销所有变更"))
@@ -5760,6 +5830,7 @@ end
 function E:NextPanelValue(r,v,dir)
     if v==nil or r.widget and r.widget.dfExternal or DFUI.gui.Settings:Conflict(r) then return end
     local kind,spec=fieldSpec(r)
+    if r.id=="Assist.targetArrowStyle" then v=DFUI.Assist.ResolveTargetArrowStyle(v) end
     if kind=="checkbox" or kind=="boolean" then
         if v~=(dir>0) then return dir>0 end
         return

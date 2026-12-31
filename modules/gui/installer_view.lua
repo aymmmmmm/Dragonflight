@@ -99,6 +99,7 @@ function V:Resize(v)
     end
 end
 function V:Clear(v)
+    if v.canvas and v.canvas.dfArrowPreview then DFUI.Assist.PreviewTargetArrow(v.canvas,nil) end
     if v.xpSample then v:ClearXPSample() end
     for i=1,v.nt do v.textures[i]:Hide() end
     for i=1,v.nf do v.texts[i]:Hide() end

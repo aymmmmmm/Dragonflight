@@ -20,7 +20,7 @@ local function other(r,value)
     if string.find(id or r.id,"^Assist%.roll") then return value-1 end
     if r.id=="SuperWoW.fov" then return 1.6 end
     if r.id=="SuperWoW.selectionCircleStyle" then return 2 end
-    if r.id=="Assist.targetArrowStyle" then return "Arrow1" end
+    if r.id=="Assist.targetArrowStyle" then return "Arrow" end
     if d and d[2]=="slider" and type(value)=="number" then
         local lo,hi,step=d[3][1],d[3][2],d[3][3] or 1
         if value+step<=hi then return value+step end

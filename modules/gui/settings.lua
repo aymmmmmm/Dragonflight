@@ -210,9 +210,7 @@ function S:DisplayValue(m,k,v)
         return string.format("%.1f %s",v,L("秒"))
     elseif m=="Loot" and k=="glow_threshold" then return L(quality[v])
     elseif m=="Assist" and k=="targetArrowStyle" then
-        for _,style in ipairs(DFUI.Assist.TargetArrowStyles) do
-            if style.name==v then return L(style.zh) end
-        end
+        return DFUI.Assist.GetTargetArrowStyleLabel(v)
     elseif m~="full" and choices[k] and choices[k][v] then return L(choices[k][v]) end
     if m~="full" and type(v)=="string" and L(v)~=v then return L(v) end
 end

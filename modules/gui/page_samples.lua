@@ -76,6 +76,7 @@ local stock={
     {"INV_Ingot_Iron","铁锭",1,"金属",12},
     {"INV_Misc_Note_01","密封的信件",1,"任务",1},
 }
+P.lootItems=stock -- The HUD uses the same four example drops as the settings page.
 local sortedSlots={1,9,10,2,2,11,12,5,6,6,18,18,7,20,19,19,3,13,13,14,15,8,8,21,22,22,23,4,4,16,16,17,17,24}
 local packSlots={9,10,1,5,6,18,7,19,3,4,11,24,13,2,12,14,20,16,2,17,8,21,22,23,15,13,4,16,17,18,6,19,8,22}
 -- Hit targets follow the fitted canvas, and are released before the texture
@@ -863,7 +864,7 @@ function P:Assist(mode)
     end
     if active and d.uiTargetArrow then
         local size,x,y=DFUI.Assist.TargetArrowLayout()
-        tile(center+x-size/2,-106+y+size,size,size,DFUI.Assist.TargetArrowTexture(),"OVERLAY")
+        P.draw.targetArrow(center+x-size/2,-106+y+size,size)
     end
     label("敌对生物",0,-106,294,gold,"CENTER",14)
     frame(37,-131,220,17)

@@ -94,7 +94,7 @@ DFUI:NewMod("Gui-assist", 3, function()
             end
         end
         if styleButton and styleButton.text and (not key or key == "targetArrowStyle") then
-            styleButton.selectedValue=DFUI:GetTempDB("Assist","targetArrowStyle")
+            styleButton.selectedValue=DFUI.Assist.ResolveTargetArrowStyle()
             styleButton.text:SetText(L["taStyle"] .. ": " .. DFUI.Assist.GetTargetArrowStyleLabel())
         end
     end
