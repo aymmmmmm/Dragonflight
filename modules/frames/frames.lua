@@ -69,6 +69,7 @@ DFUI:NewMod("Frames", 2, function()
             end
             add(DFUI.PWB_Panel,"世界增益") add(DFUI.lootFrame,"拾取窗口")
             add(DFUI_TrackBtn,"小地图追踪")
+            if DFUI.tempDB.Auras and DFUI.tempDB.Auras.watchBars then add(DFUIWatchBars,"重要增益条") end
             if DFUI.tempDB.Map.showWear then add(DFUIWear,"最低装备耐久") end
             add(DFUIAssistAttackBar,"攻击计时条") add(DFUIRollAnchor,"掷骰窗口")
             add(DFUIFocusFrame,"焦点框体") add(DFUIRaidFrame,"团队框体") add(DFUIPartyGrid,"小队框体（团队样式）")

@@ -69,6 +69,26 @@ for _,dir in ipairs({"left","right","center"}) do
  end
 end
 log("PASS: cast result, interrupted, failed, duplicate stop, channel and flash reset")
+DFUI:SetTempDB("Cast","showPushback",true)
+fire(f,"OnEvent","Test",3000,"SPELLCAST_START")
+fire(f,"OnEvent",500,nil,"SPELLCAST_DELAYED")
+assert(f.pushback:IsShown() and f.pushback:GetText()=="+0.5")
+fire(f,"OnEvent",500,nil,"SPELLCAST_DELAYED")
+assert(f.pushback:GetText()=="+1.0")
+local offset=DFUI.tempDB.Cast.timeX
+DFUI:SetTempDB("Cast","timeX",-DFUI.tempDB.Cast.barWidth)
+assert(not f.pushback:IsShown(),"narrow text space must prefer the timer")
+DFUI:SetTempDB("Cast","timeX",offset)
+assert(f.pushback:IsShown())
+fire(f,"OnEvent",nil,nil,"SPELLCAST_INTERRUPTED")
+fire(f,"OnEvent",350,nil,"SPELLCAST_DELAYED")
+assert(not f.pushback:IsShown())
+fire(f,"OnEvent","Test",3000,"SPELLCAST_START")
+assert(not f.pushback:IsShown())
+DFUI:SetTempDB("Cast","showPushback",false)
+fire(f,"OnEvent",500,nil,"SPELLCAST_DELAYED")
+assert(not f.pushback:IsShown())
+log("PASS: cumulative pushback resets on interruption, late hit and disabled option")
 local errors=0
 geterrorhandler=function() return function(msg)
  assert(string.find(msg,"icon fault",1,true))

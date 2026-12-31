@@ -18,7 +18,7 @@ local function forbidden() error("view invoked a setting handler") end
 for _,name in ipairs({"ReloadUI","SetCVar","SetBinding","SaveBindings"}) do setglobal(name,forbidden) end
 S.Write,S.Shortcut,S.Reset,S.ResetPlate=forbidden,forbidden,forbidden,forbidden
 local index=W:DirectoryIndex()
-assert(index.total==688 and index.pages==90 and table.getn(index)==14)
+assert(index.total==695 and index.pages==90 and table.getn(index)==14)
 local seen,count={},0
 for _,folder in ipairs(index) do
     assert(W.objectButtons[folder.key])
@@ -28,7 +28,7 @@ for _,folder in ipairs(index) do
         count=count+page.count
     end
 end
-assert(count==688)
+assert(count==695)
 for name in pairs(W.objects) do assert(seen[name],name) end
 for id in pairs(S.entries) do assert(seen[W.routes[id].object.name],id) end
 local function sharedWindow()
@@ -138,7 +138,7 @@ assert(not W.searching and W.current.name=="动作条" and not W.binding:IsShown
 click(W.back)
 assert(W.directory and W.directoryGroup=="动作条" and base.scrollFrame:GetVerticalScroll()==offset)
 click(W.visible[1].button)
-assert(not W.directory and table.getn(S.results)==688)
+assert(not W.directory and table.getn(S.results)==695)
 click(W.resultBack)
 assert(W.directory and W.directoryGroup=="动作条" and base.scrollFrame:GetVerticalScroll()==offset)
 click(W.resultBack)
@@ -166,7 +166,7 @@ home()
 click(W.directoryButton)
 assert(W.directory)
 click(W.visible[1].button)
-assert(not W.directory and table.getn(S.results)==688)
+assert(not W.directory and table.getn(S.results)==695)
 local found={}
 for _,r in ipairs(S.results) do
     assert(S.entries[r.id]==r and not found[r.id],r.id)

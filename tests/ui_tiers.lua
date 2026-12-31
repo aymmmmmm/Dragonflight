@@ -42,7 +42,7 @@ for id,tier in pairs(tiers) do
     total=total+1
 end
 for id in pairs(W.routes) do assert(tiers[id],"setting without tier "..id) end
-assert(count.main==207 and count.edit==152 and count.more==197 and count.global==52 and count.keep==80,
+assert(count.main==207 and count.edit==152 and count.more==204 and count.global==52 and count.keep==80,
     count.main.." "..count.edit.." "..count.more.." "..count.global.." "..count.keep)
 print("PASS tiers cover every route",total)
 

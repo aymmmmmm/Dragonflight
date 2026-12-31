@@ -85,6 +85,7 @@ local function route(m,k)
         return "Raid"
     end
     if m=="Cast" then
+        if k=="showPushback" then return "Cast",1 end
         -- While folded the last rendered canvas can lag behind search and edits.
         local current=P.shown and P.kind=="Cast" and P.mode or state.Cast.mode
         return "Cast",current==4 and 1 or nil
@@ -104,7 +105,7 @@ local function route(m,k)
         return "Unit",3
     end
     if m=="Focus" then return "Unit",7 end
-    if m=="Auras" then return "Unit",prefixIndex(P.units,k) end
+    if m=="Auras" then return "Unit",string.find(k,"^watch") and 5 or prefixIndex(P.units,k) end
     if m=="Shield" then
         if string.find(k,"^shieldGlow") or k=="shieldTextShort" then return "Unit",8 end
         return "Unit",1

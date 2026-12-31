@@ -1,6 +1,10 @@
 DFUI:NewDefaults("Auras", {
     enabled = {true},
     -- Buff Bar (top-right player buffs) - category index 1 so it appears first
+    watchBars = {false,"checkbox",nil,nil,"增益栏",17,"重要增益条","在独立增益栏按 Alt 左键选择或移除增益，最多三个。输入 /dfbuff clear 清空。"},
+    watchCombat = {false,"checkbox",nil,"watchBars","增益栏",18,"仅在战斗中显示追踪条"},
+    watchKeep = {false,"checkbox",nil,"watchBars","增益栏",19,"增益失效后保留空位"},
+    watchNames = {""},
     buffBarMode = {"Buff Bar", "dropdown", {"Default", "Buff Bar", "Disabled"}, nil, "增益栏", 1, "玩家增益显示", "切换后需重载。", nil},
     buffBarShowBuffs = {true, "checkbox", nil, nil, "增益栏", 2, "显示增益", nil, nil},
     buffBarShowDebuffs = {true, "checkbox", nil, nil, "增益栏", 3, "显示减益", nil, nil},
@@ -130,6 +134,164 @@ local function syncAlias(lib,unit,source)
     end
     lib:Snapshot(unit,guid,true)
     return guid
+end
+
+-- Consume the independent bar's live slots, including the collapsed long buffs.
+-- No second tooltip scan or event driver. Each entry is a name in the current profile.
+local function makeWatch()
+    local watch={entries={},byName={},boxes={}}
+    function watch:Read(db)
+        local names=type(db.watchNames)=="string" and db.watchNames or ""
+        if self.names==names then return end
+        self.names,self.entries,self.byName=names,{},{}
+        for name in string.gfind(names,"[^|]+") do
+            if not self.byName[name] and string.len(name)<=128 and not string.find(name,"[%c]") then
+                local item={name=name}
+                self.byName[name]=item
+                table.insert(self.entries,item)
+                if table.getn(self.entries)==3 then break end
+            end
+        end
+    end
+    function watch:Choose(name)
+        local db=DFUI.tempDB.Auras
+        if not db.watchBars or not db.buffBarShowBuffs or db.buffBarMode~="Buff Bar" then return end
+        self:Read(db)
+        local names={}
+        if name then
+            if name=="" or string.len(name)>128 or string.find(name,"[|%c]") then return end
+            for _,entry in ipairs(self.entries) do
+                if entry.name~=name then table.insert(names,entry.name) end
+            end
+            if not self.byName[name] then
+                if table.getn(names)>=3 then
+                    DEFAULT_CHAT_FRAME:AddMessage(DFUI.L("最多追踪三个增益，请先移除一个。")) return
+                end
+                table.insert(names,name)
+            end
+        end
+        DFUI:SetTempDB("Auras","watchNames",table.concat(names,"|"))
+        self:Read(db)
+        DEFAULT_CHAT_FRAME:AddMessage(DFUI.L("重要增益条").."  "..(names[1] and table.concat(names," / ") or "—"))
+    end
+    function watch:Create()
+        local f=CreateFrame("Frame","DFUIWatchBars",UIParent)
+        f:Hide() f:SetFrameStrata("LOW") f:EnableMouse(false)
+        f:SetWidth(176) f:SetHeight(72)
+        f:SetPoint("TOPRIGHT",UIParent,"TOPRIGHT",-252,-206)
+        self.frame=f
+        f.rows={}
+        for i=1,3 do
+            local r=CreateFrame("Frame",nil,f)
+            r:EnableMouse(false) r:SetWidth(176) r:SetHeight(22)
+            r:SetPoint("TOPLEFT",f,"TOPLEFT",0,-25*(i-1))
+            local bg=r:CreateTexture(nil,"BACKGROUND")
+            bg:SetAllPoints(r) bg:SetTexture(.035,.055,.085,.94)
+            r.icon=r:CreateTexture(nil,"ARTWORK")
+            r.icon:SetWidth(20) r.icon:SetHeight(20)
+            r.icon:SetPoint("LEFT",r,"LEFT",1,0)
+            r.icon:SetTexCoord(.08,.92,.08,.92)
+            r.fill=r:CreateTexture(nil,"BORDER")
+            r.fill:SetHeight(18) r.fill:SetPoint("LEFT",r,"LEFT",23,0)
+            r.fill:SetTexture(DFUI:GetInfoOrCons("tex").."panels\\df\\professions\\rankbar_fill_blue.tga")
+            r.title=DFUI.Typography.Apply(r:CreateFontString(nil,"OVERLAY"),"barValue")
+            r.title:SetJustifyH("LEFT") r.title:SetPoint("LEFT",r,"LEFT",28,0)
+            r.time=DFUI.Typography.Apply(r:CreateFontString(nil,"OVERLAY"),"barValue")
+            r.time:SetPoint("RIGHT",r,"RIGHT",-5,0)
+            f.rows[i]=r
+        end
+    end
+    function watch:Position()
+        local f=self.frame
+        if DFUI.activeScripts.FrameControlScript then return end
+        local saved=DFUI_FRAMEPOS and DFUI_FRAMEPOS.DFUIWatchBars
+        if saved and DFUI.tempDB.Frames and DFUI.tempDB.Frames.enabled and DFUI:ApplyFramePos(f,saved) then
+            f:Show() return
+        end
+        local boxes=self.boxes
+        DFUI.HUDReservations(boxes,false,true)
+        local sw,sh=UIParent:GetWidth(),UIParent:GetHeight()
+        local scale=f:GetEffectiveScale()/UIParent:GetEffectiveScale()
+        local w,h=f:GetWidth()*scale,f:GetHeight()*scale
+        local l,b,r=DFUI.HUDBounds(DFUI_BuffBar_Buffs)
+        if not l then f:Hide() return end
+        for _,x in ipairs({r-w,l-w-12,sw-w-14}) do
+            for offset=0,6 do
+                local y=b-h-12-offset*26
+                if y>=sh*.51 and DFUI.HUDFree(boxes,x,y,w,h,sw,sh,7) then
+                    f:ClearAllPoints()
+                    f:SetPoint("BOTTOMLEFT",UIParent,"BOTTOMLEFT",x/scale,y/scale)
+                    f:Show() return
+                end
+            end
+        end
+        f:Hide()
+    end
+    function watch:Paint(r,item)
+        local aura=item.aura
+        local name=item.name
+        local text="—"
+        if aura then
+            local seconds=aura.timeLeft
+            if not item.expires or aura.expires>item.expires+1 then
+                item.duration=math.max(seconds,self.duration(name) or 0)
+            end
+            item.expires,item.icon=aura.expires,aura.texture
+            local count=GetPlayerBuffApplications(aura.index) or 0
+            if count>1 then name=name.." ×"..count end
+            text=seconds>=60 and string.format("%d:%02d",math.floor(seconds/60),math.mod(math.floor(seconds),60))
+                or string.format("%.1f",math.max(.1,seconds))
+            r.fill:SetWidth(math.max(1,152*math.min(1,seconds/item.duration)))
+            r.fill:Show()
+        else
+            item.expires=nil
+            r.fill:Hide()
+        end
+        r.icon:SetTexture(item.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+        r:SetAlpha(aura and 1 or .6)
+        r.time:SetText(text)
+        local width=math.max(1,137-DFUI.MeasureWidth(text,r.time))
+        r.title:SetWidth(width)
+        r.title:SetText(DFUI.TruncateToWidth(name,width-1,r.title))
+        r:Show()
+    end
+    function watch:Update(frame)
+        local db=DFUI.tempDB.Auras
+        if not db.watchBars or not db.buffBarShowBuffs or db.buffBarMode~="Buff Bar"
+            or (db.watchCombat and not UnitAffectingCombat("player")) then
+            if self.frame then self.frame:Hide() end
+            self.nextCheck=nil
+            return
+        end
+        self:Read(db)
+        if not self.entries[1] then
+            if self.frame then self.frame:Hide() end
+            self.nextCheck=nil
+            return
+        end
+        if not self.frame then self:Create() end
+        for _,item in ipairs(self.entries) do item.aura=nil end
+        for slot=0,frame.liveCount-1 do
+            local a=frame.cache[slot]
+            local item=self.byName[a.name]
+            if item and a.timeLeft>0 and (not item.aura or a.timeLeft<item.aura.timeLeft) then item.aura=a end
+        end
+        local n=0
+        for _,item in ipairs(self.entries) do
+            if item.aura or db.watchKeep then
+                n=n+1
+                self:Paint(self.frame.rows[n],item)
+            else item.expires=nil end
+        end
+        for i=n+1,3 do self.frame.rows[i]:Hide() end
+        if n==0 then self.frame:Hide() self.nextCheck=nil return end
+        if n~=self.count or not self.nextCheck or GetTime()>=self.nextCheck then
+            self.count,self.nextCheck=n,GetTime()+.25
+            self.frame:SetHeight(25*n-3)
+            self:Position()
+        end
+    end
+    return watch
 end
 
 local function buildAuras(roots)
@@ -2528,6 +2690,8 @@ local function buildAuras(roots)
     -------------------------------------------------------------------
 
     local buffBar = {}
+    local watch=makeWatch()
+    watch.duration=LookupDuration
     buffBar.buffFrame = nil
     buffBar.debuffFrame = nil
     buffBar.weaponFrame = nil
@@ -2731,14 +2895,18 @@ local function buildAuras(roots)
 
     -- 增益栏每 0.1 秒才重画，点击时编号可能已指向后面的增益。
     -- 图标、到期时刻和名称都与画面一致才取消，否则等下次重画后由玩家再点。
-    local function BB_CancelShown(btn)
+    local function BB_CancelShown(btn,mouse)
+        local pick=mouse=="LeftButton"
+        if pick and (not IsAltKeyDown() or not BB_GetSetting("watchBars")) then return end
         local index, aura = btn.buffIndex, btn.aura
         if not index or index < 0 or not aura then return end
         if GetPlayerBuffTexture(index) == btn.texture and aura.index == index
             and BB_SameExpiry(aura.expires, GetPlayerBuffTimeLeft(index) or 0) then
             local _, name = IsPermanentPlayerBuff(index)
             if name and name ~= "" and name == aura.name then
-                CancelPlayerBuff(index)
+                if pick then
+                    if aura.timeLeft>0 then watch:Choose(name) end
+                else CancelPlayerBuff(index) end
                 return
             end
         end
@@ -2748,9 +2916,11 @@ local function buildAuras(roots)
     local function BB_CollectAuras(frame)
         -- 按原始槽位缓存永久状态，显示列表只存引用。过滤后仍用真实索引查看和取消增益。
         local visible, count, hideable = frame.visibleAuras, 0, 0
+        frame.liveCount=0
         for slot = 0, 31 do
             local index, untilCancelled = GetPlayerBuff(slot, frame.buffFilter)
             if not index or index < 0 then break end
+            frame.liveCount=slot+1
             local aura = frame.cache[slot]
             if not aura then
                 aura = {slot = slot}
@@ -2824,7 +2994,10 @@ local function buildAuras(roots)
         for i = table.getn(frame.buttons) + 1, count do
             local btn = BB_CreateButton(frame, frame:GetName() .. i, i - 1, frame.buffFilter)
             btn:RegisterForClicks("RightButtonUp")
-            btn:SetScript("OnClick", function() BB_CancelShown(this) end)
+            if frame.buffFilter=="HELPFUL" and BB_GetSetting("watchBars") then
+                btn:RegisterForClicks("LeftButtonUp","RightButtonUp")
+            end
+            btn:SetScript("OnClick", function() BB_CancelShown(this,arg1) end)
             DFUI.GuardPanelPress(btn, function(b)
                 local aura = b.buffIndex and b.aura
                 if aura then return b.buffIndex, b.texture, aura.name, aura.expires end
@@ -2833,6 +3006,9 @@ local function buildAuras(roots)
                 if this.buffIndex and this.buffIndex >= 0 then
                     GameTooltip:SetOwner(this, "ANCHOR_BOTTOMRIGHT")
                     GameTooltip:SetPlayerBuff(this.buffIndex)
+                    if frame.buffFilter=="HELPFUL" and BB_GetSetting("watchBars") then
+                        GameTooltip:AddLine(DFUI.L("Alt 左键切换追踪"),1,.82,0)
+                    end
                     GameTooltip:Show()
                     ApplyTooltipTalentFix()
                 end
@@ -2854,6 +3030,7 @@ local function buildAuras(roots)
             BB_UpdateLayout(frame, frame.buttons, frame.hudPer or perRow or BB_GetSetting("buffBarPerRow") or 8)
         end
         for i, btn in ipairs(frame.buttons) do BB_UpdateButton(btn, i<=slots and frame.visibleAuras[i] or nil) end
+        if frame.toggle and BB_GetSetting("watchBars") then watch:Update(frame) end
         if frame.toggle then
             if hideable > 0 or frame.collapsed then frame.toggle:Show() else frame.toggle:Hide() end
         end
@@ -3082,6 +3259,15 @@ local function buildAuras(roots)
     bindUnit("party", UpdatePartyAuras)
     callbacks.partyEnhanced=function() if not registering then UpdatePartyAuras() end end
     -- Buff Bar callbacks
+    callbacks.watchBars=function(on)
+        watch.nextCheck=nil
+        if watch.frame then watch.frame:Hide() end
+        if not buffBar.buffFrame then return end
+        for _,b in ipairs(buffBar.buffFrame.buttons) do
+            if on then b:RegisterForClicks("LeftButtonUp","RightButtonUp")
+            else b:RegisterForClicks("RightButtonUp") end
+        end
+    end
     callbacks.buffBarShowBuffs = function(val)
         if buffBar.buffFrame then
             if val then buffBar.buffFrame:Show() else buffBar.buffFrame:Hide() end
@@ -3235,6 +3421,16 @@ local function buildAuras(roots)
         buffBar={}
         DFUI:ReportError("Auras/BuffBar",err)
     elseif buffBar.active then
+        HookScript(buffBar.buffFrame,"OnHide",function()
+            if watch.frame then watch.frame:Hide() watch.nextCheck=nil end
+        end)
+        DFUI.Tweaks:RegisterCommand("/dfbuff","DFUIWATCHBUFF",function(msg)
+            if msg=="clear" then watch:Choose(nil) return end
+            watch:Read(DFUI.tempDB.Auras)
+            local names={}
+            for _,item in ipairs(watch.entries) do table.insert(names,item.name) end
+            DEFAULT_CHAT_FRAME:AddMessage(DFUI.L("重要增益条").."  "..table.concat(names," / ").."  "..DFUI.L("Alt 左键切换追踪"))
+        end,true)
         if DFUI.hudParts then
             local f=buffBar.weaponFrame
             local function per() return BB_GetSetting("buffBarPerRow") or 8 end

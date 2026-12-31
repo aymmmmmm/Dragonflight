@@ -2547,6 +2547,56 @@ do
     assert(bar.buttons[2].duration.dfCombatSize==timerSize-1 and bar.buttons[4].duration.dfCombatSize==timerSize)
     assert(negative.buttons[2].duration.dfCombatSize==timerSize)
     check(bar,buffs)
+    do
+        local oldAlt,oldChat,oldCombat,oldArg=IsAltKeyDown,DEFAULT_CHAT_FRAME,UnitAffectingCombat,arg1
+        local bounds,w,h=DFUI.HUDBounds,UIParent.GetWidth,UIParent.GetHeight
+        local full=false
+        DFUI.HUDBounds=function(f)
+            if f==bar then return 740,690,960,740 end
+            if full and f==PlayerFrame then return 0,0,1024,768 end
+        end
+        UIParent.GetWidth=function() return 1024 end
+        UIParent.GetHeight=function() return 768 end
+        DEFAULT_CHAT_FRAME={AddMessage=noop}
+        IsAltKeyDown=function() return true end
+        set("Auras","watchBars",true)
+        arg1="LeftButton"
+        click(bar.buttons[2])
+        assert(DFUI.tempDB.Auras.watchNames=="buff22" and not cancelled)
+        tick(bar)
+        local bars=DFUIWatchBars
+        assert(bars:IsShown() and bars.rows[1].time:GetText()=="1:30")
+        full=true now=100.3 tick(bar)
+        assert(not bars:IsShown())
+        full=false now=100.6 tick(bar)
+        assert(bars:IsShown())
+        now=100.8 seconds[22]=0 tick(bar)
+        assert(not bars:IsShown())
+        set("Auras","watchKeep",true)
+        now=101 tick(bar)
+        assert(bars:IsShown() and not bars.rows[1].fill:IsShown())
+        UnitAffectingCombat=noop
+        set("Auras","watchCombat",true)
+        now=101.2 tick(bar)
+        assert(not bars:IsShown())
+        seconds[22],now,bar.tick=90,100,0
+        set("Auras","watchCombat",false)
+        set("Auras","watchKeep",false)
+        tick(bar)
+        arg1="LeftButton"
+        click(bar.buttons[2])
+        assert(DFUI.tempDB.Auras.watchNames=="")
+        for _,index in ipairs({2,3,4,6}) do arg1="LeftButton" click(bar.buttons[index]) end
+        assert(DFUI.tempDB.Auras.watchNames=="buff22|buff33|buff44")
+        now=100.2 tick(bar)
+        assert(bars:IsShown() and bars.rows[3]:IsShown())
+        for _,index in ipairs({2,3,4}) do arg1="LeftButton" click(bar.buttons[index]) end
+        assert(DFUI.tempDB.Auras.watchNames=="")
+        set("Auras","watchBars",false)
+        DFUI.HUDBounds,UIParent.GetWidth,UIParent.GetHeight=bounds,w,h
+        IsAltKeyDown,DEFAULT_CHAT_FRAME,UnitAffectingCombat,arg1=oldAlt,oldChat,oldCombat,oldArg
+        log("PASS: watch selection, crowded HUD, expiry, empty row and combat filter")
+    end
     click(toggle)
     check(bar,{22,44})
     check(negative,debuffs)

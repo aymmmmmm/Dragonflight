@@ -522,4 +522,70 @@ StackSplitFrame.owner=MerchantItem1ItemButton
 MerchantFrame:Hide()
 assert(not rawget(bg,"PLAYER_MONEY"))
 assert(not StackSplitFrame:IsShown())
+do
+    MerchantFrame:Show()
+    MerchantFrame.page,MerchantFrame.selectedTab=1,1
+    local btn=MerchantItem1ItemButton
+    item,size,stock,price=22,5,-1,10
+    btn.count=5
+    local clock,coins,owned,calls=0,1000,0,0
+    function IsShiftKeyDown() return true end
+    IsControlKeyDown=IsShiftKeyDown
+    IsAltKeyDown,CursorHasItem,CursorHasSpell,CursorHasMoney,SpellIsTargeting,UnitAffectingCombat=noop,noop,noop,noop,noop,noop
+    DEFAULT_CHAT_FRAME={AddMessage=noop}
+    function GetTime() return clock end
+    function GetMoney() return coins end
+    function GetContainerNumSlots(bag) return bag==0 and 8 or 0 end
+    function GetContainerItemInfo(bag,slot) if slot<=owned/20 then return "Icon",20 end end
+    function GetContainerItemLink() return "item:22" end
+    function GetItemInfo() return "Test1","item:22",1,1,"","",20 end
+    function BuyMerchantItem(id,n) assert(id==1 and n==4); calls=calls+1 end
+    DFUI:SetTempDB("Merchant","bulkBuy",true)
+    local function offer()
+        press()
+        call(btn,"OnClick","RightButton")
+    end
+    offer()
+    local f=DFUIBulkPurchase
+    assert(f:IsShown() and calls==0)
+    local function step(t) clock=clock+t call(f,"OnUpdate") end
+    call(f.more,"OnClick")
+    price=11
+    call(f.buy,"OnClick")
+    assert(not f:IsShown() and calls==0)
+    price=10
+    offer()
+    call(f.more,"OnClick")
+    call(f.buy,"OnClick")
+    step(.2)
+    assert(calls==1)
+    owned=20 step(.2) step(.2)
+    assert(calls==1)
+    coins=960 step(.2) step(.2)
+    assert(calls==2)
+    step(4) step(.2)
+    assert(not f:IsShown() and calls==2)
+    offer()
+    call(f.buy,"OnClick")
+    owned,coins=40,920
+    step(.2)
+    assert(not f:IsShown() and calls==3)
+    coins=39 offer()
+    assert(not f:IsShown())
+    coins,stock=920,3 offer()
+    assert(not f:IsShown())
+    stock,owned=-1,160 offer()
+    assert(not f:IsShown())
+    owned=40 offer()
+    call(f.more,"OnClick")
+    call(f.buy,"OnClick")
+    call(f.cancel,"OnClick")
+    owned,coins=60,880
+    step(.2) step(.2)
+    assert(not f:IsShown() and calls==4)
+    offer()
+    DFUI:SetTempDB("Merchant","bulkBuy",false)
+    assert(not f:IsShown() and calls==4)
+    log("PASS: vendor bundles, confirmation, price changes, delayed receipts, timeout and toggle")
+end
 log("PASS: merchant page limits, quantity ownership, buyback, repair and reopen",arg[2] or "fixture")

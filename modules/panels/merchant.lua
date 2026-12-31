@@ -1,10 +1,191 @@
 setfenv(1, DFUI:GetEnv())
 
 DFUI:NewDefaults("Merchant", {
+    bulkBuy = {false,"checkbox",nil,nil,"物品与商人",1,"商人批量购买","Ctrl + Shift 右键点击商品，选择最多五组，确认总价后逐组购买。"},
     enabled = {true},
 })
 
+-- This queue owns only Ctrl-Shift-right-click. Never retry an unanswered purchase.
+local function bulkBuyer()
+    local L=DFUI.L
+    local order,box
+    local function ready()
+        return DFUI.tempDB.Merchant.bulkBuy and DFUI.tempDB.Merchant.enabled
+            and MerchantFrame:IsVisible() and MerchantFrame.selectedTab==1
+            and not (CursorHasItem and CursorHasItem()) and not (CursorHasSpell and CursorHasSpell())
+            and not (CursorHasMoney and CursorHasMoney()) and not (SpellIsTargeting and SpellIsTargeting())
+            and not (StackSplitFrame and StackSplitFrame:IsShown()) and not DFUI.Inventory.job
+            and not (UnitAffectingCombat and UnitAffectingCombat("player"))
+    end
+    local function inventory(item,stack)
+        local owned,room=0,0
+        for bag=0,4 do
+            local slots=GetContainerNumSlots(bag) or 0
+            local normal=slots>0 and (bag==0 or DFUI.Inventory:BagFamily(bag)==0)
+            for slot=1,slots do
+                local icon,n,locked=GetContainerItemInfo(bag,slot)
+                if icon then
+                    local link=GetContainerItemLink(bag,slot)
+                    if not link then return end
+                    if DFUI.Inventory:ItemId(link)==item then
+                        if not n or n<1 or n>stack or locked then return end
+                        owned=owned+n
+                        if normal then room=room+stack-n end
+                    end
+                elseif normal and not locked then room=room+stack end
+            end
+        end
+        return owned,room
+    end
+    local function quote(id)
+        if not ready() or id<1 or id>GetMerchantNumItems() then return end
+        local name,icon,price,size,stock=GetMerchantItemInfo(id)
+        local link=GetMerchantItemLink(id)
+        local item=DFUI.Inventory:ItemId(link)
+        if not name or not item or not price or price<0 or not stock or stock==0 or stock< -1 then return end
+        size=size or 1
+        local _,_,_,_,_,_,stack=GetItemInfo(item)
+        if not stack or stack<2 or size<1 or math.mod(stack,size)~=0 then return end
+        if size==1 and GetMerchantItemMaxStack(id)~=stack then return end
+        local owned,room=inventory(item,stack)
+        if not owned then return end
+        local money=GetMoney()
+        local packs=stack/size
+        local maximum=math.min(5,math.floor(room/stack))
+        if stock>=0 then maximum=math.min(maximum,math.floor(stock/packs)) end
+        if price>0 then maximum=math.min(maximum,math.floor(money/(price*packs))) end
+        return {id=id,page=MerchantFrame.page,item=item,link=link,name=name,icon=icon,
+            price=price,size=size,stack=stack,packs=packs,maximum=maximum,owned=owned,money=money}
+    end
+    local function close(reason)
+        local old=order
+        order=nil
+        if box then box:Hide() end
+        if reason and old then DFUI.Inventory:Message(L(reason).."  "..old.name.." ×"..old.received) end
+    end
+    local function changed() close("购买条件已变化，已停止。") end
+    local function valid(o,q)
+        return q and q.page==o.page and q.link==o.link and q.name==o.name and q.price==o.price
+            and q.icon==o.icon and q.size==o.size and q.stack==o.stack
+            and q.owned==o.owned+o.received and q.money==o.money-o.received/o.size*o.price
+            and q.maximum>=o.groups-o.received/o.stack
+    end
+    local function paint()
+        local o=order
+        box.less:SetEnabledDF(not o.active and o.groups>1)
+        box.more:SetEnabledDF(not o.active and o.groups<o.maximum)
+        box.buy:SetEnabledDF(not o.active)
+        box.units:SetText(o.groups.." × "..o.stack.." = "..o.groups*o.stack)
+        local total=o.groups*o.packs*o.price
+        box.cost:SetText(string.format(L("合计 %d 金 %d 银 %d 铜"),math.floor(total/10000),
+            math.mod(math.floor(total/100),100),math.mod(total,100)))
+        box.status:SetText(o.active and string.format(L("已到账 %d / %d"),o.received,o.groups*o.stack)
+            or string.format(L("最多可买 %d 组"),o.maximum))
+        box.cancel:SetLabel(o.active and L("停止") or CANCEL)
+    end
+    local function advance()
+        local o=order
+        if not o or not o.active then return end
+        if not ready() or MerchantFrame.page~=o.page then return changed() end
+        local now=GetTime()
+        if now<o.next then return end
+        o.next=now+.12
+        if o.waiting then
+            if now>o.timeout then return close("购买超时，已停止。") end
+            local owned=inventory(o.item,o.stack)
+            local money=GetMoney()
+            if owned and (owned<o.owned+o.received or owned>o.owned+o.received+o.stack) then return changed() end
+            if owned~=o.owned+o.received+o.stack or money~=o.money-(o.received+o.stack)/o.size*o.price then return end
+            o.waiting=nil
+            o.received=o.received+o.stack
+            if o.received==o.stack*o.groups then return close("购买完成") end
+            paint()
+            return
+        end
+        if not valid(o,quote(o.id)) then return changed() end
+        -- 1.12 expects vendor bundles, not individual units (same contract as SplitStack).
+        o.waiting,o.timeout=true,now+3
+        if not pcall(BuyMerchantItem,o.id,o.packs) then changed() end
+    end
+    local function change(delta)
+        if not order or order.active then return end
+        order.groups=math.max(1,math.min(order.maximum,order.groups+delta))
+        paint()
+    end
+    local function confirm()
+        if not order or order.active then return end
+        if not valid(order,quote(order.id)) then return changed() end
+        order.active,order.next=true,GetTime()
+        paint()
+        advance()
+    end
+    local function build()
+        local f=CreateFrame("Frame","DFUIBulkPurchase",MerchantFrame)
+        f:Hide() f:SetFrameStrata("DIALOG") f:EnableMouse(true)
+        f:SetWidth(316) f:SetHeight(196)
+        f:SetPoint("CENTER",MerchantFrame,"CENTER",0,0)
+        f:SetClampedToScreen(true)
+        f:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",
+            tile=false,edgeSize=14,insets={left=3,right=3,top=3,bottom=3}})
+        f:SetBackdropColor(.06,.09,.13,1)
+        f:SetBackdropBorderColor(.79,.66,.43,1)
+        local function label(y,role)
+            local text=DFUI.Typography.Apply(f:CreateFontString(nil,"OVERLAY"),role)
+            text:SetPoint("TOP",f,"TOP",0,y)
+            return text
+        end
+        f.title=label(-14,"windowTitle")
+        f.title:SetText(L("商人批量购买"))
+        f.item=label(-42,"body")
+        f.units=label(-73,"body")
+        f.cost=label(-102,"body")
+        f.cost:SetTextColor(unpack(DFUI.Typography.gold))
+        f.status=label(-126,"note")
+        local function button(x,y,width,text,click)
+            local b=DFUI.CreateActionButton(f,width,text,click,26)
+            b:SetPoint("CENTER",f,"TOP",x,y)
+            return b
+        end
+        f.less=button(-103,-80,32,"-",function() change(-1) end)
+        f.more=button(103,-80,32,"+",function() change(1) end)
+        f.buy=button(-70,-166,128,L("确认购买"),confirm)
+        f.cancel=button(70,-166,128,CANCEL,function() close() end)
+        f:SetScript("OnHide",function() order=nil end)
+        f:SetScript("OnUpdate",advance)
+        f:RegisterEvent("MERCHANT_CLOSED")
+        f:RegisterEvent("PLAYER_LEAVING_WORLD")
+        f:RegisterEvent("PLAYER_REGEN_DISABLED")
+        f:RegisterEvent("UI_ERROR_MESSAGE")
+        f:SetScript("OnEvent",function()
+            if order and (event~="UI_ERROR_MESSAGE" or order.active) then changed() end
+        end)
+        return f
+    end
+    local function offer(id,button)
+        if order then return end
+        local q=quote(id)
+        if not q or q.maximum<1 or q.size~=(button.count or 1) then
+            DFUI.Inventory:Message(L("无法购买整组，请检查库存、余额和空间。")) return
+        end
+        if not box then box=build() end
+        q.groups,q.received=1,0
+        order=q
+        -- Keep the entire item identity visible before the player can confirm.
+        local width=math.max(316,math.ceil(DFUI.MeasureWidth(q.name,box.item))+30)
+        if width>316 and width>UIParent:GetWidth()-24 then return changed() end
+        box:SetWidth(width)
+        box.item:SetText(q.name)
+        paint()
+        box:Show()
+    end
+    local function sync()
+        if order and (not ready() or MerchantFrame.page~=order.page) then close() end
+    end
+    return offer,close,sync
+end
+
 DFUI:NewMod("Merchant", 5, function()
+    local offerBulk,closeBulk,syncBulk=bulkBuyer()
     local regions = {MerchantFrame:GetRegions()}
     for i = 1, table.getn(regions) do
         local region = regions[i]
@@ -351,6 +532,11 @@ DFUI:NewMod("Merchant", 5, function()
             local ctrl=IsControlKeyDown and IsControlKeyDown()
             local shift=IsShiftKeyDown and IsShiftKeyDown()
             local alt=IsAltKeyDown and IsAltKeyDown()
+            if not back and ctrl and shift and not alt and arg1=="RightButton" and DFUI.tempDB.Merchant.bulkBuy then
+                if not pending then offerBulk(id,button) end
+                return
+            end
+            closeBulk()
             if alt or ctrl or shift then
                 local name,_,price,size,link,stock=details(id,back)
                 if not name then return end
@@ -433,6 +619,7 @@ DFUI:NewMod("Merchant", 5, function()
     end, true)
     local lastPage, lastTab
     local function sync()
+        syncBulk()
         local tab = MerchantFrame.selectedTab
         if tab == 1 then
             local pages = math.ceil(GetMerchantNumItems() / MERCHANT_ITEMS_PER_PAGE)
@@ -461,6 +648,7 @@ DFUI:NewMod("Merchant", 5, function()
     end
     hooksecurefunc("MerchantFrame_Update", sync)
     HookScript(MerchantFrame, "OnHide", function()
+        closeBulk()
         customBg:UnregisterEvent("PLAYER_MONEY")
         cancelQuantity()
         dismiss()
@@ -475,6 +663,6 @@ DFUI:NewMod("Merchant", 5, function()
         customBg:Show()
     end)
 
-    local callbacks = {}
+    local callbacks = {bulkBuy=function(on) if not on then closeBulk() end end}
     DFUI:NewCallbacks("Merchant", callbacks)
 end)

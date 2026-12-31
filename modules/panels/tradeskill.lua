@@ -235,7 +235,43 @@ local DIFFICULTY_COLORS = {
 
 local CreateCheckbox = CreatePanelCheckbox
 
+-- Build the entire draft first. Never insert a partial link or lose a reagent.
+local function shareRecipe(trade,index,recipe,output)
+    local box=ChatFrameEditBox
+    local count,info,link=GetCraftNumReagents,GetCraftReagentInfo,GetCraftReagentItemLink
+    if trade then count,info,link=GetTradeSkillNumReagents,GetTradeSkillReagentInfo,GetTradeSkillReagentItemLink end
+    local function fail() DFUI.Inventory:Message(DFUI.L("材料不全或消息过长，未插入。")) end
+    local ok,n=pcall(count,index)
+    if not ok or type(n)~="number" or n<0 or n>8 then return fail() end
+    local available=255
+    for _,method in ipairs({"GetMaxBytes","GetMaxLetters"}) do
+        if box[method] then
+            local cap=tonumber((box[method](box)))
+            if cap and cap>0 then available=math.min(available,cap) end
+        end
+    end
+    local previous=box:GetText() or ""
+    if string.find(previous,"^%s*/") then return fail() end
+    available=available-string.len(previous)
+    local rich=type(output)=="string" and output~="" and output or recipe
+    local plain=recipe
+    for i=1,n do
+        local valid,name,_,need=pcall(info,index,i)
+        if not valid or type(name)~="string" or name=="" or type(need)~="number" or need<=0 then return fail() end
+        local found,item=pcall(link,index,i)
+        local sep=i==1 and ": " or ", "
+        local qty=" x"..need
+        rich=rich..sep..(found and type(item)=="string" and item~="" and item or name)..qty
+        plain=plain..sep..name..qty
+    end
+    local text=string.len(rich)<=available and rich or plain
+    if string.len(text)>available or string.find(text,"[%c]") then return fail() end
+    box:Insert(text)
+end
+
 DFUI:NewDefaults("TradeSkill", {
+    shareMaterials = {false,"checkbox",nil,nil,"专业技能",1,"分享配方材料","聊天框打开时，Shift 左键点击配方可插入成品、材料及数量。不会自动发送。"},
+    craftProgress = {false,"checkbox",nil,nil,"专业技能",2,"制作进度条","在专业窗口的制作按钮旁显示进度与剩余时间。"},
     enabled = {true},
 })
 
@@ -1259,19 +1295,76 @@ DFUI:NewMod("TradeSkill", 5, function()
     end
 
     -- 场地判断随选择变化，已提交的制作则可在浏览其他配方时继续。
+    -- Dock inside the existing count lane. The HUD anchor and the player's
+    -- normal cast bar remain independent, including when this panel is closed.
+    function recipes:StopMeter()
+        if self.meter then self.meter:Hide() end
+        if self.repeatCount and self.progress then self.progress:Show() end
+    end
+    function recipes:Meter(ms)
+        local cast=self.cast
+        if not DFUI.tempDB.TradeSkill.craftProgress or self:IsTraining()
+            or not panel.recipeHost:IsVisible() or not ms or ms<=0 then return end
+        if not self.meter then
+            local m=CreateFrame("Frame",nil,panel.recipeHost)
+            self.meter=m
+            panel.craftMeter=m
+            m:Hide()
+            m:SetWidth(136) m:SetHeight(21)
+            m:SetPoint("RIGHT",decrementBtn,"LEFT",-10,0)
+            m:EnableMouse(false)
+            local bg=m:CreateTexture(nil,"BACKGROUND")
+            bg:SetAllPoints(m)
+            bg:SetTexture(.04,.07,.11,.95)
+            m.fill=m:CreateTexture(nil,"ARTWORK")
+            m.fill:SetPoint("LEFT",m,"LEFT",1,0)
+            m.fill:SetHeight(19)
+            m.fill:SetTexture(PROF_TEX.."rankbar_fill_blue.tga")
+            m.text=applyRole(m:CreateFontString(nil,"OVERLAY"),"body")
+            m.text:SetPoint("CENTER",m,"CENTER",0,0)
+            m:SetScript("OnUpdate",function()
+                local active=self.cast
+                if not active or not active.running or not active.ends or not DFUI.tempDB.TradeSkill.craftProgress then
+                    self:StopMeter() return
+                end
+                local left=math.max(0,active.ends-GetTime())
+                if left==0 then self:StopMeter() return end
+                local fraction=math.max(0,1-left/active.duration)
+                m.fill:SetWidth(math.max(1,134*fraction))
+                local t=string.format("%.1f",left)
+                local count=self.repeatCount or active.left
+                if count>1 then t="x"..count.."   "..t end
+                if m.last~=t then
+                    if DFUI.MeasureWidth(t,m.text)>132 then self:StopMeter() return end
+                    m.text:SetText(t)
+                    m.last=t
+                end
+            end)
+        end
+        cast.duration=ms/1000
+        cast.ends=GetTime()+cast.duration
+        self.progress:Hide()
+        self.meter:Show()
+        self.meter:GetScript("OnUpdate")()
+    end
     function recipes:ClearCast()
+        self.repeatCount=nil
+        self:StopMeter()
+        if self.progress then self.progress:Hide() end
         self.cast = nil
         enableAction(cancelBtn, false)
     end
 
-    function recipes:CastEvent(ev, name)
+    function recipes:CastEvent(ev, name, ms)
         local cast = self.cast
         if not cast or ev == "UI_ERROR_MESSAGE" then return end
         if ev == "SPELLCAST_START" then
             if name ~= cast.name or GetTime() > cast.deadline then return self:ClearCast() end
             cast.running = true
+            self:Meter(tonumber(ms))
             enableAction(cancelBtn, true)
         elseif ev == "SPELLCAST_STOP" and cast.running and cast.left > 1 then
+            self:StopMeter()
             cast.running, cast.left, cast.deadline = false, cast.left - 1, GetTime() + 3
             enableAction(cancelBtn, false)
         else
@@ -1907,6 +2000,7 @@ DFUI:NewMod("TradeSkill", 5, function()
             local box = DFUI.CreatePaperDollFrame(nil, UIParent, width, 258, 2)
             box.Bg:SetTexture(ART.."rock.tga")
             box:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -58, -180)
+            DFUI.recipeTrackerFrame=box
             DFUI.SetWindowLayer(box, "RecipeTracker")
             box:EnableMouse(true)
             box:SetMovable(true)
@@ -2429,6 +2523,10 @@ DFUI:NewMod("TradeSkill", 5, function()
                 local output = GetCraftItemLink
                 if trade then output = GetTradeSkillItemLink end
                 local ok, link = pcall(output, item.index)
+                if DFUI.tempDB.TradeSkill.shareMaterials and not self:IsTraining() then
+                    if item.ambiguous then return DFUI.Inventory:Message(DFUI.L("无法区分同名同等级配方，未更改收藏或追踪。")) end
+                    return shareRecipe(trade,item.index,name,ok and link)
+                end
                 if ok and type(link) == "string" and link ~= "" then ChatFrameEditBox:Insert(link) end
                 return
             end
@@ -2899,7 +2997,10 @@ DFUI:NewMod("TradeSkill", 5, function()
         end
         if row and widget.recipe and not widget.isHeader and not self:IsTraining() then
             local tip = self:TrackedIndex(widget.recipe) and DFUI.L("Shift 点击取消追踪") or DFUI.L("Shift 点击追踪配方")
-            if ChatFrameEditBox and ChatFrameEditBox:IsVisible() then tip = DFUI.L("Shift 点击插入物品链接") end
+            if ChatFrameEditBox and ChatFrameEditBox:IsVisible() then
+                tip = DFUI.L(DFUI.tempDB.TradeSkill.shareMaterials and not self:IsTraining()
+                    and "Shift 点击分享配方材料" or "Shift 点击插入物品链接")
+            end
             GameTooltip:AddLine(tip, 1, .82, 0, 1)
             GameTooltip:AddLine(DFUI.L("右键打开收藏和追踪菜单"),1,.82,0,1)
         end
@@ -3934,14 +4035,16 @@ DFUI:NewMod("TradeSkill", 5, function()
             end
         elseif event == "UI_ERROR_MESSAGE" or event == "SPELLCAST_START" or event == "SPELLCAST_STOP"
             or event == "SPELLCAST_FAILED" or event == "SPELLCAST_INTERRUPTED" then
-            recipes:CastEvent(event, arg1)
+            recipes:CastEvent(event, arg1, arg2)
             if recipes.attempt and panel:IsShown() then recipes:StationEvent(event, arg1) end
         elseif event == "UPDATE_TRADESKILL_RECAST" and currentMode == "tradeskill" and GetTradeskillRepeatCount then
             local remaining = GetTradeskillRepeatCount()
             if remaining and remaining > 0 then
                 recipes.progress:SetText(DFUI.L("剩余 ") .. remaining .. DFUI.L(" 次"))
-                recipes.progress:Show()
+                recipes.repeatCount=remaining
+                if not recipes.meter or not recipes.meter:IsShown() then recipes.progress:Show() end
             else
+                recipes.repeatCount=nil
                 recipes.progress:Hide()
                 if recipes.attempt and recipes.attempt.state == "pending" then recipes.attempt = nil end
             end
@@ -3982,5 +4085,6 @@ DFUI:NewMod("TradeSkill", 5, function()
     table.insert(UISpecialFrames, panel:GetName())
 
     local callbacks = {}
+    callbacks.craftProgress=function(on) if not on then recipes:StopMeter() end end
     DFUI:NewCallbacks("TradeSkill", callbacks)
 end)

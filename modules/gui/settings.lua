@@ -48,6 +48,11 @@ local tags = {
     ["Bags.poisonClick"]="盗贼 毒药 上毒 主手 副手",
     ["Raid.ownHots"]="持续治疗 HOT 回春 愈合 恢复 倒计时",
     ["Raid.ownShield"]="盾 护盾 牧师 真言术 shield",
+    ["Cast.showPushback"]="受击 延迟 退条 pushback",
+    ["Auras.watchBars"]="重要增益 追踪 计时 /dfbuff",
+    ["TradeSkill.shareMaterials"]="配方 分享 材料 代工",
+    ["TradeSkill.craftProgress"]="专业 制造 制作进度",
+    ["Merchant.bulkBuy"]="商人 批量购买 整组",
     ["Map.showWear"]="装备 耐久 修理 durability",
     ["WorldMap.zoneLevels"]="地图 练级 区域等级 zone level",
     ["full.dfui.controlMarker"]="控制 变羊 恐惧 眩晕 受控 CC",
@@ -456,7 +461,7 @@ local topics={
         ["多功能条 3"]="侧边动作条",["多功能条 4"]="侧边动作条",
         ["动作信息"]="快捷键与宏",["宏文字"]="快捷键与宏",["文字设置"]="快捷键与宏",["宠物条"]="宠物与姿态",["变形条"]="宠物与姿态",
         Cooldowns="冷却数字",RangeIndicator="距离提示",ComboPoints="连击点"},
-    [8]={Bags="背包按钮",["物品窗口"]="背包与银行",["背包与银行"]="背包与银行",["物品提示"]="物品提示",Items="交易与商人"},
+    [8]={Bags="背包按钮",["物品窗口"]="背包与银行",["背包与银行"]="背包与银行",["物品提示"]="物品提示",Items="交易与商人",Merchant="交易与商人",TradeSkill="交易与商人"},
     [9]={Cast="施法条",TargetCast="施法条",Nameplates="姓名板",Ui="姓名板"},
     [10]={Chat="聊天窗口",["时间戳"]="时间戳",["聊天交互"]="输入与交互",["网址与链接"]="网址与链接"},
     [11]={["GUI-Dragonflight"]="设置窗口",Ui="镜头与外观",Social="镜头与外观",Errors="错误与警报",["错误与警报"]="错误与警报",MacroTools="宏命令",
@@ -1267,6 +1272,10 @@ function S:ModeReason(m,k)
         elseif (k=="buffs" or k=="buffLayout") and not DFUI.Raid.buffIcons[1] then
             return "没有为你的职业预设增益",false
         end
+    end
+    if m=="Auras" and string.find(k,"^watch") then
+        if DFUI:GetTempDB("Auras","buffBarMode")~="Buff Bar" then return "请先选择「独立增益栏」","Auras.buffBarMode" end
+        if not DFUI:GetTempDB("Auras","buffBarShowBuffs") then return "请先开启显示增益","Auras.buffBarShowBuffs" end
     end
     if m=="Auras" and k~="buffBarMode" and string.find(k,"^buffBar")
         and DFUI:GetTempDB("Auras","buffBarMode")~="Buff Bar" then

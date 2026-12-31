@@ -503,6 +503,15 @@ function P:Cast(mode)
         -- text deliberately offset beyond either edge.
         if d.showTime then extent=math.max(extent,2*math.abs(x+right),2*math.abs(x+right-reserve)) end
         if d.showSpell then extent=math.max(extent,2*math.abs(x+start),2*math.abs(x+stop)) end
+        if d.showPushback and d.showTime and mode==1 then
+            local width=math.ceil(DFUI.MeasureWidth("+0.5",time))+3
+            local limit=d.showSpell and math.max(start,0)+2*size+6 or 3
+            if right<=w and right-reserve-width-6>=limit then
+                plainText("+0.5",x+right-width,y,width,size+3,size,font,"RIGHT"):SetTextColor(unpack(Type.red))
+                right=right-width-5
+                stop=right-reserve-6
+            end
+        end
         place(time,x+right-reserve,y,reserve,size+3)
         if not d.showTime then time:Hide() end
         if d.showSpell then plainText(title,x+start,y,stop-start,size+3,size,font,d.textAlign) end
@@ -942,6 +951,21 @@ function P:Unit(mode)
     if prefix=="buffBar" then
         if not a.enabled or a.buffBarMode=="Disabled" then return "独立增益栏已关闭" end
         if a.buffBarMode=="Default" then return "使用客户端默认增益栏" end
+        if string.find(key,"^watch") then
+            local title=DFUI.L(DFUI.defaults.Auras[key][7])
+            if a.watchBars or key~="watchBars" then
+                local function sample(y,empty)
+                    box(0,y,176,22,.04,.07,.1,1,"BACKGROUND")
+                    tile(1,y-1,20,20,icon(1))
+                    if not empty then box(23,y-2,96,18,.11,.37,.63,1,"BORDER") end
+                    text("×2",29,y,48,22,12)
+                    text(empty and "—" or "12.5",119,y,52,22,12)
+                end
+                sample(0,false)
+                if a.watchKeep then sample(-25,true) end
+            end
+            return title.."  ·  "..(a[key] and DFUI.L("开启") or DFUI.L("关闭"))
+        end
         local n=auraIcons(a,prefix)
         return "独立增益栏  ·  "..n.." 个图标"
     end

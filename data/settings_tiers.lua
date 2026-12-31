@@ -78,7 +78,8 @@ local tiers={
         full.nameplates.notargalpha full.nameplates.raidiconoffx full.nameplates.raidiconoffy
         full.nameplates.raidiconpos full.nameplates.raidiconsize full.nameplates.targetzoomval
         full.nameplates.vertical_offset full.nameplates.width]],
-    more=[[Assist.autoBag Assist.autoRelease Assist.autoStance Assist.autoUnlock Assist.guildCombatAlert
+    more=[[Cast.showPushback Auras.watchBars Auras.watchCombat Auras.watchKeep Merchant.bulkBuy TradeSkill.shareMaterials TradeSkill.craftProgress
+        Assist.autoBag Assist.autoRelease Assist.autoStance Assist.autoUnlock Assist.guildCombatAlert
         Assist.guildSimMode Assist.linkItemEnUS Assist.linkPfQuest Auras.buffBarSortOrder Auras.buffBarTimerFontSize
         Auras.buffBarTimerInside Auras.buffBarTimerStyle Auras.partyTimerFontSize Auras.partyTimerStyle
         Auras.petTimerFontSize Auras.petTimerStyle Auras.playerTimerFontSize Auras.playerTimerStyle

@@ -633,6 +633,8 @@ DFUI:NewMod("Gui-elem", 3, function()
         -- 格式: ["源模块名.分类名"] = {"目标模块名", 显示顺序}
         categoryOverride = {
             ["Ui.姓名板显隐"] = {"Nameplates", 1},
+            ["Merchant.物品与商人"] = {"Items", 4},
+            ["TradeSkill.专业技能"] = {"Items", 5},
             ["Auras.玩家"]  = {"Player", 6},
             ["Auras.目标"]  = {"Target", 6},
             ["Auras.宠物"]  = {"Mini", 6},

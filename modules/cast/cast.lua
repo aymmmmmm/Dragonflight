@@ -1,5 +1,6 @@
 DFUI:NewDefaults("Cast", {
     enabled = {true},
+    showPushback = {false,"checkbox",nil,nil,"施法条基础",16,"受击延迟","施法时累计显示受击增加的秒数，空间不足时隐藏。"},
     castDarkMode = {0, "slider", {0, 1, 0.1}, nil, "外观", 1, "调整深色模式强度", "读条填充颜色不变。攻击计时条使用相同的边框与底色。"},
     castColor = {{0.9, 0.9, 0.9}, "colour", nil, nil, "外观", 2, "更改施法条颜色", "读条填充颜色不变。攻击计时条使用相同的边框与底色。"},
     setFillDirection = {"left", "dropdown", {"left", "right", "center"}, nil, "施法条基础", 3, "设置填充方向", nil, nil},
@@ -170,6 +171,11 @@ local function newCastBar(sample)
         tt:SetJustifyH("RIGHT")
         tt:SetTextColor(self.config.textColorTime.r, self.config.textColorTime.g, self.config.textColorTime.b)
         self.timeText = tt
+        local extra=f:CreateFontString(nil,"OVERLAY")
+        extra:SetJustifyH("RIGHT")
+        extra:SetTextColor(unpack(DFUI.Typography.red))
+        extra:Hide()
+        f.pushback=extra
 
     end
 
@@ -248,6 +254,24 @@ local function newCastBar(sample)
     function Setup:LayoutText()
         local db = DFUI.tempDB.Cast
         local w,reserve,right,start,stop=DFUI.CastTextBounds(db,self.timeText,self._lastTimeStr)
+        local extra=self.frame.pushback
+        extra:Hide()
+        -- 先保留原倒计时及至少两个字的法术名，偏移过大时仅舍弃附加值。
+        if db.showPushback and db.showTime and self.delay and self.delay>=.05 then
+            local label=string.format("+%.1f",self.delay)
+            extra:SetFont(self.timeText:GetFont())
+            local width=math.ceil(DFUI.MeasureWidth(label,extra))+3
+            local limit=db.showSpell and math.max(start,0)+2*db.fontSize+6 or 3
+            if right<=w and right-reserve-width-6>=limit then
+                extra:ClearAllPoints()
+                extra:SetPoint("RIGHT",self.frame,"RIGHT",right-w,db.fontY)
+                extra:SetWidth(width)
+                extra:SetText(label)
+                extra:Show()
+                right=right-width-5
+                stop=right-reserve-6
+            end
+        end
         self.timeText:ClearAllPoints()
         self.timeText:SetPoint("RIGHT", self.frame, "RIGHT", right - w, db.fontY)
         self.timeText:SetWidth(reserve)
@@ -329,6 +353,10 @@ local function newCastBar(sample)
     end
 
     function Setup:ClearTime()
+        if self.delay then
+            self.delay=nil
+            self:LayoutText()
+        end
         if self._lastTimeStr then
             self.timeText:SetText("")
             self._lastTimeStr=nil
@@ -550,6 +578,10 @@ local function newCastBar(sample)
             s.startTime = s.startTime + delay / 1000
             s.maxValue = s.maxValue + delay / 1000
             s.mode = "delayed"
+            if not sample and DFUI.tempDB.Cast.showPushback then
+                self.delay=(self.delay or 0)+delay/1000
+                self:LayoutText()
+            end
 
         elseif event == "SPELLCAST_CHANNEL_START" then
             arg1=tonumber(arg1)
@@ -664,6 +696,10 @@ DFUI:NewMod("Cast", 1, function()
         end
     end
 
+    callbacks.showPushback = function(value)
+        if not value then Setup.delay=nil end
+        Setup:LayoutText()
+    end
     callbacks.showTime = function(value)
         if value then
             Setup.timeText:Show()

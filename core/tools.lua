@@ -136,7 +136,7 @@ local function reserve(boxes,f)
     box.l,box.b,box.r,box.t=l,b,r,t
     boxes[i],boxes.n=box,i
 end
-function DFUI.HUDReservations(boxes,profiler)
+function DFUI.HUDReservations(boxes,profiler,watch)
     boxes.n=0
     reserve(boxes,DFUIRaidFrame)
     reserve(boxes,DFUIPartyGrid)
@@ -162,7 +162,17 @@ function DFUI.HUDReservations(boxes,profiler)
     reserve(boxes,tracker) reserve(boxes,tracker and tracker.view)
     reserve(boxes,QuestTimerFrame)
     if DFUI.MapQuestCompat and DFUI.MapQuestCompat.Tracker then reserve(boxes,DFUI.MapQuestCompat.Tracker()) end
-    if profiler then reserve(boxes,DFUIWear) else reserve(boxes,DFUIProfiler) end
+    if profiler or watch then reserve(boxes,DFUIWear) end
+    if not profiler then reserve(boxes,DFUIProfiler) end
+    if watch then
+        reserve(boxes,DFUI_BuffBar_Debuffs) reserve(boxes,DFUI_BuffBar_Weapons)
+        reserve(boxes,DFUI_ProfessionFrame) reserve(boxes,MerchantFrame)
+        reserve(boxes,DFUI.recipeTrackerFrame) reserve(boxes,PetFrame) reserve(boxes,TargetofTargetFrame)
+        reserve(boxes,DFUI_MeterWindow1) reserve(boxes,DFUI_MeterWindow2)
+        reserve(boxes,MultiBarBottomLeft) reserve(boxes,MultiBarBottomRight)
+        reserve(boxes,DFUI.targetCastbar)
+        for i=1,4 do reserve(boxes,_G["PartyMemberFrame"..i]) end
+    end
 end
 function DFUI.HUDFree(boxes,x,y,w,h,sw,sh,pad)
     if x<pad or x+w>sw-pad or y<pad or y+h>sh-pad then return false end
