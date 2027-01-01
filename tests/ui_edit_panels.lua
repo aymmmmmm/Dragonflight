@@ -103,15 +103,24 @@ DFUI.ChatDock.HUDMetrics=function() return {scale=1,left=2,top=3,bottom=6,extraW
 local start=table.getn(frames)
 run("Frames")
 event="PLAYER_ENTERING_WORLD" fire(frames[start+1],"OnEvent") event=nil
--- A client with the addon already loaded may not discover new media
--- until restart. Keep the original small arrows as a fallback.
+-- An already running game may not index the new BLP before a full restart.
 do
     local bind=DFUI.TrySetTexture
     DFUI.TrySetTexture=function() return false end
     local left,right=DFUI.gui.SettingsSkin.Steppers(frame(nil),frame(nil),true)
-    DFUI.TrySetTexture=bind
     assert(string.find(left.normal.path,"less$") and string.find(right.normal.path,"more$"))
     assert(left.normal.h==19 and right.normal.h==18)
+    DFUI.TrySetTexture=function() error("settings must keep the standard slider glyphs") end
+    left,right=DFUI.gui.SettingsSkin.Steppers(frame(nil),frame(nil))
+    DFUI.TrySetTexture=bind
+    assert(string.find(left.normal.path,"less$") and string.find(right.normal.path,"more$"))
+    assert(left.normal.w==11 and right.normal.w==9 and right.normal.h==19)
+end
+local function checkArrow(step,u,id)
+    local t=step.normal
+    assert(string.find(t.path,"\\settings\\hud-step-arrows.blp",1,true),id)
+    assert(t.w==20 and t.h==20 and t.uv[1]==u and t.uv[2]==u+.5,id)
+    assert(t.uv[3]==0 and t.uv[4]==1,id)
 end
 local function checkColumns(row,id)
     local left,right,label=row.less,row.more,row.label
@@ -125,11 +134,8 @@ local function checkColumns(row,id)
     assert(row.value.x==start and row.value.x+row.value.w==right.x,id)
     assert(row.readout.x==row.value.x and row.readout.w==row.value.w,id)
     assert(row.value.justification==(row.slider:IsShown() and "RIGHT" or "CENTER"),id)
-    for i,step in ipairs({left,right}) do
-        local t=step.normal
-        assert(string.find(t.path,"hud-chevron.tga",1,true) and t.w==20 and t.h==20,id)
-        assert(t.uv[1]==i-1 and t.uv[2]==2-i and t.uv[3]==0 and t.uv[4]==1,id)
-    end
+    checkArrow(left,0,id)
+    checkArrow(right,.5,id)
 end
 local function open(id)
     I:Open("editor")
@@ -854,8 +860,8 @@ for _,resolution in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440}}) do
         local a,p=open("PlateSample")
         checkGeometry(a,p)
         assert(E.platePreview.panel:IsShown() and a.w>0 and a.h>0)
-        assert(string.find(E.gridLess.normal.path,"hud-chevron.tga",1,true))
-        assert(E.gridLess.normal.uv[1]==0 and E.gridMore.normal.uv[1]==1)
+        checkArrow(E.gridLess,0,"grid less")
+        checkArrow(E.gridMore,.5,"grid more")
         local tool=E.toolRect
         assert(tool.x>=a.x+a.w or tool.x+tool.w<=a.x or tool.y>=a.y+a.h or tool.y+tool.h<=a.y,"tools cover plate")
         I:Close()

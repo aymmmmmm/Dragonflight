@@ -3686,7 +3686,7 @@ media/tex/gui/settings/header1.tga
 media/tex/gui/settings/header2.tga
 media/tex/gui/settings/header3.tga
 media/tex/gui/settings/hover.tga
-media/tex/gui/settings/hud-chevron.tga
+media/tex/gui/settings/hud-step-arrows.blp
 media/tex/gui/settings/inner-fill.tga
 media/tex/gui/settings/inner-left.tga
 media/tex/gui/settings/inner-right.tga

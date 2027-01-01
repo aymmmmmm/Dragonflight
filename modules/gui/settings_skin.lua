@@ -553,28 +553,33 @@ function skin.Steppers(row,input,hud)
         b:SetWidth(18) b:SetHeight(26)
         b:SetPoint(point,input,relative,0,0)
         local t=b:CreateTexture(nil,"ARTWORK")
-        -- One high-resolution glyph, mirrored inside identical hit areas.
-        local face=art.."hud-chevron.tga"
+        -- CommonIcons has separate 256px back/forward arrows. Keep the slider
+        -- glyphs for settings and for clients that have not indexed the new BLP.
+        local face=art.."hud-step-arrows.blp"
         local hd=hud and DFUI.TrySetTexture(t,face)
-        if not hd then t:SetTexture(art..name) end
+        if not hd then
+            face=art..name
+            t:SetTexture(face)
+        end
         b:SetNormalTexture(t)
         t:ClearAllPoints()
         t:SetPoint("CENTER",b,"CENTER",0,0)
+        local u=delta<0 and 0 or .5
         if hd then
-            local u=delta>0 and 1 or 0
             t:SetWidth(20) t:SetHeight(20)
-            t:SetTexCoord(u,1-u,0,1)
+            t:SetTexCoord(u,u+.5,0,1)
+        else
+            t:SetWidth(delta<0 and 11 or 9)
+            t:SetHeight(hud and delta>0 and 18 or 19)
+        end
+        if hud then
             local hi=b:CreateTexture(nil,"HIGHLIGHT")
             hi:SetTexture(face)
             b:SetHighlightTexture(hi,"ADD")
             hi:ClearAllPoints()
             hi:SetAllPoints(t)
-            hi:SetTexCoord(u,1-u,0,1)
+            if hd then hi:SetTexCoord(u,u+.5,0,1) end
             hi:SetAlpha(.36)
-        else
-            t:SetWidth(delta<0 and 11 or 9)
-            t:SetHeight(hud and delta>0 and 18 or 19)
-            if hud then b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square") end
         end
         b:SetScript("OnClick",function() if not b.dfBlocked then input:StepValue(delta) end end)
         return b

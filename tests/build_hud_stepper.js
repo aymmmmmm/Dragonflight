@@ -1,44 +1,60 @@
-// node tests/build_hud_stepper.js [--check] from the addon root.
-// One analytic chevron. Mirror U for the right button. The distance ramps
-// use HUD units so the edge is still antialiased when sampled without mipmaps.
-const fs = require("fs");
-const assert = require("assert");
-const path = require("path");
-const file = path.join(__dirname, "../media/tex/gui/settings/hud-chevron.tga");
-const side = 128;
-const bytes = Buffer.alloc(18 + side*side*4);
-bytes[2] = 2;
-bytes.writeUInt16LE(side,12);
-bytes.writeUInt16LE(side,14);
-bytes[16] = 32;
-bytes[17] = 40;
-
-const clamp = x => Math.min(1, Math.max(0,x));
-function smooth(x) {
-    const t=clamp(x);
-    return t*t*(3-2*t);
-}
-function distance(x,y) {
-    // Two 45-degree strokes with a continuous rounded join and round caps.
-    x-=6.45;
-    y=Math.abs(y-10);
-    const t=Math.min(7.1, Math.max(0,(x+y)*.5));
-    return Math.hypot(x-t,y-t);
-}
-for (let j=0;j<side;j++) for (let i=0;i<side;i++) {
-    const x=(i+.5)*20/side, y=(j+.5)*20/side;
-    const d=distance(x,y);
-    const face=smooth((1.99-d)/1.06);
-    const shade=.85*smooth((2.8-distance(x,y-.55))/1.3);
-    const alpha=face+shade*(1-face);
-    const relief=distance(x,y+.42)-distance(x,y-.42);
-    const value=224-3.5*(y-3)+29*relief;
-    const k=18+4*(i+j*side);
-    for (let ch=0;ch<3;ch++) {
-        const color=Math.min(255,value+[-19,-5,6][ch]);
-        bytes[k+ch]=Math.round(alpha ? (face*color+10*shade*(1-face))/alpha : 10);
+// Dragonflight 10.1.0.50000, CommonIcons. Copy both members at native
+// resolution and use the project's BLP mip builder for small UI sizes.
+// node tests/build_hud_stepper.js --check verifies the complete shipped file.
+const fs = require('fs')
+const path = require('path')
+const assert = require('assert')
+const {execFileSync} = require('child_process')
+const root = path.resolve(__dirname, '../../../..')
+const ref = path.join(root, '_references/dragonflight_ui')
+const source = path.join(ref, '_wtl_extract/interface/common/commonicons.blp')
+const name = 'hud-step-arrows'
+const target = path.resolve(__dirname, '../media/tex/gui/settings', name+'.blp')
+const members = fs.readFileSync(path.join(ref, 'db2_csv/UiTextureAtlasMember.csv'), 'utf8')
+  .split(/\r?\n/).map(line=>line.split(','))
+const hash = require('crypto').createHash('sha256').update(fs.readFileSync(source)).digest('hex')
+assert.strictEqual(hash, '66011c1f92b22780ba67c3ee1891e2dbc18e964394f5d87a6d7a4a3097193e3c')
+const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'dfui-hud-arrows-'))
+console.log('ISOLATED',dir)
+const atlas = path.join(dir,'commonicons.tga')
+const packed = path.join(dir,name+'.tga')
+const output = path.join(dir,name+'.blp')
+try {
+  execFileSync(path.join(root,'_tools/blp_to_tga.exe'),[source,atlas])
+  const src=fs.readFileSync(atlas)
+  assert(src[2]===2 && src[16]===32 && src[17]===40)
+  const width=src.readUInt16LE(12)
+  const page=Buffer.alloc(18+512*256*4)
+  src.copy(page,0,0,18)
+  page.writeUInt16LE(512,12)
+  page.writeUInt16LE(256,14)
+  for (const [side,member,id] of [[0,'common-icon-backarrow',10062],[1,'common-icon-forwardarrow',10100]]) {
+    const row=members.find(r=>r[0]===member && Number(r[1])===id)
+    const [sheet,x,right,y,bottom]=row.slice(2,7).map(Number)
+    assert(sheet===1563 && right-x===256 && bottom-y===256 && right<=width && bottom<=src.readUInt16LE(14))
+    for(let j=0;j<256;j++) {
+      const start=18+4*((y+j)*width+x)
+      const dest=18+4*(j*512+side*256)
+      assert.strictEqual(src.copy(page,dest,start,start+1024),1024)
     }
-    bytes[k+3]=Math.round(255*alpha);
+  }
+  fs.writeFileSync(packed,page)
+  execFileSync(process.execPath,[path.join(root,'_tools/tga_to_blp2_argb_mips.js'),'--verify',packed])
+  const data=fs.readFileSync(output)
+  assert(data.toString('ascii',0,4)==='BLP2' && data[8]===3 && data[11]===1)
+  assert(data.readUInt32LE(12)===512 && data.readUInt32LE(16)===256)
+  let offset=data.readUInt32LE(20)
+  assert(data.subarray(offset,offset+512*256*4).equals(page.subarray(18)))
+  for(let i=0;i<10;i++){
+    const length=(512>>i)*Math.max(1,256>>i)*4
+    assert(data.readUInt32LE(20+4*i)===offset && data.readUInt32LE(84+4*i)===length)
+    offset+=length
+  }
+  assert.strictEqual(offset,data.length)
+  if (process.argv.includes('--check')) assert(fs.readFileSync(target).equals(data),'stale HUD arrow texture')
+  else fs.writeFileSync(target,data)
+  console.log('PASS: both native 256x256 Dragonflight arrow members, all 10 mip levels')
+} finally {
+  for (const file of [atlas,packed,output]) if(fs.existsSync(file)) fs.unlinkSync(file)
+  fs.rmdirSync(dir)
 }
-if (process.argv.includes("--check")) assert.deepStrictEqual(fs.readFileSync(file),bytes);
-else fs.writeFileSync(file,bytes);
