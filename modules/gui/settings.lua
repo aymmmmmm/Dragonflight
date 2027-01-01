@@ -1017,6 +1017,7 @@ task("敌方血条 敌方姓名板","full.nameplates.showhostile")
 task("玩家框体大小 自己头像 玩家头像大小 人物头像大小 自己头像大小 玩家血条大小 自己血条大小","Player.frameScale")
 task("目标框体大小 目标头像大小 目标血条大小","Target.frameScale")
 task("小队头像 小队头像大小 队伍头像大小 小队血条 小队血条大小","Mini.partyFrameScale Raid.partyMode")
+task("队友血条太小","Mini.partyFrameScale Raid.width Raid.height Raid.scale")
 task("宠物头像 宠物头像大小 宠物血条 宠物血条大小","Mini.petFrameScale")
 task("焦点框体大小 焦点头像 焦点头像大小 焦点框架大小","Focus.focusFrameScale")
 task("目标的目标 目标的目标大小","Mini.totFrameScale Tooltip.showTargetTarget")
@@ -1055,6 +1056,7 @@ task("施法条高度 读条高度","Cast.barHeight")
 task("施法条大小 读条大小 读条长度","Cast.barWidth Cast.barHeight")
 task("目标读条 目标施法条","TargetCast.showBar")
 task("怪物读条 敌人读条 怪物施法条","Nameplates.castbar full.nameplates.showcastbar TargetCast.showBar")
+task("怪物读条太小","full.nameplates.heightcast TargetCast.showBar")
 task("团队框体宽度 团框宽度","Raid.width")
 task("只看能驱散 只显示可驱散 可驱散","Raid.dispel")
 task("宏增强 宏命令","MacroTools.commands")
@@ -1085,6 +1087,9 @@ task("聊天时间颜色","Chat.chatTimestampColor")
 task("聊天时间格式","Chat.timestampFormat")
 task("聊天时间 聊天时间戳 时间戳","Chat.chatTimestamps Chat.timestampFormat Chat.timestampBrackets Chat.chatTimestampColor")
 task("聊天记录 聊天历史","Chat.history")
+task("聊天字体","Chat.largeChat")
+task("字太小","GUI-Dragonflight.guiFontScale Chat.largeChat Player.healthSize Target.healthSize")
+task("自动攻击","Assist.autoAttack full.dfui.rightAttack")
 task("小地图大小 小地图缩放","Map.mapSize")
 task("地图坐标 大地图坐标 世界地图坐标","WorldMap.coordinates")
 task("地图时间 小地图时间","Map.mapTime Map.timeFormat12h")
@@ -1195,6 +1200,32 @@ local function appearanceResult(workspace,query)
         end
     end
 end
+-- Search-only destinations stay out of the home shortcut grid and saved settings.
+local setupLink={id="open.setup",action="setup"}
+local undoLink={id="open.recent",action="recent"}
+local scaleLink={id="open.uiScale",action="uiScale"}
+local partyLink={id="open.partyGrid",action="partyGrid",title="小队框体（团队样式）"}
+local function partyGridActive()
+    return DFUI:GetTempDB("Raid","enabled") and not DFUI:GetTempDB("Raid","collapsed")
+        and DFUI.Tweaks:LiveOption(51)
+end
+local function navigationResult(w,query)
+    if not (w and w.v2) then return end
+    local k=DFUI.Presets
+    if k and k.Open and (query=="安装向导" or query==compactLabel(k.L("安装向导"))) then
+        setupLink.title=k.L("安装向导")
+        return setupLink
+    end
+    if k and (query=="撤销" or query==compactLabel(k.L("撤销"))) then
+        undoLink.title=k.L("最近修改").." · "..k.L("撤销")
+        return undoLink
+    end
+    local scale=UI_SCALE or "界面缩放"
+    if query=="界面缩放" or query==compactLabel(scale) then
+        scaleLink.title=L("系统").." · "..scale
+        return scaleLink
+    end
+end
 function S:Find(query)
     self:PrepareFilter()
     query=topicQuery(query)
@@ -1204,10 +1235,31 @@ function S:Find(query)
     local compact=table.concat(words,"")
     local joined=spoken(compact)
     local order=taskOrder(compact) or (joined~=compact and taskOrder(joined))
+    local unfiltered=compact~="" and not self.changed and not self.recent and not self.pendingOnly
+    local w=self.base.workspace
+    local destination=compact~="" and navigationResult(w,compact)
+    -- An instruction to undo must not find descriptions such as "无法撤销".
+    if destination==undoLink then return unfiltered and {undoLink} or {} end
     local prefix=string.find(phrase,"^[%a%d_%-]+%.$")
     local priority
     if order and order["Nameplates.castbar"] and DFUI.Plates.active then
         priority="full.nameplates.showcastbar"
+    elseif order==tasks["怪物读条太小"] then
+        -- Without the HUD editor the target switch only changes visibility.
+        local height=self.entries["full.nameplates.heightcast"]
+        if not (w and w.HUDTarget and w:HUDTarget("TargetCast.showBar")) then
+            order={["full.nameplates.heightcast"]=1}
+        elseif not height or not self:CanEditPlate(height) then
+            priority="TargetCast.showBar"
+        end
+    elseif order==tasks["队友血条太小"] then
+        local raid=GetNumRaidMembers and GetNumRaidMembers()>0
+        local grid=partyGridActive()
+        if raid or grid then order=tasks["团队框体大小"] end
+        if not raid and grid and DFUIPartyGrid and w and w.hudTargets
+            and DFUI.Interaction and DFUI.Interaction.OpenAt then
+            destination=partyLink
+        end
     end
     for _,r in pairs(self.entries) do
         self:Describe(r)
@@ -1242,7 +1294,7 @@ function S:Find(query)
         end
     end
     -- Prefer the daily control on a named search. Keep management, key and change queries intact.
-    if compact~="" and not prefix and not self.changed and not self.recent and not self.pendingOnly then
+    if unfiltered and not prefix then
         local daily={}
         for _,r in ipairs(found) do
             if r.k and mainSwitch[r.m]==r.k and (r.taskPosition or r.lower==phrase) then daily[r.m]=true end
@@ -1265,8 +1317,8 @@ function S:Find(query)
         if (a.listOrder or 0)~=(b.listOrder or 0) then return (a.listOrder or 0)<(b.listOrder or 0) end
         return a.id<b.id
     end)
-    if compact~="" and not self.changed and not self.recent and not self.pendingOnly then
-        local destination=skillResult(compact) or appearanceResult(self.base.workspace,compact)
+    if unfiltered then
+        destination=destination or skillResult(compact) or appearanceResult(w,compact)
         if destination then table.insert(found,1,destination) end
         for i=table.getn(interactions),1,-1 do
             local r=interactions[i]
@@ -1300,8 +1352,7 @@ end
 -- 小队由团队框体显示、原小队框隐藏时，原小队框的设置没有可见效果。
 local partyKeys={partyFrameScale=true,noPartyPercent=true,miniPartyTextMaxShow=true}
 local function raidShowsParty()
-    return DFUI:GetTempDB("Raid","enabled") and not DFUI:GetTempDB("Raid","collapsed")
-        and DFUI.Tweaks:LiveOption(51) and DFUI.Tweaks:LiveOption(59)
+    return partyGridActive() and DFUI.Tweaks:LiveOption(59)
 end
 
 -- Only these modes make editing the underlying field meaningless.
@@ -1775,6 +1826,17 @@ end
 
 function S:Jump(r)
     if not r then return end
+    if r==setupLink then
+        self.edit:ClearFocus()
+        return DFUI.Presets:Open("welcome")
+    elseif r==undoLink then
+        local w=self.base.workspace
+        w:OpenFromResults("概览")
+        self.base:SyncScrollRange(w.recentTop)
+        return
+    elseif r==partyLink then
+        return DFUI.Interaction:OpenAt(DFUIPartyGrid)
+    end
     if r.action=="skillAlerts" then
         if self.edit then self.edit:ClearFocus() end
         return DFUI.SkillAlerts:Options()
@@ -1973,9 +2035,7 @@ function S:Draw()
     if n==0 then
         local message="未找到符合条件的设置"
         local query=string.gsub(topicQuery(self.edit:GetText()),"%s+","")
-        if query=="聊天字体" or query=="聊天字号" or query=="聊天字体大小" then
-            message="DFUI 可调整聊天文字描边，未提供聊天字体或字号设置。"
-        elseif (ownershipQuery(topicQuery(query)))
+        if (ownershipQuery(topicQuery(query)))
             and not self.changed and not self.recent and not self.pendingOnly then
             message="未检测到由其他插件接管的设置。"
         elseif query=="小地图坐标" then

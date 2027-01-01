@@ -1621,7 +1621,7 @@ function W:Results(keep,offset,reveal)
     if DFUI_CUR_PROFILE.__simple and not self.sheet then
         local plate,target
         for _,r in ipairs(S.results) do
-            if r.id=="Nameplates.castbar" or r.id=="full.nameplates.showcastbar" then plate=true
+            if r.id=="Nameplates.castbar" or r.id=="full.nameplates.showcastbar" or r.id=="full.nameplates.heightcast" then plate=true
             elseif r.id=="TargetCast.showBar" then target=true
             else plate,target=nil,nil break end
         end

@@ -272,7 +272,14 @@ local link=W.restLines.edit
 assert(string.find(link.row.text:GetText(),S:Title(S.entries[link.first]),1,true))
 click(link.row.open)
 assert(W.expandedPage=="动作条" and W.rows[link.first]:IsShown())
-click(W.visible[1].open)
+-- The skill alert manager can precede the expanded settings section.
+local collapse
+for _,row in ipairs(W.visible) do
+    if row.button and row.button:IsShown() and row.button.text:GetText()==DFUI.Presets.L("收起高级") then
+        collapse=row.open
+    end
+end
+click(assert(collapse,"missing collapse action"))
 assert(W.basicPage)
 W:Open("概览")
 assert(W.binding:IsShown() and not W.back:IsShown())

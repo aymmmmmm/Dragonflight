@@ -788,7 +788,7 @@ do
     S:Open("小地图坐标")
     assert(S.empty:IsShown() and string.find(S.empty:GetText(),"世界地图",1,true))
     S:Open("聊天字体")
-    assert(S.empty:IsShown() and string.find(S.empty:GetText(),"描边",1,true))
+    assert(not S.empty:IsShown() and S.rows[1].entry.id=="Chat.largeChat")
     local right=0
     for _,b in ipairs(S.quickButtons) do
         assert(b.x>=right and b.x+b.w<S.panel.w)

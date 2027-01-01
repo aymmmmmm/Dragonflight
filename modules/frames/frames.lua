@@ -488,6 +488,30 @@ function I:ReturnSettings(interrupted)
         s.edit:ClearFocus()
     end
 end
+local function openUIScale()
+    if not OptionsFrame or not ShowUIPanel then
+        I:Say("该功能未加载，请检查客户端加载日志。")
+        return
+    end
+    leaveSettings()
+    ShowUIPanel(OptionsFrame)
+    -- Older clients expose the scale slider directly. The category-based
+    -- options panel uses the same (category, option) pair as its own search.
+    if not (OptionsFrame:IsShown() and GameOptions and OptionsListButton_OnClick) then return end
+    for category,group in ipairs(GameOptions) do
+        for index,option in ipairs(group.options or {}) do
+            if option.name=="UI_SCALE" then
+                if OptionsFrameCategoryListScrollFrame then
+                    OptionsFrameCategoryListScrollFrame:SetVerticalScroll(0)
+                    if OptionsFrame_UpdateCategories then OptionsFrame_UpdateCategories() end
+                end
+                if OptionsFrameContentScrollFrame then OptionsFrameContentScrollFrame:SetVerticalScroll(0) end
+                OptionsListButton_OnClick(category,index)
+                return
+            end
+        end
+    end
+end
 function I:Open(kind,button,choices)
     if DFUI.SkillAlerts and DFUI.SkillAlerts.moving and not self.mode then self:Say("请先保存或取消当前更改。") return end
     if self.mode then self:Say("请先保存或取消当前更改。") return end
@@ -499,6 +523,7 @@ function I:Open(kind,button,choices)
         self:Say("法术书底部可以锁定或解锁动作条。")
         return
     end
+    if kind=="uiScale" then return openUIScale() end
     if kind=="native" then
         leaveSettings()
         KeyBindingFrame_LoadUI()

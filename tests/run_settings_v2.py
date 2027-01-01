@@ -74,6 +74,7 @@ def main():
                              (itertools.product(LANGS,FONTS) if args.matrix else [('zhCN','1.0')]))
             cases.extend(('ui_installer_cards', lang, '1.0', 'all') for lang in LANGS)
             cases.extend(('ui_home_search', lang, '1.0', 'all') for lang in LANGS)
+            cases.extend(('ui_search_intents', lang, '1.0', 'all') for lang in LANGS)
             for name in ('ui_control_polish','ui_page_polish'):
                 cases.extend((name, lang, '1.0', 'all') for lang in LANGS)
             cases.extend(('ui_setting_hints', lang, font, 'all')
