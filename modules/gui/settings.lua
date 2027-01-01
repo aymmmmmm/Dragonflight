@@ -1134,6 +1134,18 @@ local mainSwitch={TargetCast="showBar",ItemCompare="enableItemCompare",MacroTool
     Cooldowns="showText"}
 -- Global controls have no individual persistent settings records. Like the
 -- editor shortcuts they appear only on a named, unfiltered search.
+local skillLink={id="open.skillAlerts",action="skillAlerts",topic="快捷操作",path="动作条"}
+local function skillResult(query)
+    local alerts=DFUI.SkillAlerts
+    if not (alerts and alerts.L and alerts.Options) then return end
+    local t=alerts.L
+    if query=="dfalerts" or query=="/dfalerts" or query=="技能提醒" or query=="冷却管理器"
+        or query=="冷却设置" or query=="高级冷却设置" or query==compactLabel(t.title)
+        or query==compactLabel(t.manager) or query==compactLabel(t.settings) or query==compactLabel(t.advanced) then
+        skillLink.title=t.title.." · "..t.manager
+        return skillLink
+    end
+end
 local appearanceLinks={}
 local function appearanceResult(workspace,query)
     local page=DFUI.gui.GlobalLook
@@ -1228,7 +1240,7 @@ function S:Find(query)
         return a.id<b.id
     end)
     if compact~="" and not self.changed and not self.recent and not self.pendingOnly then
-        local destination=appearanceResult(self.base.workspace,compact)
+        local destination=skillResult(compact) or appearanceResult(self.base.workspace,compact)
         if destination then table.insert(found,1,destination) end
         for i=table.getn(interactions),1,-1 do
             local r=interactions[i]
@@ -1737,6 +1749,10 @@ end
 
 function S:Jump(r)
     if not r then return end
+    if r.action=="skillAlerts" then
+        if self.edit then self.edit:ClearFocus() end
+        return DFUI.SkillAlerts:Options()
+    end
     if r.action=="appearance" then
         local w=self.base.workspace
         w.locating=true

@@ -1554,9 +1554,13 @@ local function buildAuras(roots)
         end
 
         local seen=showTimer and {}
+        local alerts=DFUI.SkillAlerts
+        local team=partyIndex[data.unit] and alerts and alerts.teamRules and {}
         for i = 1, 16 do
             local texture = UnitBuff(data.unit, i)
-            if texture then
+            local rule=team and alerts:TeamRule(data.unit,i,texture)
+            if texture and not (rule and rule.hidden) then
+                if rule then team[i]=rule end
                 local key=showTimer and NormalizeTexture(texture)
                 local id=key and texToSpell[key]
                 local other=seen and seen[key]
@@ -1688,6 +1692,7 @@ local function buildAuras(roots)
         if visible > 0 then
             LayoutAuras(data.buffs, anchor, anchorPoint, relPoint, xOff, yOff, growRight, iconSize, iconSpacing, perRow, nil, hud)
         end
+        if team or data.skillPresent then alerts:DrawTeam(data,data.buffs,team,guid or UnitName(data.unit)) end
         return visible
     end
 

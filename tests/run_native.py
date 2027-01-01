@@ -174,7 +174,7 @@ with tempfile.TemporaryDirectory(prefix='dfui-offline-') as temp:
     ui_suites.extend(Path('tests/plate_'+name+'.lua') for name in ('settings','integration','native','render','combat'))
     # Suites share fixtures (e.g. fix2_core reads the v2 settings widget setup).
     fixtures = sorted(p.relative_to(root) for p in (root/'tests').glob('*.lua'))
-    for src in fix_files+[fix_toc]+fixtures+[Path('docs/native-acceptance.md'),toc.relative_to(root)]:
+    for src in fix_files+[fix_toc,Path("Bindings.xml")]+fixtures+[Path('docs/native-acceptance.md'),toc.relative_to(root)]:
         dest=addon/src
         dest.parent.mkdir(parents=True,exist_ok=True)
         shutil.copyfile(root/src,dest)

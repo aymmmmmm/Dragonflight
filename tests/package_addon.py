@@ -11,13 +11,15 @@ from texture_sizes import check_texture_sizes
 
 # Keep the offline guide and its linked pages in the verified archive.
 PLAYER_DOCS = ("docs/changes-2.2.md", "docs/settings-guide.md", "docs/p1-presets.md", "docs/upgrade.md",
-               "docs/motion.md")
+               "docs/motion.md", "docs/skill-alerts.md", "docs/skill-alerts-limitations.md",
+               "docs/skill-alerts-source-audit.md")
 
 
 def runtime_media(root):
     # The original, pre-conversion artwork is not loaded by the addon.
     return {p.relative_to(root).as_posix() for p in (root/"media").rglob("*")
-            if p.is_file() and p.suffix.lower() in {".ttf", ".tga", ".blp", ".png"}
+            if p.is_file() and (p.suffix.lower() in {".ttf", ".tga", ".blp", ".png"}
+                                or (p.suffix.lower()==".mp3" and (root/"media/sound/skill") in p.parents))
             and not {"_origtga", "_orig512"}.intersection(p.parts)}
 
 
@@ -31,7 +33,7 @@ def contents(root):
                if line.strip() and not line.lstrip().startswith("#")]
     if not scripts or any(not x.lower().endswith((".lua", ".xml")) for x in scripts):
         raise ValueError("Check Dragonflight.toc")
-    files = scripts + sorted(media) + ["Dragonflight.toc", "Dragonflight-Fix.toc", "core/fix.lua", "README.md",
+    files = scripts + sorted(media) + ["Bindings.xml", "Dragonflight.toc", "Dragonflight-Fix.toc", "core/fix.lua", "README.md",
         "licenses/PlateLabels.txt", "licenses/ShaguPlates.txt", "licenses/ShaguTweaks.txt", "licenses/ShaguTweaks-extras.txt"]
     files.extend(PLAYER_DOCS)
     if len(files) != len({x.casefold() for x in files}):

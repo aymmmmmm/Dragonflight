@@ -14,6 +14,8 @@ local labels={
 local names=labels[GetLocale()] or labels.enUS
 local reactive,ground={},{}
 for i=1,7 do reactive[names[i]]=true end
+-- Spanish clients use both Babble's Ultrapoder and the later Abrumar.
+if GetLocale()=="esES" then reactive["Abrumar"]=true end
 for i=10,16 do ground[names[i]]=true end
 if GetLocale()=="zhCN" then ground["烈焰冲击"]=true end
 
@@ -73,6 +75,28 @@ end
 
 M.preview.cast,M.preview.result,M.preview.proc,M.preview.reticle=cast,result,proc,reticle
 
+-- The independent tracker also needs the same direct-spell identity check.
+function M.inspectSpellButton(btn,scan)
+    local slot=ActionButton_GetPagedID(btn)
+    if not slot or slot<=0 or not HasAction(slot) or IsConsumableAction(slot) then return end
+    local macro=GetActionText(slot)
+    if macro and macro~="" then return end
+    local icon=GetActionTexture(slot)
+    if not icon then return end
+    scan:SetAction(slot)
+    local name,rank=scan:GetLine(1)
+    if not name or name=="" then return end
+    local id,book=DFUI_Libs.libspell:GetSpellIndex(name,rank)
+    if id and GetSpellTexture(id,book)==icon then
+        local _,_,prefix,digits=string.find(rank or "","^(.-)(%d+)$")
+        return {btn=btn,slot=slot,name=name,icon=icon,prefix=prefix,rank=tonumber(digits),bookSlot=id}
+    end
+end
+function M.reactiveSpell(name,shadow)
+    return reactive[name] or name==names[9] and shadow
+end
+M.shadowTrance=names[8]
+
 N:Login(function()
     if not DFUI.tempDB.Bars.enabled then return end
     local scan=DFUI_Libs.libtipscan:GetScanner("motion")
@@ -80,20 +104,7 @@ N:Login(function()
     local current,aim,shadow,request
     local triggers={}
     local function inspect(btn)
-        local slot=ActionButton_GetPagedID(btn)
-        if not slot or slot<=0 or not HasAction(slot) or IsConsumableAction(slot) then return end
-        local macro=GetActionText(slot)
-        if macro and macro~="" then return end
-        local icon=GetActionTexture(slot)
-        if not icon then return end
-        scan:SetAction(slot)
-        local name,rank=scan:GetLine(1)
-        if not name or name=="" then return end
-        local id,book=DFUI_Libs.libspell:GetSpellIndex(name,rank)
-        if id and GetSpellTexture(id,book)==icon then
-            local _,_,prefix,digits=string.find(rank or "","^(.-)(%d+)$")
-            return {btn=btn,slot=slot,name=name,icon=icon,prefix=prefix,rank=tonumber(digits)}
-        end
+        return M.inspectSpellButton(btn,scan)
     end
     local function find(name,slot)
         local found
@@ -108,7 +119,7 @@ N:Login(function()
     end
     local function light(a)
         local on=M.enabled and a.btn:IsVisible() and IsUsableAction(a.slot)
-            and (reactive[a.name] or a.name==names[9] and shadow)
+            and M.reactiveSpell(a.name,shadow)
         if on and not a.lit then M.play(a.btn,"proc",nil,proc,a,unlight)
         elseif not on and a.lit then M.stop(a.btn,"proc") end
         a.lit=on

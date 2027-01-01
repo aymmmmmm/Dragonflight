@@ -29,4 +29,10 @@
     <Binding name="DFUI_HOVER_ALT">
         if SlashCmdList.DFUICAST then SlashCmdList.DFUICAST("alt") end
     </Binding>
+    <Binding name="DFUI_SKILL_SETTINGS" header="DFUI_SKILL">
+        if DFUI and DFUI.SkillAlerts and DFUI.SkillAlerts.db then DFUI.SkillAlerts:Open() end
+    </Binding>
+    <Binding name="DFUI_SKILL_TOGGLE">
+        if DFUI and DFUI.SkillAlerts and DFUI.SkillAlerts.ToggleShortcut then DFUI.SkillAlerts:ToggleShortcut() end
+    </Binding>
 </Bindings>

@@ -3,6 +3,7 @@
 local M={enabled=true}
 DFUI.Motion=M
 local root=DFUI:GetInfoOrCons("tex").."motion\\"
+M.edges=DFUI:GetInfoOrCons("tex").."edges\\"
 local driver=CreateFrame("Frame")
 local playing={}
 local function stop(e)
@@ -63,6 +64,40 @@ driver:SetScript("OnEvent",function()
 end)
 
 function M.unit(x) return math.min(1,math.max(0,x)) end
+
+-- Shade only the inside of the moving edge. Never resize the measured fill,
+-- or put an opaque cap past the actual amount (especially absorbs and casts).
+function M.tip(host,ratio,width,height,track,offsetY)
+    local tip=host.dfValueTip
+    if not ratio or ratio<=0 or ratio>=1 then
+        if tip then tip:Hide() end
+        return
+    end
+    local w,h=width or host:GetWidth(),height or host:GetHeight()
+    if not w or not h then return end
+    local x=w*ratio
+    if x<1 or h<2 then
+        if tip then tip:Hide() end
+        return
+    end
+    if not tip then
+        tip=host:CreateTexture(nil,"ARTWORK")
+        tip.unavailable=not DFUI.TrySetTexture(tip,M.edges.."tip.tga")
+        host.dfValueTip=tip
+        if tip.unavailable then tip:Hide() end
+    end
+    if tip.unavailable then return end
+    if tip.edgeX~=x or tip.edgeHeight~=h or tip.edgeWidth~=w or tip.edgeY~=offsetY then
+        tip.edgeY=offsetY
+        tip.edgeX,tip.edgeHeight,tip.edgeWidth=x,h,w
+        tip:ClearAllPoints()
+        tip:SetPoint("RIGHT",track or host,"LEFT",x,offsetY or 0)
+        tip:SetWidth(math.min(x,h*.5))
+        tip:SetHeight(h)
+        tip:SetAlpha(math.min(1,x/3,(w-x)/2))
+    end
+    tip:Show()
+end
 
 -- Texture regions, never additional clickable frames. Reuse layers on replay.
 function M.layer(e,n)

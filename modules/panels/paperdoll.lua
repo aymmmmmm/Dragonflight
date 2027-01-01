@@ -139,8 +139,9 @@ local windowLayers = {
         {"InventoryMenu", 42, 6},
         {"RecipeFilter", 50, 7},
         {"DFUIProfiler", 58, 5},
+        {"DFUISkillAlerts", 65, 58},
     },
-    FULLSCREEN_DIALOG = {{"WorldMapFilter", 60, 7}},
+    FULLSCREEN_DIALOG = {{"DFUISkillOptions", 8, 6}, {"WorldMapFilter", 60, 7}, {"DFUISkillEditMode", 70, 58}},
 }
 
 -- 1.12 不保证 SetFrameLevel 同步移动子框体。先记下整棵树的目标层，

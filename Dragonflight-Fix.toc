@@ -156,6 +156,12 @@ modules\ui\tooltip.lua
 modules\ui\talents.lua
 modules\ui\errorHandler.lua
 modules\ui\cooldowns.lua
+modules\ui\skill_alerts.lua
+data\skill_spells.lua
+modules\ui\skill_layout.lua
+data\skill_mapping.lua
+modules\ui\skill_share.lua
+modules\ui\skill_hud.lua
 modules\ui\itemdelta.lua
 modules\ui\itemreplacement.lua
 modules\ui\itemcompare.lua
@@ -255,6 +261,9 @@ modules\gui\migration.lua
 modules\gui\superwow.lua
 modules\gui\assist.lua
 modules\gui\combat_demo.lua
+data\skill_locale.lua
+modules\gui\skill_widgets.lua
+modules\gui\skill_alerts.lua
 data\presets.lua
 core\presets.lua
 modules\unit\classhints.lua
@@ -267,5 +276,4 @@ data\global_look_locale.lua
 data\global_look.lua
 modules\gui\global_look.lua
 
-# BINDINGS
-Bindings.xml
+# The client loads Bindings.xml separately from the UI manifest.

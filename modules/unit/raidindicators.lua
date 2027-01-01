@@ -642,6 +642,7 @@ function R:TickHots(now)
 end
 
 function R:Clear(b)
+    if b.skillPresent then DFUI.SkillAlerts:ClearTeam(b) end
     forget(b)
     b.hp.raidTinted,b.mp.raidTinted=nil,nil
     showRules(b)
@@ -713,6 +714,8 @@ function R:Auras(b)
     local debuffs=dragon and DFUI.tempDB.Raid.debuffs
     local hits,names,seen
     local entries=activeHots[b]
+    local alerts=DFUI.SkillAlerts
+    local slots
     if entries then
         clearTimers(b)
         if not self:Valid(b) or not UnitIsConnected(u) or fallen(u) then
@@ -753,35 +756,43 @@ function R:Auras(b)
                 if not hits and (not dispel or not b.dispels[shown+1]) and (not debuffs or harmful==3) then break end
             end
         end
-        local whitelist=N:LiveOption(55) and next(buffs)
+        local enabled=N:LiveOption(55)
+        local whitelist=enabled and next(buffs)
+        if enabled and alerts and alerts.teamRules then slots={} end
         if entries then
             for path,entry in pairs(entries) do
                 if current(b,entry) then entry.index,entry.suppressed=nil,nil else entries[path]=nil end
             end
         end
-        if whitelist or names or entries then
+        if whitelist or names or entries or slots then
             -- A tracked HoT takes one of the existing six slots. Keep other buffs in UnitBuff order.
-            local shield,pathShield
+            local shield,pathShield,shieldRule
+            local waitingRules=slots and {}
             local waiting=entries and {}
             local count=0
             for i=1,32 do
                 local path=UnitBuff(u,i)
                 if not path then break end
                 if names then readAura(b,hits,i,path) end
+                local rule=slots and alerts:TeamRule(u,i,path)
                 local key=(whitelist or entries) and string.lower(path)
                 local entry=entries and entries[key]
                 if entry and entry.shield and not (whitelist and buffs[key]) then
                     -- Preserve every existing HoT and whitelisted buff slot.
-                    shield,pathShield=entry,path
+                    shield,pathShield,shieldRule=entry,path,rule
                 elseif entry and not entry.index then
                     n=n+1
                     entry.index=n
+                    if slots then slots[n]=rule end
                     auraIcon(b.buffs[n],path)
-                elseif whitelist and buffs[key] and count<6 then
+                elseif count<6 and ((rule and not rule.hidden) or (not rule and whitelist and buffs[key])) then
                     count=count+1
-                    if waiting then waiting[count]=path
+                    if waiting then
+                        waiting[count]=path
+                        if slots then waitingRules[count]=rule end
                     else
                         n=n+1
+                        if slots then slots[n]=rule end
                         auraIcon(b.buffs[n],path)
                         if n==6 and not names then break end
                     end
@@ -790,11 +801,13 @@ function R:Auras(b)
             if waiting then
                 for i=1,math.min(count,6-n) do
                     n=n+1
+                    if slots then slots[n]=waitingRules[i] end
                     auraIcon(b.buffs[n],waiting[i])
                 end
                 if shield and self:ShieldFits(b,shown,n,harmful) then
                     n=n+1
                     shield.index=n
+                    if slots then slots[n]=shieldRule end
                     auraIcon(b.buffs[n],pathShield)
                 elseif shield then
                     -- The live aura may regain room without a new cast.
@@ -806,6 +819,7 @@ function R:Auras(b)
     if hits or b.auraCache or b.dots then showRules(b,hits) end
     if hits or seen then spareMatches=recycle(hits or seen) end
     self:ArrangeIndicators(b,shown,n,harmful)
+    if slots or b.skillPresent then alerts:DrawTeam(b,b.buffs,slots,b.guid or b.member) end
     if entries then
         local now=GetTime()
         for path,e in pairs(entries) do

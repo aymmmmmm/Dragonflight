@@ -218,11 +218,15 @@ end
 
 -- 检查打包清单。
 do
-    -- 打包清单包含 toc 列出的全部 .lua 和 .xml，且不允许重复路径。
-    -- Bindings.xml 已由 toc 列出，附加清单中不能再写一次。
+    -- 客户端单独加载快捷键。作为界面 XML 再加载会把 Binding 当成未知框体。
+    for _,toc in ipairs({"Dragonflight.toc","Dragonflight-Fix.toc"}) do
+        for line in string.gfind(read(toc),"[^\r\n]+") do
+            assert(not string.find(string.lower(line),"^%s*bindings%.xml%s*$"),toc)
+        end
+    end
     local _,_,list=string.find(read("tests/package_addon.py"),"files = scripts %+ sorted%(media%) %+ (%b[])")
-    local _,count=string.gsub("\n"..read("Dragonflight.toc"),"\nBindings%.xml","")
-    assert(count==1 and list and not string.find(list,"Bindings.xml",1,true),"Bindings.xml must be packaged exactly once")
+    local _,count=string.gsub(assert(list),"Bindings%.xml","")
+    assert(count==1,"Bindings.xml must be packaged exactly once")
     assert(string.len(read("Bindings.xml"))>0)
     log("PASS: package list")
 end

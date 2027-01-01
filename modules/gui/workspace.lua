@@ -1706,6 +1706,14 @@ function W:Open(name,id,plan)
     if self.v2 and (full or name=="概览" or name=="我的收藏") then
         return self:ShowRows(name,id)
     end
+    -- Character-local manager, separate from the reloadable module switches.
+    if self.v2 and (name=="动作条" or name=="战斗提示" or name=="模块开关" or name=="动作条与战斗") then
+        local alerts=DFUI.SkillAlerts
+        if alerts and alerts.L and alerts.Options and alerts.Open then
+            y=self:SectionLine(y,alerts.L.title.."   /dfalerts",alerts.L.advanced,function() alerts:Open() end,
+                alerts.L.manager,function() alerts:Options() end)
+        end
+    end
     if self.v2 then y=self:HUDLinks(name,y) end
     if self.v2 and (name=="错误与警报" or name=="危险警报") then
         y=self:Line(y,"低生命值警报","相关设置",function() W:Search(DFUI.L("低血量")) end)

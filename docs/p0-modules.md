@@ -139,7 +139,14 @@
 | 预设预览 | [modules/gui/installer_view.lua](../modules/gui/installer_view.lua) 使用独立的静态样例，关闭预览后核对样例引用、逐帧脚本和当前档案。 |
 | 预设与设置翻译 | [data/preset_locale.lua](../data/preset_locale.lua)、[data/ui_locale.lua](../data/ui_locale.lua) |
 | 投骰字体 | [data/roll_fonts.lua](../data/roll_fonts.lua) |
-| 按键 | [Bindings.xml](../Bindings.xml) |
+| 按键 | [Bindings.xml](../Bindings.xml) 由客户端独立加载，随插件打包一次，两份 TOC 均不将它作为界面 XML 加载。 |
+| 动画时钟与资源 | [core/motion.lua](../core/motion.lua)、[core/motion_extra.lua](../core/motion_extra.lua)、[data/motion.lua](../data/motion.lua) |
+| 动作条与拾取动效 | [modules/bars/motion.lua](../modules/bars/motion.lua)、[modules/loot/motion.lua](../modules/loot/motion.lua) |
+| 任务数据 | [data/octoquests.lua](../data/octoquests.lua) |
+| 击杀经验校准 | [modules/xprep/xpcalibration.lua](../modules/xprep/xpcalibration.lua) |
+| 技能提醒数据 | [data/skill_locale.lua](../data/skill_locale.lua)、[data/skill_mapping.lua](../data/skill_mapping.lua)、[data/skill_spells.lua](../data/skill_spells.lua) |
+| 技能提醒与布局 | [modules/ui/skill_alerts.lua](../modules/ui/skill_alerts.lua)、[modules/ui/skill_hud.lua](../modules/ui/skill_hud.lua)、[modules/ui/skill_layout.lua](../modules/ui/skill_layout.lua)、[modules/ui/skill_share.lua](../modules/ui/skill_share.lua) |
+| 技能提醒设置 | [modules/gui/skill_alerts.lua](../modules/gui/skill_alerts.lua)、[modules/gui/skill_widgets.lua](../modules/gui/skill_widgets.lua) |
 | 设置组合控件 | [data/combo_locale.lua](../data/combo_locale.lua)、[data/settings_combos.lua](../data/settings_combos.lua) |
 | 编辑模式面板 | [data/edit_panels.lua](../data/edit_panels.lua)、[data/edit_panel_locale.lua](../data/edit_panel_locale.lua) |
 | 首装方案卡片翻译 | [data/installer_locale.lua](../data/installer_locale.lua) |

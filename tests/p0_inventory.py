@@ -52,9 +52,10 @@ def manifest():
                 saved.update(line.split(":", 1)[1].replace(",", " ").split())
             if line.strip() and not line.lstrip().startswith("#"):
                 paths.append(line.strip().replace("\\", "/"))
-        if len(set(paths)) != len(paths) or paths[-1:] != ["Bindings.xml"] or not all(p.endswith(".lua") for p in paths[:-1]):
+        if not paths or len(set(paths)) != len(paths) or not all(p.endswith(".lua") for p in paths):
             raise ValueError(f"Invalid entries in {toc}")
-        order[toc] = paths
+        # Bindings are part of the inventory but use the client's binding loader.
+        order[toc] = paths + ["Bindings.xml"]
     if [p for p in order[TOCS[1]] if p != "core/fix.lua"] != order[TOCS[0]]:
         raise ValueError("Unexpected manifest difference")
     return order, sorted(saved)

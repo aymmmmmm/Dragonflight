@@ -71,6 +71,10 @@ DFUI:NewMod("Frames", 2, function()
             add(DFUI.lootFrame,"拾取窗口") add(DFUIRollAnchor,"投骰窗口")
             add(DFUITooltipAnchor,"鼠标提示")
             add(DFUI_TrackBtn,"小地图追踪")
+            local alerts=DFUI.SkillAlerts
+            if alerts and alerts.shortcut and alerts.shortcut:IsShown() then
+                add(alerts.shortcut,alerts.L.shortcutName)
+            end
             if DFUI.tempDB.Auras and DFUI.tempDB.Auras.watchBars then add(DFUIWatchBars,"重要增益条") end
             if DFUI.tempDB.Map.showWear then add(DFUIWear,"最低装备耐久") end
             add(DFUIAssistAttackBar,"攻击计时条")
@@ -279,6 +283,10 @@ DFUI:NewMod("Frames", 2, function()
         -- 暴露给外部调用（档案切换时恢复位置）
         function DFUI:RestoreFramePositions()
             RestoreFramePositions()
+            local alerts=DFUI.SkillAlerts
+            if alerts and alerts.shortcut and not DFUI_FRAMEPOS.DFUISkillAlertButton then
+                alerts:RefreshShortcut()
+            end
             local editor=DFUI.Interaction and DFUI.Interaction.editor
             if editor and editor.collect and editor.ReplayLayout then editor:ReplayLayout() end
         end
@@ -491,6 +499,7 @@ function I:ReturnSettings(interrupted)
     end
 end
 function I:Open(kind,button,choices)
+    if DFUI.SkillAlerts and DFUI.SkillAlerts.moving and not self.mode then self:Say("请先保存或取消当前更改。") return end
     if self.mode then self:Say("请先保存或取消当前更改。") return end
     if self:Busy() then self:Say("请在非战斗状态下放下鼠标上的物品或技能后再试。") return end
     if kind=="book" then
@@ -1243,8 +1252,9 @@ function E:Preview(on)
 end
 function E:Exit()
     if self.trial or self.drag or self.slide then return end
+    if DFUI.SkillAlerts and DFUI.SkillAlerts.owner==self then DFUI.SkillAlerts:Move(false,true) end
     local n,_,meta=self:Check()
-    if n>0 or meta or self.pending then self:Page("exit") else I:Close() end
+    if n>0 or meta or self.pending or self.skillDraft then self:Page("exit") else I:Close() end
 end
 local function toggle(v) return v and DFUI.L("开") or DFUI.L("关") end
 local function cycle(v,n) return math.mod(v-1+n,n)+1 end
@@ -1850,6 +1860,10 @@ end
 
 function E:RevertMoves()
     if self.trial or self.drag or self.slide then return end
+    self.skillDraft=nil
+    local alerts=DFUI.SkillAlerts
+    if alerts and alerts.owner==self then alerts:Move(false)
+    elseif alerts and alerts.hudOwner==self then alerts:HUDPreview(self) end
     local before=capture()
     local base={meta=self.original,linked=next(self.original.group)~=nil,items={},prefs=self.basePrefs,single=false}
     for _,a in ipairs(self.items) do table.insert(base.items,a.initial) end
@@ -3016,9 +3030,10 @@ function E:Status()
     -- In compact mode this is a single undo. The full manager resets the
     -- layout, so a retained undo record alone must not enable it.
     local compact=self.selected and not self.expanded
-    local canRevert=(compact and self.history[1]~=nil) or (not compact and (n>0 or meta))
+    local skillEdit=self.skillDraft or (DFUI.SkillAlerts and DFUI.SkillAlerts.owner==self)
+    local canRevert=(compact and self.history[1]~=nil) or (not compact and (n>0 or meta or skillEdit))
     self.back:SetEnabledDF(canRevert and not self.drag and not self.slide and not self.trial)
-    self.saveButton:SetEnabledDF((n>0 or meta or self.pending) and not bad and not conflict and not self.drag and not self.slide and not self.trial)
+    self.saveButton:SetEnabledDF((n>0 or meta or self.pending or skillEdit) and not bad and not conflict and not self.drag and not self.slide and not self.trial)
     self.tip:Hide()
     local a=self.hovered
     local msg
@@ -3252,7 +3267,7 @@ function E:Draw(a)
     b:SetWidth(math.max(width,12)) b:SetHeight(math.max(height,12))
     point(b,x,y)
     if active and self.selected==a and a.f==PlayerFrame and self.grip:IsShown() then self:PlaceGrip(a) end
-    b:SetFrameLevel(active and 100 or 80)
+    b:SetFrameLevel(a.id=="DFUISkillAlertButton" and 103 or active and 100 or 80)
     local selected=active or self.selected and related(a,self.selected)
     local warning=outside(a)>.01
     -- Keep the outline, but let the player see the actual icons and text
@@ -3362,6 +3377,12 @@ end
 function E:Refresh()
     if self.rangePreview then self.rangePreview.cancelRange() end
     self:PreviewLayout()
+    -- The default watch follows the minimap until the watch itself is moved.
+    local watch=self.byId and self.byId.DFUISkillAlertButton
+    if watch and not watch.dirty and not DFUI_FRAMEPOS[watch.id] then
+        local x,y=watch.x,watch.y
+        if self:Read(watch) and (watch.x~=x or watch.y~=y) then self:Draw(watch) end
+    end
     self:OutlineParty()
     local a=self.selected
     self.gridCheck:SetChecked(self.grid:IsShown())
@@ -3379,19 +3400,20 @@ function E:Refresh()
 end
 -- 每次从原始鼠标位移求解。每轴独立保留上一吸附，拉开 4 像素再释放。
 local function magnet(s,x,y,vertical,near)
+    local space=s.geometry or E
     local rect=s.bounds or s
     local dx,dy=rect.x-s.x,rect.y-s.y
     x,y=x+dx,y+dy
-    local start,len,limit,axis=x,rect.w,E.sw,"mxLock"
-    if vertical then start,len,limit,axis=y,rect.h,E.sh,"myLock" end
+    local start,len,limit,axis=x,rect.w,space.sw,"mxLock"
+    if vertical then start,len,limit,axis=y,rect.h,space.sh,"myLock" end
     local hold=s[axis]
-    local dist=E.dist*E.pixel
+    local dist=space.dist*space.pixel
     local best,score
     local function test(ref,frac,rank,b)
         local delta=ref-start-len*frac
         local d=math.abs(delta)
         local sticky=hold and hold.ref==ref and hold.frac==frac and hold.item==b
-        if d>dist+(sticky and 4*E.pixel or 0) then return end
+        if d>dist+(sticky and 4*space.pixel or 0) then return end
         local weight=sticky and -1 or d+rank*.000001
         if score and weight>=score then return end
         local u,v=x,y
@@ -3403,22 +3425,30 @@ local function magnet(s,x,y,vertical,near)
     for _,b in ipairs(s.targets) do
         local far,u,w=math.max(y-b.y-b.h,b.y-y-rect.h),b.x,b.w
         if vertical then far,u,w=math.max(x-b.x-b.w,b.x-x-rect.w),b.y,b.h end
-        if far<=56*E.pixel then
+        if far<=56*space.pixel then
             local rank=near==b and .5 or 1
-            test(u-6*E.pixel,1,rank,b) test(u+w+6*E.pixel,0,rank,b)
+            test(u-6*space.pixel,1,rank,b) test(u+w+6*space.pixel,0,rank,b)
             if far>=-dist then
                 test(u,0,rank,b) test(u+w,1,rank,b) test(u+w/2,.5,rank,b)
             end
         end
     end
-    if E.grid:IsShown() and E.gridSnap then
-        local cell=E.cell*E.pixel
+    if space.gridSnap and space.grid and space.grid:IsShown() then
+        local cell=space.cell*space.pixel
         test(limit/2+round((start+len/2-limit/2)/cell)*cell,.5,2)
     end
     s[axis]=best
     local offset=vertical and dy or dx
     if best then return best.pos-offset,best.ref,best.item end
     return start-offset
+end
+-- Shared by the HUD and the standalone cooldown-group editor. Geometry
+-- is local to the drag, so opening a child never changes the HUD draft.
+function E:SnapRect(s,x,y)
+    local gx,gy,near
+    x,gx,near=magnet(s,x,y,false)
+    y,gy=magnet(s,x,y,true,near)
+    return x,y,gx,gy
 end
 function E:BeginDrag(a)
     if self.clean or self.drag or self.slide or self.trial then return end
@@ -3457,10 +3487,9 @@ function E:Drag()
     self.quick:Hide() self.grip:Hide() self.tools:Hide()
     local x,y=s.x+(mx-s.mx)*self.cursor,s.y+(s.my-my)*self.cursor
     self.gx:Hide() self.gy:Hide()
-    local gx,gy,near
+    local gx,gy
     if self.snap and not alt and (mx~=s.mx or my~=s.my) then
-        x,gx,near=magnet(s,x,y,false)
-        y,gy=magnet(s,x,y,true,near)
+        x,y,gx,gy=self:SnapRect(s,x,y)
     else s.mxLock=nil s.myLock=nil end
     self.tools:SetAlpha(.55)
     self:Move(s,x,y)
@@ -3613,6 +3642,11 @@ function E:Add(f,label,meter)
     elseif string.find(label,"地图") or string.find(label,"任务") or f==DFUI.questframe then a.category=5 a.alias="任务追踪"
     elseif string.find(label,"计时") or f==DFUI.castbar or string.find(label,"光环") then a.category=6 a.alias="读条增益" end
     if f==DFUI_BuffBar_Buffs then a.category=6 a.alias="光环增益减益附魔buff debuff" end
+    if name=="DFUISkillAlertButton" then
+        a.category=5
+        a.common=true
+        a.alias=" 技能提醒 怀表 冷却 小地图 快捷按钮 冷卻 懷錶 cooldown watch "..DFUI.SkillAlerts.L.manager
+    end
     if f==DFUIRollAnchor then
         a.alias=" 掷骰窗口 骰子 需求 贪婪 拾取 Roll roll ROLL "..DFUI.L(label)
     elseif f==DFUI.lootFrame then
@@ -3726,6 +3760,8 @@ function E:Start()
     end
     DFUI.hudParts:Begin(frames,labels)
     self:RestorePreviews()
+    local alerts=DFUI.SkillAlerts
+    if alerts and alerts.db and (alerts.db.enabled or alerts.db.items[1]) then alerts:HUDPreview(self) end
     self:Filter() self:Refresh()
     if self.paused and self.paused.settings then self:ResumeMoves() end
 end
@@ -3865,7 +3901,12 @@ function E:Commit()
         if self.selected~=conflict then self:Select(conflict) end
         I:Say("动作条有重叠，请预览调整或手动移开。") return
     end
-    if n==0 and not meta and not self.pending then return end
+    if DFUI.SkillAlerts and DFUI.SkillAlerts.owner==self then DFUI.SkillAlerts:Move(false,true) end
+    if n==0 and not meta and not self.pending then
+        -- Character-only changes must not replace the profile's previous frame layout.
+        if self.skillDraft and self.character==UnitName("player") then I:Close(true) end
+        return
+    end
     local lib,name=profile()
     local edits=changes()
     if not same(lib,self.libOrigin) or not same(DFUI_FRAMEPOS,self.oldPos) then
@@ -4061,6 +4102,11 @@ function E:Pause()
     end
 end
 function E:Finish(saved)
+    local alerts=DFUI.SkillAlerts
+    if alerts and alerts.owner==self then alerts:Move(false) end
+    if alerts and alerts.hudOwner==self then alerts:HUDPreview(nil) end
+    if alerts and saved and self.skillDraft then alerts.db.groups=self.skillDraft alerts:Save() end
+    self.skillDraft=nil
     if self.rangePreview then self.rangePreview.cancelRange() end
     DFUI.tools.CloseDropDown()
     DFUI.activeScripts.FrameControlScript=false
@@ -4091,6 +4137,7 @@ function E:Finish(saved)
     self:FinishEditPanels()
     if DFUI.PositionWear then DFUI.PositionWear(true) end
     DFUI.hudParts:Finish()
+    if alerts and alerts.running then alerts:Render(GetTime()) end
     self.items,self.selected,self.hovered=nil,nil,nil
     if self.raid~=0 and DFUI.HideRaidPreview and not DFUI.Raid.raidRoot then DFUI.HideRaidPreview() end
     self.raid=0 self.clean=false self.history={} self.redo={}
@@ -5236,6 +5283,14 @@ function E:BuildManager()
     self.simpleView=true
     self.autoDock=true
     self.warnOverlap=true
+    if DFUI.SkillAlerts and DFUI.SkillAlerts.L then
+        self.skillCheck=self:CheckBox(t,DFUI.SkillAlerts.L.manager,255,352,225,function()
+            local alerts=DFUI.SkillAlerts
+            if alerts.owner==E then alerts:Move(false,true)
+            elseif alerts.db then alerts:Move(true,nil,E) end
+            E:Refresh()
+        end)
+    end
     self.extraChecks={}
     for i,spec in ipairs({{"autoDock","工具面板自动避开框体"},{"warnOverlap","提示框体重叠"},{"faint","淡化未选框体的蓝底"},{"light","降低主窗不透明度"}}) do
         local key=spec[1]
@@ -5281,6 +5336,7 @@ function E:Manager()
     local team=full and self.raid>0
     for _,b in ipairs({self.managerLabel,self.previewLabel,self.listToggle,self.expand,self.raidSize,self.stepUndo,self.resumeMoves,self.dropMoves,
         self.advancedCheck,self.gridLess,self.gridMore,self.gridValue}) do b:Hide() end
+    if self.skillCheck then self.skillCheck:Hide() end
     for _,b in ipairs(self.extraChecks) do b:Hide() end
     for _,b in ipairs(self.choices) do b:Hide() end
     self.tools:SetAlpha(self.light and .72 or 1)
@@ -5349,6 +5405,12 @@ function E:Manager()
         for i,b in ipairs(self.extraChecks) do
             show(b,20+math.mod(i,2)*235,y+32*math.floor(i/2))
             b:SetChecked(self[b.optionKey] and true or false)
+        end
+        if self.skillCheck then
+            local alerts=DFUI.SkillAlerts
+            show(self.skillCheck,255,y+64)
+            self.skillCheck:SetChecked(alerts.owner==self)
+            if alerts.db then self.skillCheck:Enable() else self.skillCheck:Disable() end
         end
         y=y+96
     end
