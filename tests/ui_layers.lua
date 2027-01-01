@@ -270,7 +270,8 @@ do
     end
     assert(roll.width==277 and roll.height==67 and not roll.closeBtn and not DFUIRollFrame5)
     assert(roll.border.width==286 and roll.border.height==76 and roll.border.uv[1]==1/512)
-    assert(roll.itemName.width==125 and roll.itemName.height==30 and roll.itemName.x==60 and roll.itemName.y==-15)
+    assert(roll.itemName.width==125 and roll.itemName.height==18 and roll.itemName.x==60 and roll.itemName.y==-13)
+    assert(roll.bindText.x==60 and roll.bindText.y==-32 and roll.bindText.height==13)
     assert(roll.timer.width==190 and roll.timer.height==8 and roll.timer.x==3 and roll.timer.y==2 and roll.timer.level==roll.level-1)
     local function button(b,x,y,upX,upY,overX,overY,downX,downY)
         assert(b.width==32 and b.height==32 and b.x==x and b.y==-y and b.light==b.highlightRegion)
@@ -294,12 +295,14 @@ do
     end
     GroupLootFrame_OpenNewFrame(78,30000)
     assert(roll.bindText:GetText()=="" and string.find(roll.icon.path,"QuestionMark"))
+    assert(roll.itemName.y==-14 and roll.itemName.height==30)
     roll.needBtn:Disable()
     ready,left=true,29500
     call(roll.timer,"OnUpdate",.25)
     assert(roll.icon.path=="loaded" and roll.iconBorder.uv[1]==121/512 and roll.iconBorder.uv[3]==1/64)
     assert(roll.itemName:GetText()=="epic" and tostring(roll.quantity:GetText())=="2")
     assert(roll.bindText:GetText()==DFUI.L("拾取绑定") and roll.needBtn.disabled and roll.timer.value==29500)
+    assert(roll.itemName.y==-13 and roll.bindText.y==-32)
     GroupLootFrame_OpenNewFrame(78,30000)
     call(roll.timer,"OnUpdate",.25)
     assert(reads==2 and roll.timer.value==29500)

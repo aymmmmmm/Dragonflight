@@ -9,6 +9,19 @@ local frames,call=assert(loadstring(prefix.."\nreturn frames,call"))()
 local cfg=DFUI.tempDB["GUI-Dragonflight"]
 cfg.globalFont="BigNoodleTitling"
 DFUI.Typography.Sync()
+-- Exercise the production width probe, fit and UTF-8 truncation with simulated advances.
+local makeFontString=UIParent.CreateFontString
+function UIParent:CreateFontString(name,layer,template)
+    local fs=makeFontString(self,name,layer,template)
+    function fs:GetStringWidth()
+        local w=0
+        for c in string.gfind(self:GetText(),"[^\128-\191][\128-\191]*") do
+            w=w+(string.len(c)>=3 and 1 or .55)
+        end
+        return w*(self.fontSize or 12)
+    end
+    return fs
+end
 GameTooltip=CreateFrame()
 ITEM_QUALITY_COLORS={[0]={r=.6,g=.6,b=.6},[4]={r=.64,g=.21,b=.93}}
 LOOT_ROLL_NEED,LOOT_ROLL_GREED,LOOT_ROLL_PASSED="%s needs %s","%s greeds %s","%s passes %s"
@@ -117,7 +130,8 @@ assert(DFUIRollPreview.needBtn.dice:IsShown() and not DFUIRollPreview.closeBtn)
 local example=DFUI.gui.Samples.lootItems[1]
 assert(DFUIRollPreview.itemName:GetText()==DFUI.L(example[2]))
 assert(DFUIRollPreview.icon.path=="Interface\\Icons\\"..example[1])
-assert(DFUIRollPreview.bindText:GetText()==DFUI.L("拾取绑定") and not DFUIRollPreview.round)
+local pickup=GetLocale()=="ruRU" and "При получении" or DFUI.L("拾取绑定")
+assert(DFUIRollPreview.bindText:GetText()==pickup and not DFUIRollPreview.round)
 start(26)
 assert(not DFUIRollPreview:IsShown() and not DFUIRollPreview.needBtn.dice:IsShown())
 call(one.passBtn,"OnClick")
@@ -162,12 +176,40 @@ local function compareFirst(dx,dy)
     rolls:Cancel(100)
     assert(not group:IsShown())
 end
-function one.itemName:GetStringHeight() return string.len(self:GetText())>5 and 30 or 15 end
 local titles={zhCN="阿什坎迪，兄弟会之剑",zhTW="阿什坎迪，兄弟會之劍",enUS="Ashkandi, Greatsword of the Brotherhood",
  deDE="Ashkandi, Großschwert der Bruderschaft",frFR="Ashkandi, espadon de la Confrérie",esES="Ashkandi, Espada magna de la Hermandad",
  ruRU="Ашканди, большой меч Братства",koKR="아쉬칸디 - 기사단의 대검"}
 local locale=GetLocale()
 local cn=locale=="zhCN" or locale=="zhTW"
+local function checkText(name,bind,offset)
+    local wrapped=string.find(name:GetText(),"\n",1,true)
+    local top,sub=offset-name.y,offset-bind.y
+    assert(name.x==60 and bind.x==60 and name.width==125 and bind.width==125)
+    assert(top>=12 and top+name.height<sub and sub+bind.height<=46)
+    assert(top+sub+bind.height==58) -- top and bottom padding match about y=29
+    assert(name.height>=(wrapped and 2 or 1)*name.fontSize and bind.height>=bind.fontSize)
+    assert(not string.find(name:GetText(),"\n.*\n") and bind:GetText()~="")
+    for line in string.gfind(name:GetText(),"[^\n]+") do
+        assert(DFUI.MeasureWidth(line,name)<=123)
+    end
+    assert(DFUI.MeasureWidth(bind:GetText(),bind)<=123)
+end
+do
+    screenW,screenH,scale,left,bottom=1920,1080,1,30,50
+    title="铁纹衬肩"
+    start(1)
+    checkText(one.itemName,one.bindText,0)
+    assert(one.itemName.y==-13 and one.itemName.fontSize==(cn and 15 or 12))
+    assert(one.itemName:GetText()==title and one.bindText.y==-32)
+    rolls:Reset()
+    title=string.rep("霜",30)
+    start(2)
+    checkText(one.itemName,one.bindText,0)
+    assert(one.itemname==title and string.find(one.itemName:GetText(),"\n") and string.find(one.itemName:GetText(),"…$"))
+    assert(one.bindText:GetText()==DFUI.L("装备绑定") and one.bindText.y==-36)
+    rolls:Reset()
+    title="Sword"
+end
 local sample=DFUI.gui.Samples
 sample.canvas=CreateFrame("Frame",nil,UIParent)
 sample.labels=CreateFrame("Frame",nil,sample.canvas)
@@ -188,6 +230,10 @@ local function checkSample()
         end
     end
     assert(keys==6 and bars==2)
+    checkText(sample.texts[1],sample.texts[2],0)
+    checkText(sample.texts[4],sample.texts[5],-100)
+    assert(sample.texts[1]:GetText()==preview.itemName:GetText() and sample.texts[1].y==preview.itemName.y)
+    assert(sample.texts[2]:GetText()==preview.bindText:GetText() and sample.texts[2].y==preview.bindText.y)
 end
 local total=0
 for _,size in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440}}) do
@@ -216,8 +262,8 @@ for _,size in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440}}) do
             title=titles[locale]
             for i=1,4 do start(i) check(i,i) end
             assert(group.x==0 and group.y==37 and group.height==400)
-            assert(one.bindText.y==-48 and one.bindText.height==9 and one.bindText.fontSize==9)
-            assert(one.itemName.fontSize==(cn and 15 or 12) and one.itemName:GetText()==title)
+            checkText(one.itemName,one.bindText,0)
+            assert(one.itemname==title and one.itemName.fontSize>=11)
             if locale=="zhCN" then
                 assert(one.itemName.fontPath=="Fonts\\ARKai_T.ttf" and one.quantity.fontPath=="Fonts\\ARKai_C.ttf")
             end
@@ -234,7 +280,8 @@ for _,size in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440}}) do
             left,bottom=30,50
             title="Sword"
             start(1)
-            assert(group.x==0 and group.y==0 and one.bindText.y==-38 and one.bindText.height==10)
+            assert(group.x==0 and group.y==0 and one.bindText.y==-32 and one.bindText.height==13)
+            assert(one.itemName.fontSize==(cn and 15 or 12) and one.itemName:GetText()==title)
             rolls:Reset()
             total=total+1
         end

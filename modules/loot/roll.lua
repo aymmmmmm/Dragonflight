@@ -62,6 +62,57 @@ function art.Font(fs,number,size)
     if number then fs:SetShadowOffset(0,0) else DFUI.Typography.Shadow(fs) end
 end
 
+-- LootToast 的内框从 y=10 到 48。名称和绑定共用这 38 个单位，中心在 y=29。
+local function placeRollText(fs,x,y,w,h)
+    fs:ClearAllPoints()
+    fs:SetPoint("TOPLEFT",fs:GetParent(),"TOPLEFT",x,y)
+    fs:SetWidth(w)
+    fs:SetHeight(h)
+end
+
+local textWidth = 125
+local fitWidth = textWidth - 2 -- 给阴影和取整留出余量
+local function fitRollText(fs,value,preferred,minimum)
+    art.Font(fs,false,preferred)
+    local face,size = fs:GetFont()
+    local fit = DFUI.Typography.Fit(value,fitWidth,face,size,"",minimum)
+    if fit ~= size then art.Font(fs,false,fit) end
+    fs:SetJustifyH("LEFT")
+    fs:SetJustifyV("MIDDLE")
+    return fit == minimum and DFUI.MeasureWidth(value,fs) > fitWidth
+end
+
+-- 实际投骰、HUD 示范和设置页共用排版。按未折行的宽度测量，复用时从原字号算起。
+function art.ItemText(title,bind,name,bop,place,y)
+    place,y = place or placeRollText,y or 0
+    local wrapped = fitRollText(title,name,nil,11)
+    if wrapped then DFUI.Motion.noticeText(title,name,fitWidth) else title:SetText(name) end
+    if bop == nil then
+        place(title,60,y-14,textWidth,30)
+        art.Font(bind,false,11)
+        bind:SetText("")
+        return
+    end
+
+    local caption = DFUI.L(bop and "拾取绑定" or "装备绑定")
+    -- 俄语全称过长时保留区分两种绑定的关键字，与「При надевании」对应。
+    if bop and GetLocale()=="ruRU" and DFUI.MeasureWidth(caption,title:GetFont(),9,"") > fitWidth then
+        caption = "При получении"
+    end
+    if fitRollText(bind,caption,wrapped and 10 or 11,9) then
+        caption = DFUI.TruncateToWidth(caption,fitWidth,bind)
+    end
+    bind:SetText(caption)
+    bind:SetTextColor(unpack(bop and DFUI.Typography.orange or DFUI.Typography.hint))
+    if wrapped then
+        place(title,60,y-12,textWidth,23)
+        place(bind,60,y-36,textWidth,10)
+    else
+        place(title,60,y-13,textWidth,18)
+        place(bind,60,y-32,textWidth,13)
+    end
+end
+
 -- 45 帧每行 8 帧，每帧 58x74，四周各留 1 像素。
 local function diceFrame(btn,n)
     local row = math.floor(n/8)
@@ -505,17 +556,6 @@ DFUI.InitLootRoll = function()
     -- CreateRollFrame
     ---------------------------------------------------------------------------
     local PaintRollItem
-    local function positionBinding(frame)
-        local title = frame.itemName
-        local height = title.GetStringHeight and title:GetStringHeight()
-        local tall = (height or 0)>20 or (title:GetStringWidth() or 0)>125
-        local label = frame.bindText
-        label:ClearAllPoints()
-        label:SetPoint("TOPLEFT",frame,"TOPLEFT",60,tall and -48 or -38)
-        label:SetHeight(tall and 9 or 10)
-        art.Font(label,false,tall and 9 or 10)
-    end
-
     local function CreateRollFrame(id)
         local frame = CreateFrame("Frame", id and ("DFUIRollFrame" .. id) or "DFUIRollPreview", anchor)
         frame:SetWidth(277)
@@ -561,17 +601,7 @@ DFUI.InitLootRoll = function()
         end)
 
         frame.bindText = frame:CreateFontString(nil, "OVERLAY")
-        frame.bindText:SetJustifyH("LEFT")
-        frame.bindText:SetWidth(125)
-
         frame.itemName = frame:CreateFontString(nil, "ARTWORK")
-        art.Font(frame.itemName,false)
-        frame.itemName:SetJustifyH("LEFT")
-        frame.itemName:SetJustifyV("MIDDLE")
-        frame.itemName:SetWidth(125)
-        frame.itemName:SetHeight(30)
-        frame.itemName:SetPoint("TOPLEFT",frame,"TOPLEFT",60,-15)
-        if frame.itemName.SetNonSpaceWrap then frame.itemName:SetNonSpaceWrap(true) end
 
         frame.timer = CreateFrame("StatusBar",nil,frame)
         frame.timer:SetPoint("BOTTOMLEFT",frame,"BOTTOMLEFT",3,2)
@@ -628,24 +658,13 @@ DFUI.InitLootRoll = function()
         art.Rim(frame.iconBorder,quality)
         art.Border(frame.border,color.r,color.g,color.b)
         frame.quantity:SetText(count and count>1 and count or "")
-        frame.itemName:SetText(name or UNKNOWN or "?")
+        art.ItemText(frame.itemName,frame.bindText,name or UNKNOWN or "?",bop)
         frame.itemName:SetTextColor(color.r,color.g,color.b)
-        positionBinding(frame)
 
         if GetDB("roll_rarity_timer") then
             frame.timer:SetStatusBarColor(color.r, color.g, color.b, 0.8)
         else
             frame.timer:SetStatusBarColor(0.8, 0.8, 0.8, 0.8)
-        end
-
-        if bop == nil then
-            frame.bindText:SetText("")
-        elseif bop then
-            frame.bindText:SetText(DFUI.L("拾取绑定"))
-            frame.bindText:SetTextColor(1, .6, .2)
-        else
-            frame.bindText:SetText(DFUI.L("装备绑定"))
-            frame.bindText:SetTextColor(.78, .74, .65)
         end
     end
 

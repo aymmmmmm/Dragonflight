@@ -250,12 +250,11 @@ local function rollSample(v,y,bound,ratio,qualityTimer)
     if v[5]>1 then
         a.Font(text(tostring(v[5]),10,y-31,29,14,12,nil,"RIGHT","OUTLINE",true),true)
     end
-    local title = text(v[2],60,y-15,125,30,15,nil,"LEFT","")
-    a.Font(title,false)
+    -- 先取空白文字控件，避免示例画布按默认字体提前截断长物品名。
+    local title = text("",0,y,1,1,15,nil,"LEFT","")
+    local bind = text("",0,y,1,1,11,nil,"LEFT","")
+    a.ItemText(title,bind,DFUI.L(v[2]),bound,D.place,y)
     title:SetTextColor(r,g,b)
-    local bind = text(bound and "拾取绑定" or "装备绑定",60,y-38,125,10,10,nil,"LEFT","")
-    a.Font(bind,false,10)
-    if bound then bind:SetTextColor(1,.6,.2) else bind:SetTextColor(.78,.74,.65) end
     for _,spec in ipairs({a.NEED,a.PASS,a.GREED}) do
         a.Button(tile(spec[1],y-spec[2],32,32,nil,"OVERLAY"),spec,3)
     end
