@@ -919,6 +919,7 @@ end
 function S:OnEdit(m,k)
     if self.base and self.base.workspace then
         local w=self.base.workspace
+        if w.writingGroup then return end
         if not self.base.mainFrame:IsShown() then return end
         if m=="full" and w.current.name=="完整姓名板" and not w.searching then
             local rec=self.entries["full."..k]

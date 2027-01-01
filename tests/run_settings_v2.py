@@ -54,6 +54,8 @@ def main():
         if args.regression:
             cases.append(('ui_settings_v2','zhCN','1.0','all','fix'))
             cases.extend(('ui_settings_sequences','zhCN','1.0','all',toc) for toc in ('main','fix'))
+            cases.extend(('ui_release_settings', lang, font, 'all', 'fix' if font == '1.5' else 'main')
+                         for lang, font in (itertools.product(LANGS, FONTS) if args.matrix else [('zhCN', '1.0'), ('enUS', '1.5')]))
             cases.extend(('ui_v2_reload', 'zhCN', '1.0', 'all', toc) for toc in ('main', 'fix'))
             for lang in ('zhCN','enUS'):
                 cases.extend([('plate_integration', lang, 'fixture'), ('plate_native', lang),

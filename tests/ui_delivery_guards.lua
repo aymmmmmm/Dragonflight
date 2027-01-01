@@ -54,14 +54,17 @@ S.pendingOnly=true W:Search("")
 assert(S.results[1]==r)
 W:ExitSearch()
 local other="Target.textShow"
+local targetBefore=db.Target.textShow
 W:ApplyCombo({title="test",ids={id,other}},{[id]=before,[other]=not db.Target.textShow})
-assert(W.pending[id] and messages[table.getn(messages)]=="error" and errors==2)
+-- The failing listener is invoked again for the compensating write. The
+-- second member must never run and the failed restore must stay visible.
+assert(db.Player.textShow~=before and db.Target.textShow==targetBefore)
+assert(W.failed[id] and W.pending[id] and messages[table.getn(messages)]=="error" and errors==3 and heard==3)
 DFUI.callbacks.Player_textShow_changed={function() heard=heard+1 end}
 tick(id)
-assert(not W.pending[id] and not W.failed[id] and heard==3)
+assert(db.Player.textShow==before and not W.pending[id] and not W.failed[id] and heard==4)
 DFUI.callbacks.Player_textShow_changed=original
 DFUI.ReportError,W.Feedback=report,notify
-tick(id)
 assert(db.Player.textShow==before and not W.pending[id])
 
 -- An old share code can contain Loot.enabled even though new visual exports omit it.

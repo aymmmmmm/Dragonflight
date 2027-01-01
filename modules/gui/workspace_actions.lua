@@ -57,6 +57,7 @@ function W:Delivery(r,ok)
     self.failed=self.failed or {}
     self.failed[r.id]=not ok or nil
     self.pending[r.id]=not ok or (requires(r) and self.loaded[r.id]~=S:Values(r)) or nil
+    if self.writingGroup then return end
     self:ReloadStatus()
     if not ok then self:Feedback("应用失败，请重载重试","error") end
 end
@@ -137,6 +138,85 @@ local function canRestoreGroup(change)
     return true
 end
 
+-- Write through the normal listeners in dependency order. A listener can
+-- reject a value after storage, so include the failing member in rollback.
+function W:WriteBatch(parts,lead,undo)
+    local db,owner=DFUI.tempDB,current()
+    local function owned() return db==DFUI.tempDB and owner==current() end
+    local function reject()
+        self:Feedback("设置已变化，请重新确认","error")
+        return false
+    end
+    if self.writingGroup then return reject() end
+    local byID,ordered={},{}
+    for _,part in ipairs(parts) do
+        local r=part.record
+        if not r or r~=S.entries[r.id] or byID[r.id] or r.field then return reject() end
+        local target=part.value
+        if undo then target=part.before end
+        local before=S:Values(r)
+        if type(before)~=type(target) then return reject() end
+        if not self.SameSnapshot(before,target) then
+            if S:Conflict(r) or S:Blocked(r) or (r.widget and r.widget.dfExternal) then return reject() end
+            byID[r.id]={r=r,old=DFUI.Tweaks.Clone(before),value=target,look=part.look}
+        end
+    end
+    local function queue(step)
+        if not step or step.queued then return true end
+        if step.visiting then return false end
+        step.visiting=true
+        local r=step.r
+        if r.dep and not queue(byID[r.m.."."..r.dep]) then return false end
+        table.insert(ordered,step)
+        step.queued=true
+        return true
+    end
+    for _,part in ipairs(parts) do if not queue(byID[part.record.id]) then return reject() end end
+    local batch,combo,previous=self.batch,self.comboLead,self.undo
+    local recent={}
+    for id,v in pairs(self.recentChanges or {}) do recent[id]=v end
+    local history=S:HistoryCopy()
+    self.batch,self.comboLead,self.writingGroup=true,lead,true
+    local function write(step,value)
+        local r=step.r
+        if not owned() then return false end
+        local ok,delivered=pcall(S.Write,S,r.m,r.k,DFUI.Tweaks.Clone(value))
+        if not owned() then return false end
+        local synced=pcall(S.Sync,S,r)
+        return ok and delivered~=false and synced and self.SameSnapshot(S:Values(r),value)
+    end
+    local failed,unrestored
+    for i,step in ipairs(ordered) do
+        if not write(step,step.value) then failed=i break end
+    end
+    if failed then
+        for j=failed,1,-1 do
+            local step=ordered[j]
+            if not owned() then unrestored=true break end
+            if not self.SameSnapshot(S:Values(step.r),step.old) and not write(step,step.old) then
+                unrestored=true
+                if owned() then self:Delivery(step.r,false) end
+            end
+        end
+        if owned() and not unrestored then
+            S:RestoreHistory(history)
+            self.undo,self.recentChanges=previous,recent
+        end
+    elseif undo then
+        for _,step in ipairs(ordered) do
+            if step.look~=nil then S:RestoreGlobalLook(step.r.id,step.look) end
+        end
+    end
+    self.batch,self.comboLead,self.writingGroup=batch,combo,nil
+    if S.elements then S.elements:RefreshDependencies() end
+    self:Recount()
+    if failed then
+        self:Feedback(unrestored and "部分设置未恢复，请重载检查" or "应用失败，已恢复原值","error")
+        return false
+    end
+    return true
+end
+
 -- Store the entire option in memory, including unchanged columns. A later
 -- edit to any one of them must invalidate the old operation as a whole.
 function W:ApplyCombo(spec,values,item)
@@ -157,18 +237,8 @@ function W:ApplyCombo(spec,values,item)
         end
     end
     if not changed then return end
-    local batch,failed=self.batch,nil
-    self.batch,self.comboLead=true,lead
-    for _,part in ipairs(change.members) do
-        if part.value~=part.before then
-            local r=part.record
-            if S:Write(r.m,r.k,part.value)==false then failed=true end
-            S:Sync(r)
-        end
-    end
-    self.batch,self.comboLead=batch,nil
-    S.elements:RefreshDependencies()
-    if failed then return self:Feedback("应用失败，请重载重试","error") end
+    local batch=self.batch
+    if not self:WriteBatch(change.members,lead) then return end
     if batch or not valid(change) or not self.base.mainFrame:IsShown() then return end
     if single then
         change=change.members[1]
@@ -193,7 +263,7 @@ function W:ResetPage(obj)
             local tier=DFUI.gui.SettingTiers[id]
             if r and not r.field and r.widget and S.elements.controls[id] and
                 (tier=="main" or tier=="more") and not requires(r) and
-                not r.widget.dfExternal and not S:Conflict(r) and not S:Blocked(r) and
+                not r.widget.dfExternal and not S:Reason(r) and not S:Blocked(r) and
                 not (S.GlobalLookOverride and S:GlobalLookOverride(id)~=nil) then
                 local before,default=S:Values(r)
                 if type(default)==type(before) and before~=default and safe(r,before) and
@@ -212,7 +282,7 @@ function W:ResetPage(obj)
         if self.current~=obj or not valid(guard) then return self:Feedback("设置已变化，请重新确认") end
         for _,part in ipairs(guard.members) do
             local r=part.record
-            if r.widget.dfExternal or S:Conflict(r) or S:Blocked(r) then
+            if r.widget.dfExternal or S:Reason(r) or S:Blocked(r) then
                 return self:Feedback("设置已变化，请重新确认")
             end
         end
@@ -230,6 +300,8 @@ function W:RecentChange(r)
     if v.members then return v,canRestoreGroup(v) end
     local locked=r.id=="Nameplates.renderMode" and
         (self.draft or self.review or c and (c.pendingStyle or c.pendingScene))
+    -- A recorded undo can restore a dormant preference without enabling
+    -- its parent. The normal control remains locked until that parent is on.
     return v,safe(r,v.before) and not locked and not S:Conflict(r) and not S:ChoiceWarning(r.id,v.before)
 end
 function W:Changed(r,before,after,art)
@@ -237,7 +309,7 @@ function W:Changed(r,before,after,art)
     if r.workspaceControl then S:Sync(r) end
     if requires(r) and not (self.failed and self.failed[r.id]) then
         self.pending[r.id]=self.loaded[r.id]~=after and true or nil
-        self:ReloadStatus()
+        if not self.writingGroup then self:ReloadStatus() end
     end
     self.undo=nil
     if self.recentChanges then
@@ -264,6 +336,7 @@ function W:Changed(r,before,after,art)
             end
         end
     end
+    if self.writingGroup then return end
     local row=self.rows[r.id]
     if row and row:IsShown() then self:Actions(row,r) end
     local reason=S:Reason(r)
@@ -305,23 +378,24 @@ function W:Undo(change)
     if not valid(v) or ((v.record.m=="Nameplates" or v.record.id=="Ui.showPlates") and DFUI_Libs.libnameplate:Mode()=="external") then self:Feedback("当前值或档案已变化") return end
     if v.members and not canRestoreGroup(v) then self:Feedback("当前值或档案已变化") return end
     local r=v.record
-    self.batch,self.comboLead=true,v.members and r.id
-    if v.members and self.recentChanges then self.recentChanges[r.id]=nil end
-    if r.field then DFUI.Plates:Edit(r.field,v.before)
+    if v.members then
+        self.undo=previous
+        if not self:WriteBatch(v.members,r.id,true) then return end
+        self.undo=nil
+        if self.recentChanges then self.recentChanges[r.id]=nil end
     else
-        for _,part in ipairs(v.members or {v}) do
-            local entry=part.record
-            if part.before~=part.value then
-                if S:Write(entry.m,entry.k,part.before)==false then failed=true end
-                if part.art then DFUI.Presets:RestoreBarPreference(part.art) end
-                if part.look~=nil then S:RestoreGlobalLook(entry.id,part.look) end
-                S:Sync(entry)
-            end
+        self.batch=true
+        if r.field then DFUI.Plates:Edit(r.field,v.before)
+        elseif v.before~=v.value then
+            if S:Write(r.m,r.k,v.before)==false then failed=true end
+            if v.art then DFUI.Presets:RestoreBarPreference(v.art) end
+            if v.look~=nil then S:RestoreGlobalLook(r.id,v.look) end
+            S:Sync(r)
         end
+        self.batch=nil
     end
-    self.batch,self.comboLead=nil,nil
     if change and previous~=change and valid(previous) then self.undo=previous end
-    if S.elements then S.elements:RefreshDependencies() end
+    if not v.members and S.elements then S.elements:RefreshDependencies() end
     self:Refresh()
     if failed then return self:Feedback("应用失败，请重载重试","error") end
     self:Feedback(DFUI.L("已撤销").."  ·  "..(v.group and DFUI.gui.ComboLabel(v.group) or S:Title(r)),"ok")

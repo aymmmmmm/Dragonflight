@@ -17,6 +17,9 @@ local add=({
     function(key,en,tw,de,fr,es,ru) active[key]=ru end,
     function(key,en,tw,de,fr,es,ru,ko) active[key]=ko end,
 })[index]
+add("本版新增","New in this version","本版新增","Neu in dieser Version","Nouveautés","Novedades","Новое в этой версии","이번 버전의 새 기능")
+add("部分设置未恢复，请重载检查","Some settings were not restored. Reload and check.","部分設定未還原，請重載檢查","Nicht alles wiederhergestellt. UI neu laden.","Restauration partielle. Rechargez l’interface.","Restauración parcial. Recarga la interfaz.","Часть настроек не восстановлена. Перезагрузите интерфейс.","일부 설정을 복원하지 못했습니다. UI를 다시 불러오세요.")
+add("应用失败，已恢复原值","Apply failed. Changes reverted.","套用失敗，已還原原值","Fehler. Änderungen rückgängig gemacht.","Échec. Valeurs rétablies.","Error. Cambios revertidos.","Ошибка. Изменения отменены.","적용 실패. 원래 값으로 복원했습니다.")
 add("受击延迟","Cast pushback","受擊延遲","Zauberverzögerung","Retard de sort","Retraso de hechizo","Задержка заклинания","시전 지연")
 add("施法时累计显示受击增加的秒数，空间不足时隐藏。","Show total seconds added by hits when space allows.","施法時累計顯示受擊增加的秒數，空間不足時隱藏。","Zusätzliche Zauberzeit bei Treffern, falls Platz ist.","Affiche le retard cumulé des coups si possible.","Muestra los segundos añadidos por golpes si caben.","Показывает суммарную задержку от ударов, если есть место.","공간이 있으면 피격으로 늘어난 시전 시간을 표시합니다.")
 add("技能提醒也在追踪","Also tracked by Skill Alerts","技能提醒也在追蹤","Auch von Fähigkeitshinweisen verfolgt","Également suivi par les alertes de sorts","También en alertas de habilidades","Также в оповещениях о способностях","기술 알림에서도 추적 중")

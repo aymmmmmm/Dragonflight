@@ -137,8 +137,7 @@ local function apply(group,nextValue,restore)
         local r=change.record
         if S:GuardChoice(r.m,r.k,change.value) then return end
     end
-    local batch=W.batch
-    W.batch=true
+    if not W:WriteBatch(changes) then return end
     if restore then
         S:RestoreGlobalLook(restore,false)
         -- Relinking an equal value changes ownership without a widget write.
@@ -157,17 +156,7 @@ local function apply(group,nextValue,restore)
     if group.key and not restore then
         DFUI:SetTempDBNoCallback(module,group.key,copy(nextValue))
     end
-    local dependencies,failed=false,false
-    for _,change in ipairs(changes) do
-        local r=change.record
-        if S:Write(r.m,r.k,copy(change.value))==false then failed=true end
-        S:Sync(r)
-        if type(change.value)=="boolean" then dependencies=true end
-    end
-    if dependencies and S.elements then S.elements:RefreshDependencies() end
-    W.batch=batch
     W:Refresh()
-    if failed then W:Feedback("应用失败，请重载重试","error") end
 end
 
 local function hex(rgb)

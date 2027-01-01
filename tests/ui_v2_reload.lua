@@ -19,10 +19,12 @@ function DFUI_TEST_V2_LOAD()
     if step==1 then
         DFUI_PlatesCharacter={config=DFUI.Tweaks.Clone(initial)}
         DFUI_PlatesAccount={profiles={}}
+        DFUI_DB_SETUP={keep=17,settingsRead={["2.2"]={["WorldMap.zoneLevels"]=true}}}
     else
         local read=assert(loadfile(path(step-1)))
         setfenv(read,{})
-        DFUI_PlatesCharacter,DFUI_PlatesAccount=read()
+        DFUI_PlatesCharacter,DFUI_PlatesAccount,DFUI_DB_SETUP=read()
+        assert(DFUI_DB_SETUP.keep==17 and DFUI_DB_SETUP.settingsRead["2.2"]["WorldMap.zoneLevels"])
     end
 end
 DFUI_TEST_V2_FIXTURE=true
@@ -67,7 +69,7 @@ if step<=3 then
 end
 if step<5 then
     local out=assert(io.open(path(step),"wb"))
-    assert(out:write("return ",encode(c),",",encode(a)))
+    assert(out:write("return ",encode(c),",",encode(a),",",encode(DFUI_DB_SETUP)))
     out:close()
 end
 log("PASS reload",arg[4],step,P.active.config.width,P.active.config.healthHeight,table.getn(c.styleHistory or {}))

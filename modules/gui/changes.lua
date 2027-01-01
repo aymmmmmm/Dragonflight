@@ -1,5 +1,46 @@
 -- Saved independently of the exportable profiles. Only explicit edits enter the log.
 local S,T=DFUI.gui.Settings,DFUI.tools
+-- Only new setting IDs from the release notes belong here. No writes on
+-- startup, search, default reset, or profile import. Both TOCs share this key.
+local releases={
+    ["2.2"]={"WorldMap.zoneLevels","Map.showWear","Ui.controlWarn","Bags.poisonClick",
+        "Raid.ownHots","Raid.ownShield","full.dfui.controlMarker"}
+}
+function S:ReleaseSettings()
+    local version=DFUI:GetInfoOrCons("version")
+    return releases[version],version
+end
+function S:UnreadSetting(r,version)
+    if not r or not version or type(DFUI_DB_SETUP)~="table" then return end
+    local all=DFUI_DB_SETUP.settingsRead
+    local read=type(all)=="table" and all[version]
+    local id=r.id
+    if type(read)=="table" and read[id]==true then return end
+    if id=="Ui.controlWarn" and type(HasFullControl)~="function" then return end
+    if r.m=="Raid" or id=="Bags.poisonClick" then
+        local _,class=UnitClass("player")
+        if id=="Bags.poisonClick" and class~="ROGUE" then return end
+        if id=="Raid.ownShield" and class~="PRIEST" then return end
+        if id=="Raid.ownHots" and class~="PRIEST" and class~="DRUID" then return end
+    end
+    local w=r.widget
+    if w and (w.isDisabled or w.dfParentOff or w.dfExternal or w.dfChoiceDisabled) then return end
+    return not self:Reason(r)
+end
+function S:ReadSetting(r,version)
+    local ids,current=self:ReleaseSettings()
+    if current~=version or not ids or not self:UnreadSetting(r,version) then return end
+    for _,id in ipairs(ids) do
+        if self.entries[id]==r then
+            local all=DFUI_DB_SETUP.settingsRead
+            if type(all)~="table" then all={} DFUI_DB_SETUP.settingsRead=all end
+            if type(all[version])~="table" then all[version]={} end
+            all[version][id]=true
+            return
+        end
+    end
+end
+
 local function profile()
     return DFUI_CUR_PROFILE[UnitName("player")] or "Default"
 end

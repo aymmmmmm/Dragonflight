@@ -1214,6 +1214,13 @@ function W:HUDEntry(r,y,cell)
     favoriteStar(row,r,0)
     return self:Place(row,y,math.max(40,T.ScaledSize(13)+18))+4
 end
+local function settingTip(row,r)
+    row.linkEntry=r
+    row:EnableMouse(true)
+    row:SetScript("OnEnter",function() S:SettingTip(row,row.linkEntry) end)
+    row:SetScript("OnLeave",T.LeavePanelTip)
+    row:SetScript("OnHide",T.LeavePanelTip)
+end
 function W:Entry(r,y)
     if self:HUDTarget(r.id) then return self:HUDEntry(r,y) end
     if r.action then return self:Line(y,S:Title(r),"打开",function() S:Jump(r) end) end
@@ -1224,12 +1231,7 @@ function W:Entry(r,y)
             if r.field then W:Open("姓名板") else S:Jump(r) end
         end)
         if self.homeToolbar then
-            local row=self.visible[table.getn(self.visible)]
-            row.linkEntry=r
-            row:EnableMouse(true)
-            row:SetScript("OnEnter",function() S:SettingTip(row,row.linkEntry) end)
-            row:SetScript("OnLeave",T.LeavePanelTip)
-            row:SetScript("OnHide",T.LeavePanelTip)
+            settingTip(self.visible[table.getn(self.visible)],r)
         end
         return y
     end
@@ -1268,14 +1270,47 @@ function W:RecentLine(r,y)
         else
             title=title.."\n"..recentValue(r,change.before).."  →  "..S:ValueText(r)
         end
-        if allowed then
-            return self:Line(y,title,localized("定位"),locate,localized("撤销"),function() W:Undo(change) end)
-        end
     end
-    if G.HomeLabel then title=title.."  ·  "..G.HomeLabel("无法单独撤销") end
-    return self:Line(y,title,localized("定位"),locate)
+    if allowed then
+        y=self:Line(y,title,localized("定位"),locate,localized("撤销"),function() W:Undo(change) end)
+    else
+        if G.HomeLabel then title=title.."  ·  "..G.HomeLabel("无法单独撤销") end
+        y=self:Line(y,title,localized("定位"),locate)
+    end
+    settingTip(self.visible[table.getn(self.visible)],r)
+    return y
 end
 local hudNames={classic="经典旧世",expedition="巨龙时代"}
+-- Only an explicit jump from this section can acknowledge an entry.
+-- Go sets currentScroll synchronously. Hidden rows, blocked redirects and
+-- rows outside the viewport must stay unread.
+local function locateRelease(r,version)
+    if W.searching or W.current~=W.objects["概览"] or W.modal:IsShown() or
+        not W.base.mainFrame:IsVisible() or not S:UnreadSetting(r,version) then return end
+    W:Locate(r)
+    local route,row=W.routes[r.id],W.rows[r.id]
+    if not route or W.current~=route.object or S.selected~=r or W.searching or
+        not row or not row:IsVisible() or not row.input or not row.input:IsVisible() then return end
+    local top=row.yTop-W.base.currentScroll
+    if top>=0 and top+row:GetHeight()<=W.viewportHeight then S:ReadSetting(r,version) end
+end
+local function releaseLines(work,y)
+    local ids,version=S:ReleaseSettings()
+    if not ids then return y end
+    local first=true
+    for _,id in ipairs(ids) do
+        local r=S.entries[id]
+        if work.routes[id] and S:UnreadSetting(r,version) then
+            if first then
+                y=work:SectionLine(y,DFUI.L("本版新增").."  ·  "..version)
+                first=nil
+            end
+            y=work:Line(y,S:Title(r),localized("定位"),function() locateRelease(r,version) end)
+        end
+    end
+    return y
+end
+
 function W:Dashboard()
     if not self.dashboard then
         local panel=CreateFrame("Frame",nil,self.content)
@@ -1384,6 +1419,7 @@ function W:Dashboard()
             self:Partner(r,S.entries["Chat.timestampFormat"])
         end
     end
+    y=releaseLines(self,y)
     self.recentTop=y
     y=self:SectionLine(y,localized("最近修改"),localized("查看全部"),function() S.recent,S.changed,S.pendingOnly=true,nil,nil W:Search("") end)
     local count=0
