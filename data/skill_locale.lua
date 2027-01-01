@@ -15,8 +15,9 @@ local rows={
     preset={"分组预设","群組預設","Group preset","Gruppenprofil","Préréglage","Preajuste","Шаблон групп","그룹 설정"},
     classic={"经典常驻","經典常駐","Classic","Klassisch","Classique","Clásico","Классический","기본"},
     focusCombat={"战斗专注","戰鬥專注","Combat focus","Kampffokus","Combat","Combate","Бой","전투 집중"},
-    compactMode={"极简模式","極簡模式","Minimal","Minimal","Minimal","Mínimo","Минимум","최소"},
-    personal={"自定义","自訂","Custom","Eigene","Personnalisé","Personalizado","Свой","사용자 지정"},
+    moreDisplay={"高级设置","進階設定","Advanced","Erweitert","Avancé","Avanzado","Дополнительно","고급 설정"},
+    lessDisplay={"收起高级设置","收起進階設定","Hide advanced","Weniger anzeigen","Masquer les options","Ocultar opciones","Свернуть","고급 설정 닫기"},
+    undoPreset={"撤销预设","復原預設","Undo preset","Vorgabe zurücknehmen","Annuler le préréglage","Deshacer preajuste","Отменить шаблон","설정 되돌리기"},
     simCombat={"模拟战斗","模擬戰鬥","Simulate combat","Kampf simulieren","Simuler le combat","Simular combate","Имитация боя","전투 미리보기"},
     simCooldown={"模拟冷却","模擬冷卻","Simulate cooldown","Abklingzeit testen","Simuler la recharge","Simular recarga","Тест таймера","재사용 미리보기"},
     stopSim={"结束模拟","結束模擬","End preview","Vorschau beenden","Fin de la simulation","Finalizar prueba","Закончить тест","미리보기 종료"},
@@ -135,11 +136,12 @@ local rows={
     shortcut={"显示快捷按钮","顯示快捷按鈕","Show shortcut","Schnellzugriff anzeigen","Afficher le raccourci","Mostrar acceso directo","Показывать кнопку","바로 가기 표시"},
     shortcutReset={"快捷按钮归位","快捷按鈕歸位","Reset shortcut position","Position zurücksetzen","Replacer le raccourci","Restablecer posición","Вернуть кнопку на место","바로 가기 위치 초기화"},
     shortcutUse={"左键开关提醒，右键打开冷却设置","左鍵開關提醒，右鍵開啟冷卻設定","Left-click to toggle alerts. Right-click for settings.","Linksklick schaltet Hinweise um. Rechtsklick öffnet die Einstellungen.","Clic gauche pour activer ou désactiver, clic droit pour les réglages.","Clic izquierdo para alternar avisos. Clic derecho para configurar.","ЛКМ — включить или выключить. ПКМ — настройки.","좌클릭으로 알림 전환, 우클릭으로 설정 열기"},
-    shortcutDrag={"左键拖动，齿轮菜单可隐藏或归位","左鍵拖曳，齒輪選單可隱藏或歸位","Drag to move. Hide or reset from the cog menu.","Ziehen zum Verschieben. Zahnrad zum Ausblenden oder Zurücksetzen.","Déplacer par glisser. Masquer ou replacer via la roue dentée.","Arrastra para mover. El menú permite ocultar o restablecer.","Перетащите кнопку. Скрытие и сброс в меню шестерёнки.","드래그로 이동, 톱니바퀴 메뉴에서 숨기기 또는 초기화"},
+    shortcutDrag={"输入 /dfedit 移动怀表，齿轮菜单可隐藏或归位","輸入 /dfedit 移動懷錶，齒輪選單可隱藏或歸位","Move with /dfedit. Hide or reset from the cog menu.","Mit /dfedit verschieben. Zahnrad zum Ausblenden oder Zurücksetzen.","Déplacer via /dfedit. Masquer ou replacer via la roue dentée.","Mover con /dfedit. Ocultar o restablecer en el menú.","Перемещение через /dfedit. Скрытие и сброс в меню.","/dfedit에서 이동, 톱니바퀴 메뉴에서 숨기기 또는 초기화"},
     enablePrompt={"提醒已保存，启用冷却管理器？","提醒已儲存，啟用冷卻管理器？","Alert saved. Enable cooldowns?","Hinweis gespeichert. Anzeige aktivieren?","Alerte enregistrée. Activer le suivi ?","Aviso guardado. ¿Activar el gestor?","Сохранено. Включить оповещения?","알림 저장됨. 재사용 대기시간을 켤까요?"},
     locked={"请脱战后设置技能提醒","請脫離戰鬥後設定技能提醒","Edit alerts out of combat","Nur außerhalb des Kampfes","Réglages hors combat","Configura fuera de combate","Настройка вне боя","전투 후 설정하세요"},
 }
 for k,v in pairs(rows) do L[k]=v[column] end
+if DFUI.SkillAlerts.voiceMissing then L.voice=L.voice.." ("..L.bell..")" end
 L.sectionHelp={}
 for i=1,10 do L.sectionHelp[i]=L["section"..i] end
 L.groups={L.essential,L.utility,L.icons,L.bars}

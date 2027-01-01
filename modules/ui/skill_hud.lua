@@ -46,6 +46,11 @@ end
 function A:Play(host,rule,item)
     local file=self.soundFiles[rule.effect]
     if rule.effect=="voice" then
+        -- Optional split packages must never leave an existing voice rule silent.
+        if self.voiceMissing then
+            if PlaySound then PlaySound(sounds.bell) end
+            return
+        end
         local id=item and self.voiceIDs[item.name]
         if id then file=DFUI:GetInfoOrCons("media").."sound\\skill\\"..GetLocale().."\\"..id..".mp3" end
     end
@@ -134,7 +139,7 @@ function A:DrawTeam(owner,icons,slots,identity)
 end
 -- Eligibility is separate from preview and from aura presence. Only the
 -- real observation path can deliver notifications.
-local function allowed(g,item,s,now,combat,event)
+local function inContext(g,item,now,combat)
     local mode=item.view or g.view
     if mode==3 then return false end
     if g.mount then
@@ -143,28 +148,36 @@ local function allowed(g,item,s,now,combat,event)
         if mounted then return false end
     end
     if mode==2 then return combat or (A.leftCombat and now<A.leftCombat+(g.delay or 0)) end
-    if mode==4 then return s.ends or event=="ready" or (s.hold and s.hold>now) end
-    if mode==5 then return s.valid and not s.ends and not s.unusable and not s.power and not s.far end
     if mode==7 then
         if (A.moving or A.hudOwner) and not A.need.hostile then return A:HasEnemy() end
         return A.hostile
     end
     return true
 end
+-- A cooldown edge is independent of usability. A player out of range or
+-- power still needs the sound, even when a ready-only icon stays hidden.
+local function showIcon(mode,s,now,event)
+    if mode==4 then return s.ends or event=="ready" or (s.hold and s.hold>now) end
+    if mode==5 then return s.valid and not s.ends and not s.unusable and not s.power and not s.far end
+    return true
+end
 function A:Notify(item,event,s)
     local g=self.db.groups[item.group]
-    if self.moving or self.hudOwner or not allowed(g,item,s,GetTime(),self.combat,event) then return end
-    if event=="ready" and g.pop and M.enabled then
+    local now=GetTime()
+    if (self.moving or self.hudOwner) and not self.combat then return end
+    if not inContext(g,item,now,self.combat) then return end
+    local visual=M.enabled and showIcon(item.view or g.view,s,now,event)
+    if event=="ready" and g.pop and visual then
         s.pop=true
-        s.hold=GetTime()+.65
+        s.hold=now+.65
     end
     for _,rule in ipairs(item.rules) do
         if rule.trigger==event then
             if rule.effect~="ants" and rule.effect~="flash" then self:Play(nil,rule,item)
-            elseif M.enabled then
+            elseif visual then
                 s.pending=s.pending or {}
                 table.insert(s.pending,rule)
-                s.hold=GetTime()+2
+                s.hold=now+2
             end
         end
     end
@@ -178,15 +191,17 @@ function A:Cancel(item)
     local f=self.bound and self.bound[item]
     if f then stop(f.fx) if f.bar then stop(f.bar) end end
 end
+local function cancelRowDrag(row)
+    if not row.dragging then return end
+    row:SetScript("OnUpdate",nil)
+    row.dragging=nil
+    if row.gx then row.gx:Hide() end
+    if row.gy then row.gy:Hide() end
+end
 function A:Clear()
     self.bound={}
     for _,row in pairs(self.groups) do
-        if row.dragging then
-            row:SetScript("OnUpdate",nil)
-            row.dragging=nil
-            if row.gx then row.gx:Hide() end
-            if row.gy then row.gy:Hide() end
-        end
+        cancelRowDrag(row)
         row:EnableMouse(false)
         row:SetScript("OnUpdate",nil)
         row.hover=nil
@@ -480,14 +495,15 @@ end
 -- Movement has no event on 1.12. Do not retain the previous range colour.
 function A:CheckRanges()
     local redraw
-    for item,s in pairs(self.states) do
-        if s.slot then
+    for _,item in ipairs(self.rangeItems) do
+        local s=self.states[item]
+        if s and s.slot then
             local far=IsActionInRange(s.slot)==0
             if s.far~=far then
                 s.far=far
                 local f=self.bound[item]
                 if (item.view or self.db.groups[item.group].view)==5 or self.moving then redraw=true
-                elseif f then tint(f,s) end
+                elseif f and not self.simEnd then tint(f,s) end
             end
         end
     end
@@ -608,6 +624,7 @@ local function place(row,g,count,w,limit,bottom,stacked)
     row:Show()
     return bottom
 end
+-- Compatibility for saved mode 6 only. New layouts never install this handler.
 local function hoverRow(row)
     local over=MouseIsOver(row) and true or false
     if over==row.over then return end
@@ -657,6 +674,7 @@ function A:Render(now)
         local limit=math.min(g.limit,math.max(1,math.floor((available+g.gap)/((g.vertical and g.size or w)+g.gap))))
         local count=0
         stopHover(row)
+        if not self.moving then cancelRowDrag(row) end
         if editing then
             row.caption:ClearAllPoints()
             row.caption:SetPoint("RIGHT",row,"LEFT",-8,0)
@@ -675,7 +693,7 @@ function A:Render(now)
                 local s=states[item]
                 local mode=item.view or g.view
                 local active=s.present or (s.hold and s.hold>now) or not g.inactive
-                local visible=active and allowed(g,item,s,now,self.simCombat or self.combat)
+                local visible=active and inContext(g,item,now,self.simCombat or self.combat) and showIcon(mode,s,now)
                 if inspect or visible then
                     count=count+1
                     local f=row.pool[count] or makeSlot(row)

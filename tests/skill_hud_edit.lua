@@ -17,7 +17,7 @@ local function begin()
     assert(A.moving and A.owner==E and A.done:IsShown())
     click(A.done.controls.size.plus)
     assert(A.preview[1].size==52 and A.db.groups[1].size==50)
-    click(A.done.simCooldown)
+    click(A.done.preview) click(A.done.menu.rows[2])
     assert(A.simEnd)
     click(A.done.save)
     assert(not A.simEnd and A.hudOwner==E and A.groups[1]:IsShown())
@@ -119,24 +119,18 @@ b:SetPoint("TOPLEFT",UIParent,"TOPLEFT",0,0)
 DFUI:RestoreFramePositions()
 kept()
 local lib=E:CurrentLibrary()
-local prev,old=GetCursorPosition,arg1
-local scale,ratio=UIParent:GetEffectiveScale(),DFUI:UIParentToFrameScale(b)
-local mx,my=x*scale/ratio,y*scale/ratio
-function GetCursorPosition() return mx,my end
-arg1="LeftButton"
-lib.meta.locks=lib.meta.locks or {}
-lib.meta.locks[id]=true
-fire(b,"OnMouseDown")
-assert(not b.grabX)
-lib.meta.locks[id]=nil
-fire(b,"OnMouseDown")
-mx,my=mx-40*scale,my-30*scale
-fire(b,"OnDragStart")
-fire(b,"OnDragStop")
-GetCursorPosition,arg1=prev,old
-x,y=x-40*ratio,y-30*ratio
+local active=DFUI_FRAMEPOS[id]
+fire(b,"OnMouseDown") fire(b,"OnDragStart") fire(b,"OnDragStop") fire(b,"OnClick")
 kept()
-assert(not A.db.shortcutPos and lib.positions[id].ox==DFUI_FRAMEPOS[id].ox)
+assert(A.db.enabled and not A.db.shortcutPos and DFUI_FRAMEPOS[id]==active)
+local replay=E.ReplayLayout
+E.ReplayLayout=function() error("combat exit replayed the entire HUD") end
+A.db.watchCombat=true
+event="PLAYER_REGEN_DISABLED" fire(b,"OnEvent") assert(not b:IsShown())
+event="PLAYER_REGEN_ENABLED" fire(b,"OnEvent") assert(b:IsShown())
+A.db.watchCombat=nil
+E.ReplayLayout=replay
+kept()
 DFUI:RestoreFramePositions()
 kept()
 A:ResetShortcut()

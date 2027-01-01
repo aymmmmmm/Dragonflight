@@ -48,17 +48,14 @@ def contents(root):
     return sorted(files)
 
 
-def package(root, destination):
-    if destination.suffix.lower() != ".zip":
-        raise ValueError("Choose a .zip output path")
-    names = contents(root)
+def write_package(root, destination, names, overrides, *, voices_only=False):
     destination.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=destination.parent) as work:
         temp = Path(work)/"Dragonflight.zip"
         hashes = {}
         with ZipFile(temp, "w") as archive:
             for name in names:
-                data = (root/name).read_bytes()
+                data = overrides[name] if name in overrides else (root/name).read_bytes()
                 hashes[name] = hashlib.sha256(data).hexdigest()
                 entry = ZipInfo("Dragonflight/"+name)
                 entry.create_system = 3
@@ -72,8 +69,9 @@ def package(root, destination):
         for name, expected in hashes.items():
             if hashlib.sha256((copy/name).read_bytes()).hexdigest() != expected:
                 raise ValueError(f"Archive mismatch: {name}")
-        check_item_art(copy)
-        check_texture_sizes(copy)
+        if not voices_only:
+            check_item_art(copy)
+            check_texture_sizes(copy)
         temp.replace(destination)
     destination.with_suffix(".sha256").write_text(
         "".join(f"{value}  Dragonflight/{name}\n" for name, value in hashes.items()),
@@ -81,8 +79,42 @@ def package(root, destination):
     print(f"Verified {len(hashes)} files in {destination}")
 
 
+def package(root, destination, *, split_voices=False):
+    if destination.suffix.lower() != ".zip":
+        raise ValueError("Choose a .zip output path")
+    names = contents(root)
+    if not split_voices:
+        return write_package(root, destination, names, {})
+
+    # Only the optional small build uses availability markers. Vanilla can't
+    # report a missing MP3 reliably. Each overlay replaces its own marker.
+    core = set(names)
+    overrides = {}
+    markers = []
+    for lang in ("zhCN", "zhTW", "enUS", "deDE", "frFR", "esES", "ruRU", "koKR"):
+        folder = "media/sound/skill/" + lang + "/"
+        voices = [name for name in names if name.startswith(folder) and name.endswith(".mp3")]
+        if not voices:
+            raise ValueError("Missing voice files for " + lang)
+        core.difference_update(voices)
+        marker = folder + "voice.lua"
+        markers.append(marker.replace("/", "\\").encode("ascii"))
+        overrides[marker] = ('if GetLocale()=="%s" then DFUI.SkillAlerts.voiceMissing=true end\n' % lang).encode("ascii")
+        zip_path = destination.with_name(destination.stem + "-voice-" + lang + ".zip")
+        write_package(root, zip_path, voices + [marker], {marker: b"-- Voice files installed.\n"}, voices_only=True)
+    for toc in ("Dragonflight.toc", "Dragonflight-Fix.toc"):
+        data = (root/toc).read_bytes()
+        anchor = b"data\\skill_locale.lua"
+        if data.count(anchor) != 1:
+            raise ValueError("Missing skill locale entry in " + toc)
+        newline = b"\r\n" if b"\r\n" in data else b"\n"
+        overrides[toc] = data.replace(anchor, newline.join(markers + [anchor]))
+    write_package(root, destination, sorted(core | overrides.keys()), overrides)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("zip", type=Path)
+    parser.add_argument("--split-voices", action="store_true", help="Write a base zip and eight optional language overlays")
     args = parser.parse_args()
-    package(Path(__file__).resolve().parents[1], args.zip.resolve())
+    package(Path(__file__).resolve().parents[1], args.zip.resolve(), split_voices=args.split_voices)

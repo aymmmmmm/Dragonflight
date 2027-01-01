@@ -99,7 +99,7 @@ local function choices(i,group)
                 local g=v
                 option(m,g.label.."   >",function() choices(3,g) end)
             end
-            if A.voiceIDs[e.item.name] then soundOption(m,e,"voice") end
+            if not A.voiceMissing and A.voiceIDs[e.item.name] then soundOption(m,e,"voice") end
             if d.effect=="bell" or d.effect=="warning" or d.effect=="note" then soundOption(m,e,d.effect) end
         end
     else
@@ -151,8 +151,7 @@ local function openEditor(b,index)
             if not A:BeginChange() then return end
             local item=A:Track(e.item)
             local slot=e.index or n(item.rules)+1
-            if not A:Rule(item,slot,d.trigger,d.effect,d.color) then W.set(e.name,L.invalid) return end
-            if d.trigger=="soon" and item.seconds~=d.seconds then item.seconds=d.seconds A:Save() end
+            if not A:Rule(item,slot,d.trigger,d.effect,d.color,d.seconds) then W.set(e.name,L.invalid) return end
             e:Hide()
             f:Refresh()
             for _,cell in ipairs(f.cells) do
@@ -220,9 +219,9 @@ end
 local function displayMenu(parent,anchor,id,selected,apply,individual)
     local m=W.menu(parent,anchor,228)
     if individual then choice(m,not selected,L.followGroup,function() apply(nil) end) end
-    for _,key in ipairs({1,2,4,5,7,6,3}) do
+    for _,key in ipairs({1,2,4,5,7,3}) do
         local mode=key
-        if (id<=2 or mode~=4 and mode~=5) and not (individual and mode==6) then
+        if (id<=2 or mode~=4 and mode~=5) and (mode~=7 or individual or parent.expanded or selected==7) then
             choice(m,mode==selected,L.views[mode],function() apply(mode) end)
         end
     end
@@ -252,8 +251,10 @@ local function context(b)
         option(m,L.displayRule.."  "..(L.views[item.view] or L.followGroup),function()
             displayMenu(f,b,b.cat,item.view,function(mode)
                 if mode==item.view or not A:BeginChange() then return end
-                A:Track(item).view=mode
-                save()
+                local tracked=A:Track(item)
+                tracked.view=mode
+                if A.states[tracked] then A:SaveDisplay() else A:Save() end
+                f:Refresh()
             end,true)
         end)
     end
@@ -654,62 +655,26 @@ local function positionShortcut(b)
         b:SetPoint("TOPRIGHT",UIParent,"TOPRIGHT",-205,-162)
     end
 end
--- Keep a direct drag in the same HUD layout after an editor move.
--- Only detach this watch, leaving all other saved links and layouts alone.
-local function updateWatchAnchor(b,reset)
-    local editor=watchEditor()
-    if not editor or not reset and not DFUI_FRAMEPOS[watchID] then return end
-    local lib=editor:CurrentLibrary()
-    local nextPos={}
-    if not reset then
-        -- A rejected HUD save must not leak into the character fallback.
-        if not editor.save(b,nextPos) then positionShortcut(b) return true end
-        DFUI:ApplyFramePos(b,nextPos[watchID])
-    elseif b and editor.appliedSizes and editor.appliedSizes[b] then
-        b:SetScale(editor.appliedSizes[b].base)
-        editor.appliedSizes[b]=nil
-    end
-    DFUI_FRAMEPOS[watchID]=nextPos[watchID]
-    if type(lib.positions)=="table" then lib.positions[watchID]=DFUI:CopyFramePos(nextPos[watchID]) end
-    if type(lib.meta)=="table" and type(lib.meta.links)=="table" then lib.meta.links[watchID]=nil end
-    if reset and type(lib.hudScales)=="table" then lib.hudScales[watchID]=nil end
-    return true
-end
 function A:ResetShortcut()
-    updateWatchAnchor(self.shortcut,true)
+    local editor=watchEditor()
+    if editor then
+        local lib=editor:CurrentLibrary()
+        local b=self.shortcut
+        if b and editor.appliedSizes and editor.appliedSizes[b] then
+            b:SetScale(editor.appliedSizes[b].base)
+            editor.appliedSizes[b]=nil
+        end
+        DFUI_FRAMEPOS[watchID]=nil
+        if type(lib.positions)=="table" then lib.positions[watchID]=nil end
+        if type(lib.meta)=="table" and type(lib.meta.links)=="table" then lib.meta.links[watchID]=nil end
+        if type(lib.hudScales)=="table" then lib.hudScales[watchID]=nil end
+    end
     self.db.shortcutPos,self.db.hideShortcut=nil,nil
     self:Store()
     self:RefreshShortcut()
 end
 local function shortcutTip(b)
     T.ShowPanelTip(b,"ANCHOR_LEFT",L.title.." · "..(A.db.enabled and L.on or L.off),L.shortcutUse,L.shortcutDrag)
-end
-local function moveShortcut(b,save)
-    if not b.grabX then return end
-    local mx,my=GetCursorPosition()
-    local scale=UIParent:GetEffectiveScale()
-    local w,h=UIParent:GetWidth(),UIParent:GetHeight()
-    if watchEditor() then w,h=DFUI:GetScreenSizeFor(UIParent) end
-    local ratio=DFUI:UIParentToFrameScale(b)
-    local half=b:GetWidth()/(2*ratio)
-    local x=math.max(half,math.min(w-half,mx/scale+b.grabX))
-    local y=math.max(half,math.min(h-half,my/scale+b.grabY))
-    b:ClearAllPoints()
-    b:SetPoint("CENTER",UIParent,"BOTTOMLEFT",x*ratio,y*ratio)
-    if save and not updateWatchAnchor(b,false) then
-        A.db.shortcutPos={x=x/UIParent:GetWidth(),y=y/UIParent:GetHeight()}
-        A:Store()
-    end
-end
-local function releaseShortcut(b)
-    if not b.grabX then return end
-    b:SetScript("OnUpdate",nil)
-    if b.moved then
-        if GameTooltip and GameTooltip:IsOwned(b) then T.LeavePanelTip() end
-        moveShortcut(b,true)
-    end
-    b.grabX,b.grabY=nil,nil
-    b.icon:SetAlpha(1)
 end
 function A:ToggleShortcut()
     if not self.db or self.moving or (DFUI.Interaction and DFUI.Interaction.mode) then return end
@@ -720,10 +685,7 @@ function A:ToggleShortcut()
 end
 function A:RefreshShortcut()
     local b=self.shortcut
-    if self.db.hideShortcut or (b and self.db.watchCombat and UnitAffectingCombat("player")) then
-        if b then b:Hide() end
-        return
-    end
+    local created=not b
     if not b then
         b=CreateFrame("Button",watchID,UIParent)
         self.shortcut=b
@@ -735,15 +697,8 @@ function A:RefreshShortcut()
         b:RegisterEvent("PLAYER_REGEN_DISABLED")
         b:RegisterEvent("PLAYER_REGEN_ENABLED")
         b:SetScript("OnEvent",function()
-            if event=="PLAYER_REGEN_DISABLED" then
-                if b.grabX then
-                    b:SetScript("OnUpdate",nil)
-                    b.grabX,b.grabY,b.moved=nil,nil,true
-                    b.icon:SetAlpha(1)
-                    positionShortcut(b)
-                end
-                if A.db.watchCombat then b:Hide() end
-            else A:RefreshShortcut() end
+            if not A.db.watchCombat or A.db.hideShortcut then return end
+            show(b,event=="PLAYER_REGEN_ENABLED")
         end)
         -- Keep the clock's own bevel, crown and native 117:128 aspect.
         local height=40
@@ -753,41 +708,11 @@ function A:RefreshShortcut()
         b.tick=W.art(b,"watch",x,y,width,height,"HIGHLIGHT")
         b.tick:SetBlendMode("ADD")
         b.tick:SetAlpha(.26)
-        b:SetScript("OnEnter",function() if not b.grabX then shortcutTip(b) end end)
+        b:SetScript("OnEnter",function() shortcutTip(b) end)
         b:SetScript("OnLeave",T.LeavePanelTip)
-        b:SetScript("OnMouseDown",function()
-            b.moved=nil
-            if arg1=="RightButton" or UnitAffectingCombat("player") or A.moving or (DFUI.Interaction and DFUI.Interaction.mode) then return end
-            local editor=watchEditor()
-            local lib=editor and editor:CurrentLibrary()
-            if lib and type(lib.meta)=="table" and type(lib.meta.locks)=="table"
-                and lib.meta.locks[watchID] then return end
-            local x,y=b:GetCenter()
-            local mx,my=GetCursorPosition()
-            local scale=UIParent:GetEffectiveScale()
-            local ratio=DFUI:UIParentToFrameScale(b)
-            b.grabX,b.grabY=x/ratio-mx/scale,y/ratio-my/scale
-            -- 1.12 can deliver down and up in one frame, both reporting
-            -- the release point, without ever issuing OnDragStart.
-            if math.max(math.abs(b.grabX),math.abs(b.grabY))>b:GetWidth()/(2*ratio)+4 then
-                b.grabX,b.grabY,b.moved=0,0,true
-            end
-            b.icon:SetAlpha(.7)
-        end)
-        b:SetScript("OnDragStart",function()
-            if not b.grabX then return end
-            b.moved=true
-            T.LeavePanelTip()
-            moveShortcut(b)
-            b:SetScript("OnUpdate",function() moveShortcut(b) end)
-        end)
-        b:SetScript("OnDragStop",function() releaseShortcut(b) end)
-        b:SetScript("OnMouseUp",function() releaseShortcut(b) end)
-        b:SetScript("OnHide",function()
-            b:SetScript("OnUpdate",nil)
-            b.grabX,b.grabY=nil,nil
-            b.icon:SetAlpha(1)
-        end)
+        -- Consume a stray drag without moving the watch or toggling alerts.
+        b:SetScript("OnMouseDown",function() b.moved=nil end)
+        b:SetScript("OnDragStart",function() b.moved=true T.LeavePanelTip() end)
         b:SetScript("OnClick",function()
             if b.moved or A.moving or (DFUI.Interaction and DFUI.Interaction.mode) then return end
             if arg1=="RightButton" then A:Open() return end
@@ -797,27 +722,23 @@ function A:RefreshShortcut()
     end
     local editor=watchEditor()
     local editing=editor and DFUI.Interaction.mode==editor and editor.byId and editor.byId[watchID]
-    local appearing=not b.placed or not b:IsShown()
     local saved=editor and DFUI_FRAMEPOS[watchID]
-    if not editing and (appearing or not saved) then
-        positionShortcut(b)
-        b.placed=true
-    end
+    if not editing and (created or not saved) then positionShortcut(b) end
     if b.icon.SetDesaturated then b.icon:SetDesaturated(not self.db.enabled) end
     local value=self.db.enabled and 1 or .68
     b.icon:SetVertexColor(value,value,value)
     show(b.tick,self.db.enabled)
-    if self.db.watchCombat and UnitAffectingCombat("player") then b:Hide() return end
-    b:Show()
-    -- A watch hidden at login missed the HUD scale and link restoration.
-    if appearing and saved and not editing then editor:ReplayLayout() end
+    show(b,not self.db.hideShortcut and not (self.db.watchCombat and UnitAffectingCombat("player")))
+    -- Only a late first creation may have missed the editor's login pass.
+    if created and saved and not editing then editor:ReplayLayout() end
 end
 local function options()
     W.dismiss(f)
     local m=W.menu(f,f.gear,246,"TOPRIGHT","BOTTOMRIGHT")
     choice(m,A.db.showUnknown~=false,L.unknown,function()
         A.db.showUnknown=A.db.showUnknown==false
-        save()
+        A:Store()
+        f:Refresh()
     end)
     option(m,L.reset,function()
         confirm(L.reset,function()
@@ -1041,40 +962,22 @@ function A:Options()
     p:RegisterEvent("PLAYER_REGEN_DISABLED") p:RegisterEvent("PLAYER_LEAVING_WORLD")
     p:Show()
 end
--- Presets change visibility only. Keep geometry, rules, item overrides and
--- the original draft, so selecting Custom can undo a preset before Save.
-local displayKeys={"view","delay","idle","mount","pop","inactive"}
-local function presetValues(id,i)
-    local src={view=1,inactive=true,idle=100,delay=0}
-    if id==2 then
-        src.view=i==1 and 2 or i==2 and 4 or 1
-        if i==1 then src.delay=5 src.pop=true end
-    elseif id==3 then
-        src.view=i<=2 and 4 or 2
-        src.mount=true
-    end
-    return src
-end
-local function matchesPreset(id)
-    for i,g in ipairs(A.preview) do
-        local src=presetValues(id,i)
-        if g.view~=src.view or (g.delay or 0)~=src.delay or (g.idle or 100)~=src.idle
-            or (g.mount or false)~=(src.mount or false) or (g.pop or false)~=(src.pop or false)
-            or (i>2 and not g.inactive) then return false end
-    end
-    return true
-end
-local function preset(id)
+-- Shortcuts only edit the visibility fields of the current draft.
+local function preset(focus)
     if not A.customGroups then A.customGroups=DFUI.Tweaks.Clone(A.preview) end
     for i,g in ipairs(A.preview) do
-        local src=id==4 and A.customGroups[i] or presetValues(id,i)
-        for _,key in ipairs(displayKeys) do g[key]=src[key] end
+        local values=A.customGroups[i]
+        if focus~=nil then
+            values={view=1,inactive=true}
+            if focus and i==1 then values.view,values.delay,values.pop=2,5,true end
+            if focus and i==2 then values.view=4 end
+        end
+        for _,key in ipairs({"view","delay","idle","mount","pop","inactive"}) do g[key]=values[key] end
     end
-    A.preset=id
-    if id==4 then A.customGroups=nil end
+    if focus==nil then A.customGroups=nil end
 end
 local function editMode()
-    local p=dialog(L.edit,390,548,"DFUISkillEditMode")
+    local p=dialog(L.edit,390,334,"DFUISkillEditMode")
     p.clock=CreateFrame("Frame",nil,p)
     p.clock:SetWidth(1) p.clock:SetHeight(1) p.clock:SetPoint("CENTER",p,"CENTER",0,0)
     p:ClearAllPoints()
@@ -1084,9 +987,17 @@ local function editMode()
     local function refreshEdit()
         local g=A.preview[p.id]
         W.set(p.selector.label,L.groups[p.id])
-        W.set(p.preset.label,L.preset.."  "..p.modes[A.preset or 4])
-        p.simCombat:SetLabel(A.simCombat and L.stopSim or L.simCombat,math.min(16,T.ScaledSize(13)))
-        p.simCooldown:SetLabel(A.simEnd and L.stopSim or L.simCooldown,math.min(16,T.ScaledSize(13)))
+        local extra=p.expanded
+        local y=extra and (p.id==4 and 434 or 398) or 255
+        p:SetHeight(y+79)
+        p.more:SetLabel(extra and L.lessDisplay or L.moreDisplay,math.min(16,T.ScaledSize(13)))
+        W.set(p.preview.label,(A.simCombat or A.simEnd) and L.stopSim or L.preview)
+        show(p.preset,extra)
+        show(p.reset,extra)
+        at(p.reset,p,20,y-34)
+        at(p.legend,p,20,y)
+        at(p.cancel,p,20,y+32)
+        at(p.save,p,200,y+32)
         W.set(p.legend,A.simCombat and L.simCombat or A.simEnd and L.simCooldown or L.dimHelp)
         for k,b in pairs(p.controls) do
             local v=g[k]
@@ -1098,7 +1009,11 @@ local function editMode()
             elseif k=="idle" then v=v or 100
             elseif type(v)~="number" then v=v and L.on or L.off end
             W.set(b.label,(k=="view" or k=="vertical") and v or (L[k].."  "..v))
-            show(b,(k~="width" and k~="content" or p.id==4) and (k~="inactive" or p.id>2) and (k~="pop" or p.id<=2))
+            local advanced=k=="reverse" or k=="mount" or k=="tooltip" or k=="idle" or k=="delay"
+            if k=="width" or k=="content" then show(b,extra and p.id==4)
+            elseif k=="inactive" then show(b,p.id>2)
+            elseif k=="pop" then show(b,p.id<=2)
+            else show(b,not advanced or extra) end
         end
         A:Render(GetTime())
         if A.owner then A.owner:Status() end
@@ -1116,7 +1031,6 @@ local function editMode()
             local g=A.preview[p.id]
             local base=k=="delay" and 0 or k=="idle" and 100 or g.size+190
             g[k]=math.max(min,math.min(max,(g[k] or base)+step*sign))
-            if k=="delay" or k=="idle" then A.preset=nil end
             refreshEdit()
         end
         local b=W.frame(p,x,y,171,28)
@@ -1126,51 +1040,60 @@ local function editMode()
         b.label:SetJustifyH("CENTER")
         p.controls[k]=b
     end
-    numeric("size",20,83,22,72,2)
-    numeric("gap",200,83,0,20,1)
-    numeric("limit",20,121,1,18,1)
-    numeric("alpha",200,121,20,100,5)
-    numeric("width",20,273,120,440,10)
-    numeric("delay",20,309,0,10,1)
-    numeric("idle",200,309,20,100,5)
+    numeric("size",20,77,22,72,2)
+    numeric("gap",200,77,0,20,1)
+    numeric("limit",20,111,1,18,1)
+    numeric("alpha",20,179,20,100,5)
+    numeric("width",20,363,120,440,10)
+    numeric("delay",20,291,0,10,1)
+    numeric("idle",200,291,20,100,5)
     local function toggle(k,x,y,count)
         p.controls[k]=W.dropdown(p,x,y,171,"",function()
             local g=A.preview[p.id]
-            if k=="mount" or k=="pop" or k=="inactive" then A.preset=nil end
             if count then g[k]=math.mod(g[k] or 1,count)+1 else g[k]=not g[k] end
             refreshEdit()
         end)
     end
-    p.controls.view=W.dropdown(p,20,161,171,"",function()
+    p.controls.view=W.dropdown(p,20,145,171,"",function()
         local g=A.preview[p.id]
         displayMenu(p,p.controls.view,p.id,g.view,function(mode)
-            g.view=mode A.preset=nil refreshEdit()
+            g.view=mode refreshEdit()
         end)
     end)
-    toggle("vertical",200,161)
-    toggle("timer",20,199) toggle("inactive",200,199)
-    toggle("reverse",20,237) toggle("tooltip",200,237)
-    toggle("content",200,273,3)
-    toggle("mount",20,347) toggle("pop",200,347)
-    p.modes={L.classic,L.focusCombat,L.compactMode,L.personal}
-    p.preset=W.dropdown(p,20,385,171,"",function()
-        local m=W.menu(p,p.preset,200)
-        for i,title in ipairs(p.modes) do
-            local id=i
-            choice(m,id==(A.preset or 4),title,function() preset(id) refreshEdit() end)
-        end
+    toggle("vertical",200,111)
+    toggle("timer",200,145)
+    toggle("inactive",200,179) toggle("pop",200,179)
+    p.more=W.red(p,20,218,171,L.moreDisplay,function()
+        p.expanded=not p.expanded
+        refreshEdit()
     end)
-    p.simCombat=W.red(p,20,432,171,L.simCombat,function() A:Simulate("combat") end)
-    p.simCooldown=W.red(p,200,432,171,L.simCooldown,function() A:Simulate("cooldown") end)
-    p.legend=W.text(p,20,463,350,22,L.dimHelp,true,12)
+    p.preview=W.dropdown(p,200,217,171,L.preview,function()
+        if A.simCombat or A.simEnd then
+            A:StopSimulation()
+            refreshEdit()
+            return
+        end
+        local m=W.menu(p,p.preview,190)
+        option(m,L.simCombat,function() A:Simulate("combat") end)
+        option(m,L.simCooldown,function() A:Simulate("cooldown") end)
+    end)
+    toggle("mount",20,255) toggle("tooltip",200,255)
+    toggle("reverse",20,327)
+    toggle("content",200,363,3)
+    p.preset=W.dropdown(p,200,327,171,L.preset,function()
+        local m=W.menu(p,p.preset,200)
+        option(m,L.classic,function() preset(false) refreshEdit() end)
+        option(m,L.focusCombat,function() preset(true) refreshEdit() end)
+        if A.customGroups then option(m,L.undoPreset,function() preset(nil) refreshEdit() end) end
+    end)
+    p.legend=W.text(p,20,255,350,22,L.dimHelp,true,12)
     p.legend:SetJustifyH("CENTER")
-    p.reset=W.red(p,200,386,171,L.reset,function()
-        A.preset=nil
+    p.reset=W.red(p,20,364,350,L.reset,function()
         A.preview[p.id]=A:Defaults().groups[p.id]
         refreshEdit()
     end)
-    p.cancel=W.red(p,20,501,171,L.cancel,function() p:Hide() end)
-    p.save=W.red(p,200,501,171,L.save,function()
+    p.cancel=W.red(p,20,287,171,L.cancel,function() p:Hide() end)
+    p.save=W.red(p,200,287,171,L.save,function()
         local owner=A.owner
         A:Move(false,true)
         if not owner then A:Open() end
@@ -1191,7 +1114,7 @@ function A:Move(start,commit,owner)
         self.done=self.done or editMode()
         self.owner=owner
         self.preview=DFUI.Tweaks.Clone(owner and owner.skillDraft or self.db.groups)
-        for id=1,3 do if matchesPreset(id) then self.preset=id break end end
+        self.done.expanded=false
         self.moving=true
         self.done:RegisterEvent("PLAYER_REGEN_DISABLED")
         self.done:RegisterEvent("PLAYER_LEAVING_WORLD")
@@ -1199,7 +1122,7 @@ function A:Move(start,commit,owner)
         self.done:Refresh()
     elseif self.moving then
         self:StopSimulation()
-        self.preset,self.customGroups=nil,nil
+        self.customGroups=nil
         self.moving=nil
         self.done:Hide()
         self.done:UnregisterAllEvents()
@@ -1208,7 +1131,10 @@ function A:Move(start,commit,owner)
         self.owner,self.preview=nil,nil
         if commit and parent then parent.skillDraft=groups
         elseif commit then self.db.groups=groups end
-        if not parent and commit then self:Save() else self:Reset() end
+        if UnitAffectingCombat("player") then self.combat=true self.leftCombat,self.delayDue=nil,nil end
+        if not self.running then self:Clear() end
+        if not parent and commit then self:SaveDisplay()
+        elseif self.running then self:Render(GetTime()) end
         if parent and DFUI.Interaction.mode==parent then
             if not self.running and self.hudOwner then self:Render(GetTime()) end
             parent:Refresh()

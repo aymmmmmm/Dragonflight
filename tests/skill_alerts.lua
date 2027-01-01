@@ -362,14 +362,17 @@ DFUI.Tweaks.Actions.buttons[CreateFrame("Button",nil,UIParent)]={}
 local op=A:Add({kind="spell",name=ability},1)
 assert(A:Rule(op,1,"proc","bell"))
 assert(A.states[op].power and not A.states[op].proc)
+assert(table.getn(A.rangeItems)==1 and A.rangeItems[1]==op)
 usable=true eventAt("ACTIONBAR_UPDATE_USABLE") eventAt("ACTIONBAR_UPDATE_USABLE")
 assert(A.states[op].proc and table.getn(sounds)==9)
 far=true now=now+.2 fire(A.driver,"OnUpdate")
 assert(A.states[op].far)
 macro="macro" eventAt("ACTIONBAR_SLOT_CHANGED")
 assert(not A.states[op].proc and not A.states[op].slot)
+assert(not A.ranged and not A.rangeItems[1])
 macro=nil eventAt("ACTIONBAR_PAGE_CHANGED")
 assert(A.states[op].proc and table.getn(sounds)==9)
+assert(A.ranged and A.rangeItems[1]==op and not A.rangeItems[2])
 fire(f.tabs[1],"OnClick")
 assert(findCell(spell.name).item==spell and findCell(ability).item==op)
 function MouseIsOver(frame) return frame==findCell(spell.name) end
@@ -591,6 +594,9 @@ click(f.gear) pick(1)
 assert(A.db.showUnknown)
 A:Move(true)
 click(A.done.selector) click(A.done.menu.rows[4])
+assert(not A.done.controls.width:IsShown())
+click(A.done.more)
+assert(A.done.controls.width:IsShown() and A.done:GetHeight()==513)
 click(A.done.controls.width.plus)
 assert(A.preview[4].width==230 and not A.db.groups[4].width)
 click(A.done.cancel)
@@ -753,6 +759,11 @@ do
     assert(count==93 and table.getn(A.soundGroups)==7)
     local v=A.spells[20271]
     if v.name then
+        A.voiceMissing=true
+        local before=table.getn(sounds)
+        A:Play(nil,{effect="voice"},v)
+        assert(table.getn(sounds)==before+1 and sounds[before+1]=="RaidWarning")
+        A.voiceMissing=nil
         A:Play(nil,{effect="voice"},v)
         assert(files[DFUI:GetInfoOrCons("media").."sound\\skill\\"..GetLocale().."\\20271.mp3"])
     end
@@ -896,10 +907,6 @@ end
 -- Quick access never rewrites the layout. A drag must not count as a click.
 do
     local b=assert(A.shortcut)
-    local old=GetCursorPosition
-    local x,y=b:GetCenter()
-    x,y=x*scale,y*scale
-    function GetCursorPosition() return x,y end
     assert(BINDING_NAME_DFUI_SKILL_SETTINGS==A.L.settings and BINDING_NAME_DFUI_SKILL_TOGGLE)
     local item=A.db.items[1]
     assert(b:IsShown() and b.tick:IsShown() and A.db.enabled)
@@ -910,21 +917,11 @@ do
     fire(b,"OnMouseDown") click(b)
     assert(A.db.enabled and A.bound[item] and f.manager.tick:IsShown())
     fire(b,"OnMouseDown")
-    local startX,startY=b:GetCenter()
-    x,y=x-36,y+42
+    local legacy=A.db.shortcutPos
     fire(b,"OnDragStart")
-    x,y=x-15,y+17
     fire(b,"OnDragStop") fire(b,"OnMouseUp") click(b)
-    assert(math.abs(A.db.shortcutPos.x*UIParent:GetWidth()-startX+51/scale)<.01)
-    assert(math.abs(A.db.shortcutPos.y*UIParent:GetHeight()-startY-59/scale)<.01)
-    assert(not b.grabX)
-    x,y=x-59,y+31
-    fire(b,"OnMouseDown") fire(b,"OnMouseUp") click(b)
-    assert(b.moved and not b.grabX and A.db.enabled)
-    assert(math.abs(A.db.shortcutPos.x*UIParent:GetWidth()-x/scale)<.01)
-    assert(math.abs(A.db.shortcutPos.y*UIParent:GetHeight()-y/scale)<.01)
-    GetCursorPosition=old
-    assert(A.db.shortcutPos and A.db.enabled and DFUI_CharacterDB.skillAlerts==A.db)
+    assert(A.db.shortcutPos==legacy and A.db.enabled and b.moved and not b:GetScript("OnUpdate"))
+    assert(DFUI_CharacterDB.skillAlerts==A.db)
     local previous=A.states[item]
     click(f.gear) pick(f.menu.count-1)
     assert(not b:IsShown() and A.db.hideShortcut)
@@ -1065,13 +1062,14 @@ do
     local p=A.done
     assert(A.groups[4]:IsShown() and A.groups[4]:GetWidth()>=155)
     assert(A.bound[item]:GetAlpha()<1)
-    click(p.simCombat)
+    assert(p:GetHeight()==334 and not p.controls.delay:IsShown() and not p.preset:IsShown())
+    click(p.preview) click(p.menu.rows[1])
     assert(A.simCombat and A.bound[item]:GetAlpha()==1 and not A.groups[4]:IsShown())
-    click(p.simCombat)
+    click(p.preview)
     assert(not A.simCombat and A.groups[4]:IsShown())
     local real=A.states[item]
     local saved=A:ExportLayout()
-    click(p.simCooldown)
+    click(p.preview) click(p.menu.rows[2])
     assert(A.simEnd and A.bound[item].swipe:IsShown() and not real.ends)
     now=613 fire(p.clock,"OnUpdate")
     assert(A.bound[item].time:GetText()=="3")
@@ -1080,22 +1078,31 @@ do
     now=618 fire(p.clock,"OnUpdate")
     assert(not A.simEnd and not p.clock:GetScript("OnUpdate") and A.states[item]==real)
     assert(A:ExportLayout()==saved and table.getn(sounds)==count+1)
+    click(p.selector) click(p.menu.rows[1])
+    click(p.controls.view)
+    assert(p.menu.count==5)
+    click(p.menu.rows[1])
+    assert(A.preview[1].view==1)
+    click(p.more)
+    assert(p.preset:IsShown() and p.controls.delay:IsShown() and p:GetHeight()==477)
+    click(p.controls.view)
+    assert(p.menu.count==6)
+    click(p.menu.rows[5]) assert(A.preview[1].view==7)
     click(p.preset) click(p.menu.rows[1])
     assert(A.preview[1].view==1 and A.preview[2].view==1)
-    click(p.preset) click(p.menu.rows[3])
-    assert(A.preview[1].mount and A.preview[2].view==4 and A.preview[4].view==2)
     click(p.preset) click(p.menu.rows[2])
     assert(A.preview[1].delay==5 and A.preview[2].view==4 and g.view==2)
-    click(p.preset) click(p.menu.rows[4])
+    click(p.preset) click(p.menu.rows[3])
     assert(A.preview[item.group].view==2 and A.preview[item.group].idle==60)
     click(p.selector) click(p.menu.rows[item.group])
     click(p.controls.view) click(p.menu.rows[3])
     assert(A.preview[p.id].view==4)
     click(p.controls.delay.plus)
-    click(p.simCooldown)
+    click(p.preview) click(p.menu.rows[2])
     combat=true event="PLAYER_REGEN_DISABLED" fire(p,"OnEvent")
     assert(not A.moving and not A.simEnd and not p.clock:GetScript("OnUpdate"))
     assert(A:ExportLayout()==saved and A.bound[item] and not A.bound[item].swipe:IsShown())
+    eventAt("PLAYER_REGEN_DISABLED")
     combat=nil
     A.db.enabled=false
     A:Reset()
@@ -1103,5 +1110,77 @@ do
     assert(A.bound[item] and not A.running and not A.driver:GetScript("OnUpdate"))
     click(p.cancel)
     assert(not next(A.bound) and not A.running)
+end
+-- A ready-only icon may be hidden. Real cooldown sounds must still land
+-- exactly once, including across an edit, a delayed frame and combat entry.
+do
+    local item=A.db.items[1]
+    local g=A.db.groups[item.group]
+    g.view,g.mount,g.delay,g.pop=5,nil,nil,nil
+    item.view,item.seconds=nil,2
+    item.rules={{trigger="ready",effect="bell"},{trigger="soon",effect="warning"}}
+    local slot=DFUI_Libs.libspell:GetSpellIndex(item.name)
+    local button=CreateFrame("Button",nil,UIParent)
+    DFUI.Tweaks.Actions.buttons={[button]={}}
+    function A.scan:SetAction() end
+    function A.scan:GetLine() return item.name end
+    function GetActionTexture() return GetSpellTexture(slot) end
+    local epoch,cd,reads=700,10,0
+    function GetSpellCooldown() return epoch,cd,1 end
+    function IsActionInRange(i) assert(i==8) reads=reads+1 return far and 0 or 1 end
+    now,combat,far,usable,macro=700,true,false,false,nil
+    local count=table.getn(sounds)
+    A.db.enabled=true
+    A:Reset()
+    assert(A.nextDue==708 and A.states[item].slot==8 and not A.bound[item])
+    local original=A.states[item]
+    g.size=g.size-2
+    A:SaveDisplay()
+    assert(A.states[item]==original and A.nextDue==708)
+    local priorReads=reads
+    now=708 fire(A.driver,"OnUpdate")
+    assert(reads==priorReads+1,"duplicate range lookup at deadline")
+    eventAt("SPELL_UPDATE_COOLDOWN")
+    assert(table.getn(sounds)==count+1 and sounds[count+1]=="igQuestFailed" and not A.bound[item])
+    now=710 cd=0 fire(A.driver,"OnUpdate") eventAt("ACTIONBAR_UPDATE_COOLDOWN")
+    assert(table.getn(sounds)==count+2 and sounds[count+2]=="RaidWarning")
+    assert(A.states[item].power and not A.bound[item])
+    usable=true far=true eventAt("ACTIONBAR_UPDATE_USABLE")
+    assert(not A.bound[item] and A.states[item].far)
+    local at=reads
+    local tick=A.Tick
+    function A:Tick(t) error("idle range pass should not redraw timers") end
+    far=false now=710.05 fire(A.driver,"OnUpdate")
+    assert(reads==at and not A.bound[item])
+    now=710.1 fire(A.driver,"OnUpdate")
+    A.Tick=tick
+    assert(reads==at+1 and A.bound[item] and table.getn(sounds)==count+2)
+    far=true epoch=711 cd=6 now=711 eventAt("SPELL_UPDATE_COOLDOWN")
+    now=717.75 cd=0 fire(A.driver,"OnUpdate") eventAt("SPELL_UPDATE_COOLDOWN")
+    assert(not A.bound[item] and table.getn(sounds)==count+3 and sounds[count+3]=="RaidWarning")
+    -- Hidden, out-of-combat and no-hostile-target policies remain silent.
+    combat=nil eventAt("PLAYER_REGEN_ENABLED")
+    for _,mode in ipairs({2,3,7}) do
+        g.view=mode target=nil A:SaveDisplay()
+        epoch=now cd=5 eventAt("SPELL_UPDATE_COOLDOWN")
+        now=epoch+5 cd=0 eventAt("SPELL_UPDATE_COOLDOWN")
+        assert(not A.bound[item] and table.getn(sounds)==count+3)
+    end
+    -- Neither event order should throw away a genuine edge due at entry.
+    g.view=2 far=false A:SaveDisplay()
+    for _,first in ipairs({true,false}) do
+        epoch=now cd=6 eventAt("SPELL_UPDATE_COOLDOWN")
+        A:Move(true)
+        click(A.done.preview) click(A.done.menu.rows[2])
+        local before=table.getn(sounds)
+        now=epoch+6 cd=0 combat=true event="PLAYER_REGEN_DISABLED"
+        if first then fire(A.done,"OnEvent") end
+        eventAt("PLAYER_REGEN_DISABLED")
+        if not first then fire(A.done,"OnEvent") end
+        eventAt("SPELL_UPDATE_COOLDOWN")
+        assert(not A.moving and not A.simEnd and A.bound[item] and not A.bound[item].swipe:IsShown())
+        assert(table.getn(sounds)==before+1 and sounds[before+1]=="RaidWarning")
+        combat=nil eventAt("PLAYER_REGEN_ENABLED")
+    end
 end
 log("PASS skill alerts",GetLocale(),arg[2],arg[4],"4 sizes, 2 UI scales")

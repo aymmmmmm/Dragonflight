@@ -39,7 +39,7 @@ function A:Add(src,g)
     self:Save()
     return item
 end
-function A:Rule(item,i,trigger,effect,color)
+function A:Rule(item,i,trigger,effect,color,seconds)
     if item.team and (i~=1 or (trigger and effect~="flash" and effect~="ants")) then return end
     if i<1 or i>3 or i>n(item.rules)+1 then return end
     if trigger and effect=="voice" and not self.voiceIDs[item.name] then return end
@@ -56,6 +56,7 @@ function A:Rule(item,i,trigger,effect,color)
         end
         -- Lua 5.0 remembers a length after table.remove. Append through the
         -- matching library call or a newly re-added rule stays outside getn.
+        if trigger=="soon" and seconds then item.seconds=seconds end
         local rule={trigger=trigger,effect=effect,color=color or 1}
         if item.rules[i] then item.rules[i]=rule else table.insert(item.rules,rule) end
     end
@@ -280,11 +281,13 @@ local frame=CreateFrame("Frame")
 A.driver=frame
 local function update()
     local now=GetTime()
-    if A.nextDue and now>=A.nextDue then A:Refresh("timer")
-    else A:Tick(now) end
+    local due=A.nextDue and now>=A.nextDue
+    if due then A:Refresh("timer")
+    elseif A.nextDue then A:Tick(now) end
     if A.ranged and now>=(A.nextRange or 0) then
         A.nextRange=now+.1
-        A:CheckRanges()
+        -- Refresh has just sampled every mapped action on a due frame.
+        if not due then A:CheckRanges() end
     end
 end
 local function schedule(t)
@@ -316,12 +319,12 @@ function A:Refresh(reason)
     if reason=="target" and not self.need.target then return end
     if self.need.spell and (map or not cache.actions) then cache.actions=actions() end
     if self.need.item and (bags or not cache.inventory) then cache.inventory=inventory(false,self.wanted) end
-    local dirty=not reason or reason=="DISPLAY_SIZE_CHANGED" or target or reason=="combat"
-    if self.need.mount and (not reason or player or reason=="combat") then
+    local dirty=not reason or reason=="DISPLAY_SIZE_CHANGED" or target or reason=="combat" or reason=="layout"
+    if self.need.mount and (not reason or player or reason=="combat" or reason=="layout") then
         local mounted=self:Mounted()
         if self.mounted~=mounted then self.mounted=mounted dirty=true end
     end
-    if self.need.hostile and (not reason or target or reason=="UNIT_FLAGS" or reason=="UNIT_FACTION" or reason=="combat") then
+    if self.need.hostile and (not reason or target or reason=="UNIT_FLAGS" or reason=="UNIT_FACTION" or reason=="combat" or reason=="layout") then
         local hostile=self:HasEnemy()
         if self.hostile~=hostile then self.hostile=hostile dirty=true end
     end
@@ -332,6 +335,9 @@ function A:Refresh(reason)
         end
     end
     self.nextDue,self.ranged,self.due=nil,nil,{}
+    local slots=self.rangeItems
+    local previous=table.getn(slots)
+    local count=0
     if self.leftCombat then
         local waiting
         for _,g in ipairs(self.db.groups) do
@@ -354,7 +360,7 @@ function A:Refresh(reason)
             if old and item.kind=="item" and s.location~=old.location then
                 self:Cancel(item) s.rebound=true dirty=true
             end
-            if s.slot then self.ranged=true end
+            if s.slot then count=count+1 slots[count]=item end
             -- A bar page change invalidates slot-based procs, not the
             -- spellbook cooldown for the same tracked spell.
             if map and item.kind=="spell" then s.remapped=true end
@@ -377,6 +383,8 @@ function A:Refresh(reason)
         end
         if s.hold and s.hold>now then schedule(s.hold) end
     end
+    for i=count+1,previous do slots[i]=nil end
+    self.ranged=count>0
     if dirty then self:Render(now) else self:Tick(now) end
     frame:SetScript("OnUpdate",(self.nextDue or self.ranged) and update or nil)
 end
@@ -386,6 +394,27 @@ local watch={"PLAYER_ENTERING_WORLD","PLAYER_LEAVING_WORLD","PLAYER_DEAD","PLAYE
     "SPELLS_CHANGED","ACTIONBAR_SLOT_CHANGED","ACTIONBAR_PAGE_CHANGED","UPDATE_BONUS_ACTIONBAR",
     "UPDATE_SHAPESHIFT_FORMS","ACTIONBAR_UPDATE_USABLE","ACTIONBAR_UPDATE_COOLDOWN","SPELL_UPDATE_COOLDOWN",
     "DISPLAY_SIZE_CHANGED"}
+-- Layout-only changes keep cooldown edges, proc identity and aura history.
+-- Refresh context only if a new filter or a pending combat timeout needs it.
+function A:SaveDisplay()
+    self:Store()
+    if not self.running then return end
+    local hostile,mount
+    for _,item in ipairs(self.items) do
+        local g=self.db.groups[item.group]
+        if g.mount then mount=true end
+        if (item.view or g.view)==7 then hostile=true end
+    end
+    local changed=hostile~=self.need.hostile or mount~=self.need.mount
+    if hostile~=self.need.hostile then
+        if hostile then frame:RegisterEvent("UNIT_FACTION") frame:RegisterEvent("UNIT_FLAGS")
+        else frame:UnregisterEvent("UNIT_FACTION") frame:UnregisterEvent("UNIT_FLAGS") end
+    end
+    self.need.hostile,self.need.mount=hostile,mount
+    if not hostile then self.hostile=nil end
+    if not mount then self.mounted=nil end
+    if changed or self.leftCombat then self:Refresh("layout") else self:Render(GetTime()) end
+end
 function A:Reset(suspend)
     frame:UnregisterAllEvents()
     frame:SetScript("OnUpdate",nil)
@@ -395,6 +424,7 @@ function A:Reset(suspend)
     self.mounted,self.hostile,self.delayDue=nil,nil,nil
     if suspend or not self.db.enabled then self.leftCombat=nil end
     self.cache.warnAt={}
+    self.rangeItems={}
     self:UpdateTeam(suspend)
     if not self.db.enabled then
         DFUI_Libs.libdebuff:Stop("SkillAlerts")
@@ -458,7 +488,12 @@ frame:SetScript("OnEvent",function()
         A:Reset()
     elseif ev=="PLAYER_REGEN_ENABLED" or ev=="PLAYER_REGEN_DISABLED" then
         A.combat=ev=="PLAYER_REGEN_DISABLED"
-        if A.combat then A.leftCombat,A.delayDue=nil,nil else A.leftCombat=GetTime() end
+        if A.combat then
+            A.leftCombat,A.delayDue=nil,nil
+            -- The editor and driver may receive this event in either order.
+            -- Retire synthetic timers before processing any real cooldown edge.
+            if A.moving then A:Move(false) end
+        else A.leftCombat=GetTime() end
         if A.running then A:Refresh("combat") end
     elseif ev=="UNIT_AURA" then
         if arg1=="target" or arg1=="player" then A:Refresh(arg1) end

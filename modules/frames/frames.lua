@@ -43,7 +43,7 @@ DFUI:NewMod("Frames", 2, function()
         f:UnregisterEvent("PLAYER_ENTERING_WORLD")
 
         -- Lua 5.0 的 table.getn 在首个 nil 停止，禁用任一模块都不能截断后续框体。
-        local function Collect()
+        local function Collect(includeHiddenWatch)
             local frames,labels={},{}
             local function add(f,text)
                 if f and not labels[f] then
@@ -73,7 +73,7 @@ DFUI:NewMod("Frames", 2, function()
             add(DFUITooltipAnchor,"鼠标提示")
             add(DFUI_TrackBtn,"小地图追踪")
             local alerts=DFUI.SkillAlerts
-            if alerts and alerts.shortcut and alerts.shortcut:IsShown() then
+            if alerts and alerts.shortcut and (includeHiddenWatch or alerts.shortcut:IsShown()) then
                 add(alerts.shortcut,alerts.L.shortcutName)
             end
             if DFUI.tempDB.Auras and DFUI.tempDB.Auras.watchBars then add(DFUIWatchBars,"重要增益条") end
@@ -1553,7 +1553,8 @@ function E:ReplayLayout()
     local sw,sh=DFUI:GetScreenSizeFor(UIParent)
     local _,_,rh=string.find(GetCVar("gxResolution") or "","[xX](%d+)")
     local px=tonumber(rh) and tonumber(rh)>0 and sh/tonumber(rh) or 1/UIParent:GetEffectiveScale()
-    local frames=self.collect()
+    -- Restore the hidden watch here too, without replaying all frames on combat exit.
+    local frames=self.collect(true)
     local model={}
     for _,f in ipairs(frames) do
         local id=f:GetName()
@@ -4137,7 +4138,7 @@ function E:Finish(saved)
     local alerts=DFUI.SkillAlerts
     if alerts and alerts.owner==self then alerts:Move(false) end
     if alerts and alerts.hudOwner==self then alerts:HUDPreview(nil) end
-    if alerts and saved and self.skillDraft then alerts.db.groups=self.skillDraft alerts:Save() end
+    if alerts and saved and self.skillDraft then alerts.db.groups=self.skillDraft alerts:SaveDisplay() end
     self.skillDraft=nil
     if self.rangePreview then self.rangePreview.cancelRange() end
     DFUI.tools.CloseDropDown()
