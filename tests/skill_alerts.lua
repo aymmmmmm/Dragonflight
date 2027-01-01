@@ -1234,4 +1234,178 @@ do
     assert(reads==80 and list[1].icon=="icon80" and table.getn(list)==78)
     assert(DFUI_Libs.libspell:GetSpellIndex("Blink","Rank 1")==1 and reads==80)
 end
+-- The action's target is not necessarily the recipient of the aura.
+do
+    local rank,bookName,auraName,kind=0
+    DFUI.Tweaks.Actions.buttons={}
+    function GetNumSpellTabs() return 1 end
+    function GetSpellTabInfo() return "Class","icon",0,rank end
+    function GetSpellName(i) if i<=rank then return bookName,"Rank "..i end end
+    function GetSpellTexture() return "icon" end
+    function IsSpellPassive() return 0 end
+    function GetSpellCooldown(i) assert(i==rank) return 0,0,1 end
+    function GetInventoryItemLink() end
+    function GetContainerNumSlots() return 0 end
+    function GetPlayerBuff(i,filter)
+        if i==0 and buff and ((kind=="buff" and filter=="HELPFUL") or
+            (kind=="debuff" and filter=="HARMFUL")) then return 7 end
+        return -1
+    end
+    function A.scan:GetLine() return auraName end
+    function DFUI_Libs.libdebuff:UnitDebuff(u,i)
+        if target and kind=="target" and buff and i==1 then return auraName,1,"icon",1,nil,9,buff-now end
+    end
+    local function class(cls)
+        UnitClass=function() return cls,cls end
+        dofile("data/skill_spells.lua")
+        dofile("data/skill_mapping.lua")
+    end
+    local function check(id,oldKind,newKind,effect)
+        local name=A.spells[id].name
+        local src=A:AuraSource(id)
+        kind,auraName=newKind,A.spells[effect or id].name or name
+        assert(src.kind==kind and src.name==auraName and A.voiceIDs[auraName],id)
+        local old=A:Defaults()
+        old.enabled=true
+        old.order={[oldKind..":"..name]=7}
+        old.items={{kind=oldKind,name=name,group=4,seconds=3,view=2,rules={{trigger="gain",effect="bell",color=1}}}}
+        A.db=A:ReadLayout(old)
+        local item=A.db.items[1]
+        assert(old.items[1].kind==oldKind and old.items[1].name==name and old.order[oldKind..":"..name]==7)
+        assert(item.kind==kind and item.name==auraName and item.group==4 and item.view==2,id)
+        assert(A.db.order[kind..":"..auraName]==7 and not A.db.order[oldKind..":"..name],id)
+        assert(item.seconds==3 and item.rules[1].effect=="bell" and A:ReadLayout(A.db)==A.db)
+        target,buff=1,now+9
+        A:Reset()
+        assert(A.states[item].ends==buff,id)
+        target=nil eventAt("PLAYER_TARGET_CHANGED")
+        assert((A.states[item].ends==buff)==(kind~="target"),id)
+        buff=nil eventAt("UNIT_AURA","player")
+        assert(not A.states[item].present,id)
+    end
+    class("WARRIOR")
+    for _,id in ipairs({1161,12323,6343,1160,20549}) do check(id,"buff","target") end
+    check(12834,"buff","target",12721)
+    check(12311,"buff","target",18498)
+    check(100,"target","target",7922)
+    check(20252,"target","target",20253)
+    check(23881,"target","buff",51670)
+    class("HUNTER")
+    check(1499,"buff","target",3355)
+    check(19407,"buff","target")
+    check(19577,"buff","target")
+    class("PRIEST")
+    check(14531,"buff","buff",14743)
+    check(8122,"buff","target")
+    check(6788,"buff","debuff")
+    check(9035,"buff","target")
+    local other=A:Defaults()
+    other.items={{kind="buff",team=true,name=A.spells[6788].name,group=3,seconds=5,rules={}},
+        {kind="buff",gear="42",name=A.spells[8122].name,group=3,seconds=5,rules={}}}
+    assert(A:ReadLayout(other)==other,"do not migrate team or item names")
+    class("SHAMAN")
+    check(17364,"target","buff",52412)
+    class("MAGE")
+    check(11255,"buff","target",18469)
+    check(11185,"buff","target",12484)
+    for _,id in ipairs({120,122,11113}) do check(id,"buff","target") end
+    class("WARLOCK")
+    check(5484,"buff","target")
+    -- Linked effects share the selected slot, even on a client with no ID API.
+    local function linked(id,variants)
+        kind="buff"
+        A.db=A:Defaults()
+        local item=A:Add(A:AuraSource(id),4)
+        A:SetEnabled(true)
+        for _,effect in ipairs(variants) do
+            auraName=assert(A.spells[effect].name)
+            buff=now+20 eventAt("PLAYER_AURAS_CHANGED")
+            assert(A.states[item].ends==buff and A.bound[item],effect)
+            buff=nil eventAt("PLAYER_AURAS_CHANGED")
+            assert(not A.states[item].present)
+        end
+    end
+    linked(18788,{18789,18790,18791,18792})
+    class("DRUID")
+    check(99,"buff","target")
+    check(5209,"buff","target")
+    class("ROGUE")
+    check(14278,"target","buff")
+    check(5171,"target","buff")
+
+    -- Keep the independent cooldown. Learn either rank after an empty login,
+    -- backfill a seeded layout and never override an explicit hide or bar.
+    bookName=A.spells[5171].name
+    local function slice()
+        local _,item=A:Find({kind="buff",name=bookName})
+        assert(item and not A:Find({kind="target",name=bookName}))
+        return item
+    end
+    A.db=A:Defaults()
+    A:SetEnabled(true)
+    assert(not A.db.items[1])
+    rank=1 eventAt("SPELLS_CHANGED")
+    local item=slice()
+    assert(item.group==3 and not item.hidden and A.wanted.buff[bookName] and not A.need.target)
+    rank=2 eventAt("SPELLS_CHANGED")
+    assert(slice()==item and table.getn(A.db.items)==2 and DFUI_Libs.libspell:GetSpellIndex(bookName)==2)
+    A.db=A:Defaults()
+    A:SetEnabled(true)
+    item=slice()
+    local _,cooldown=A:Find({kind="spell",name=bookName})
+    assert(item.group==3 and cooldown.group==1 and not A:CanRemove(item))
+    assert(not A.defaultHiddenIDs[200248] and A:AuraSource(1943).kind=="target")
+    local sections=A:Categories()
+    for _,v in ipairs(sections[8]) do assert(v.item.name~=bookName,"duplicate hidden Slice and Dice") end
+    assert(table.getn(sections[3])==4 and sections[3][4].item==item)
+    assert(A:Rule(item,1,"gain","bell") and A:Rule(item,2,"loss","note"))
+    local count=table.getn(sounds)
+    buff=now+9 eventAt("PLAYER_AURAS_CHANGED")
+    assert(A.bound[item] and A.states[item].ends==buff)
+    target=1 eventAt("PLAYER_TARGET_CHANGED")
+    now=now+1 buff=now+21 eventAt("UNIT_AURA","player")
+    target=nil eventAt("PLAYER_TARGET_CHANGED")
+    assert(A.states[item].ends==buff and table.getn(sounds)==count+1)
+    now=buff buff=nil eventAt("PLAYER_AURAS_CHANGED")
+    assert(not A.states[item].present and table.getn(sounds)==count+2)
+    local effectID
+    function GetPlayerBuffID(index) assert(index==7) return effectID end
+    auraName="unknown translation"
+    A:Reset()
+    for _,id in ipairs({5171,6774}) do
+        effectID,buff=id,now+15 eventAt("PLAYER_AURAS_CHANGED")
+        assert(A.states[item].ends==buff and A.bound[item])
+        buff=nil eventAt("PLAYER_AURAS_CHANGED")
+    end
+    effectID,buff,auraName=6434,now+12,bookName eventAt("UNIT_AURA","player")
+    assert(not A.states[item].present)
+    function GetPlayerBuffID() error("unavailable") end
+    auraName=bookName eventAt("UNIT_AURA","player")
+    assert(A.states[item].ends==buff)
+    GetPlayerBuffID,buff=nil,nil
+    A:Place(item,8)
+    A:SetEnabled(false) A:SetEnabled(true)
+    assert(slice().hidden and not A.states[item] and table.getn(A.db.items)==2)
+    local old=A:Defaults()
+    old.seeded,old.enabled=true,true
+    old.items={cooldown}
+    DFUI_CharacterDB.skillAlerts=old
+    A:Init()
+    assert(slice().group==3 and table.getn(A.db.items)==2)
+    local legacy=A:Defaults()
+    legacy.seeded=true
+    legacy.items={{kind="target",name=bookName,group=4,hidden=true,seconds=7,rules={{trigger="loss",effect="ants",color=1}}}}
+    assert(A:Switch("legacy",legacy) and slice().hidden and slice().group==4 and slice().seconds==7)
+    assert(A:Switch("") and not slice().hidden)
+    table.insert(legacy.items,{kind="buff",name=bookName,group=3,seconds=4,rules={{trigger="gain",effect="flash",color=1}}})
+    A.db=legacy
+    local imported=assert(A:ImportLayout(A:ExportLayout()))
+    assert(table.getn(imported.items)==1)
+    A:Apply(imported)
+    assert(slice().group==3 and not slice().hidden and slice().seconds==4 and table.getn(slice().rules)==2)
+    local code,skipped=A:ExportForever()
+    assert(code and skipped==0)
+    A:Apply(assert(A:ImportLayout(code)))
+    assert(not slice().hidden and table.getn(slice().rules)==2)
+end
 log("PASS skill alerts",GetLocale(),arg[2],arg[4],"4 sizes, 2 UI scales")

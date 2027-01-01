@@ -86,6 +86,62 @@ end
 local function validView(v,aura)
     return number(v) and v>=1 and v<=7 and math.floor(v)==v and not (aura and (v==4 or v==5))
 end
+local function key(item)
+    if item.equipSlot then return "slot:"..item.equipSlot end
+    if item.gear then return "gear:"..item.gear end
+    return (item.team and "team" or item.kind)..":"..(item.id or item.name)
+end
+-- Keep the working entry's group, visibility and rules when a player
+-- already added the correct aura by hand. All "soon" alerts share a timer.
+local function mergeRules(current,old)
+    local hasSoon
+    for _,r in ipairs(current.rules) do
+        if r.trigger=="soon" then hasSoon=true end
+    end
+    for _,r in ipairs(old.rules) do
+        if n(current.rules)>=3 then break end
+        if not A:HasRule(current,r.trigger,r.effect,r.color) then
+            if r.trigger=="soon" and not hasSoon then current.seconds=old.seconds end
+            table.insert(current.rules,r)
+        end
+    end
+end
+-- Repair the active layout on its private copy. Inactive layouts go through
+-- the same conversion when selected. Gear and team keys stay independent.
+local function migrateAuras(db)
+    local items,order,changed=db.items,db.order,false
+    local byKey={}
+    for _,item in ipairs(items) do
+        if A:IsAura(item) and not item.id then byKey[key(item)]=item end
+    end
+    for id,info in pairs(A.auraInfo) do
+        local name=info.previousKind and A.spells[id].name
+        local oldKey=name and (info.previousKind..":"..name)
+        local old=oldKey and byKey[oldKey]
+        if old or (oldKey and order and order[oldKey]) then
+            local src=A:AuraSource(id)
+            local newKey=key(src)
+            if oldKey~=newKey then
+                local current=byKey[newKey]
+                if old and current then
+                    mergeRules(current,old)
+                    for i,item in ipairs(items) do
+                        if item==old then table.remove(items,i) break end
+                    end
+                elseif old then
+                    old.kind,old.name,old.icon,old.sourceName=src.kind,src.name,src.icon,src.sourceName
+                    byKey[newKey]=old
+                end
+                if order then
+                    order[newKey]=order[newKey] or order[oldKey]
+                    order[oldKey]=nil
+                end
+                changed=true
+            end
+        end
+    end
+    return changed
+end
 local function normalize(db)
     local changed=false
     local function set(t,k,v)
@@ -143,7 +199,7 @@ local function normalize(db)
     for k,v in pairs(db.layouts or {}) do
         if type(k)~="string" or type(v)~="table" then set(db.layouts,k,nil) end
     end
-    return changed
+    return migrateAuras(db) or changed
 end
 function A:ReadLayout(saved)
     if type(saved)~="table" then return self:Defaults() end
@@ -158,11 +214,6 @@ function A:Apply(snapshot)
     if self.db.enabled and not self.db.seeded and not self.db.items[1] then self:ReadCatalog() self:Seed() end
     self:SyncLearned()
     self:Save()
-end
-local function key(item)
-    if item.equipSlot then return "slot:"..item.equipSlot end
-    if item.gear then return "gear:"..item.gear end
-    return (item.team and "team" or item.kind)..":"..(item.id or item.name)
 end
 function A:Category(item)
     if item.team then return item.hidden and 10 or 9 end
@@ -179,8 +230,9 @@ end
 function A:AuraSource(id)
     local info=self.auraInfo[id]
     local ref=self.spells[info and info[1] or id]
-    return {kind=info and info[2] and "target" or "buff",name=ref.name or self.spells[id].name,
-        icon=ref.icon,sourceName=self.spells[id].name}
+    local kind=info and (info.kind or (info[2] and "target")) or "buff"
+    return {kind=kind,name=ref.name or self.spells[id].name,icon=ref.icon,
+        sourceName=self.spells[id].name,sync=info and info.sync}
 end
 local function learnedTalents()
     local known={}
@@ -220,7 +272,7 @@ function A:ReadCatalog(spellsOnly)
     local teams=0
     local talents=not spellsOnly and learnedTalents() or {}
     for c,ids in ipairs(self.catalog or {}) do
-        if spellsOnly and c>2 then break end
+        if spellsOnly and c>3 then break end
         for _,id in ipairs(ids) do
             local ref=self.spells[id]
             local s=book[ref.name]
@@ -306,7 +358,7 @@ function A:SyncLearned(pool)
     local seen,changed={}
     for _,item in ipairs(self.db.items) do seen[key(item)]=true end
     for _,v in ipairs(candidates) do
-        if v.learned and v.category<=2 and not seen[key(v.src)] then
+        if v.learned and (v.category<=2 or (v.category==3 and v.src.sync)) and not seen[key(v.src)] then
             table.insert(self.db.items,entry(v.src,v.category))
             changed=true
         end
@@ -383,12 +435,9 @@ function A:Find(item)
 end
 function A:CanRemove(item)
     if item.team or not self:Find(item) then return end
-    -- Catalog spells stay available for reassignment. Old manually tracked
-    -- spells, items and auras can be removed from this layout entirely.
-    if item.kind=="spell" then
-        for _,v in ipairs(self.pool or {}) do
-            if key(v.src)==key(item) then return end
-        end
+    -- Auto-synced entries can be hidden. Removing one would silently add it back.
+    for _,v in ipairs(self.pool or {}) do
+        if (item.kind=="spell" or (self.db.seeded and v.src.sync)) and key(v.src)==key(item) then return end
     end
     return true
 end
@@ -599,5 +648,6 @@ function A:ImportLayout(code)
         end
         table.insert(s.items,item)
     end
+    migrateAuras(s)
     return s
 end

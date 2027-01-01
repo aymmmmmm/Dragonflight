@@ -39,6 +39,12 @@ function A:Add(src,g)
     self:Save()
     return item
 end
+function A:HasRule(item,trigger,effect,color,except)
+    for j,r in ipairs(item.rules) do
+        if j~=except and r.trigger==trigger and r.effect==effect and
+            ((effect~="flash" and effect~="ants") or (r.color or 1)==(color or 1)) then return true end
+    end
+end
 function A:Rule(item,i,trigger,effect,color,seconds)
     if item.team and (i~=1 or (trigger and effect~="flash" and effect~="ants")) then return end
     if i<1 or i>3 or i>n(item.rules)+1 then return end
@@ -49,11 +55,7 @@ function A:Rule(item,i,trigger,effect,color,seconds)
     else
         local valid=false
         for _,key in ipairs(self:Events(item)) do if key==trigger then valid=true end end
-        if not valid then return end
-        for j,r in ipairs(item.rules) do
-            if i~=j and r.trigger==trigger and r.effect==effect and
-                ((effect~="flash" and effect~="ants") or (r.color or 1)==(color or 1)) then return end
-        end
+        if not valid or self:HasRule(item,trigger,effect,color,i) then return end
         -- Lua 5.0 remembers a length after table.remove. Append through the
         -- matching library call or a newly re-added rule stays outside getn.
         if trigger=="soon" and seconds then item.seconds=seconds end
@@ -135,10 +137,28 @@ local function spellBook()
     end
     return list
 end
--- Catalogs list everything. Live events must still read every name to
--- detect a second caster, but need details only for tracked effects.
+-- Resolve linked ranks and proc names once per active layout. An explicit
+-- entry for a particular effect takes priority over the combined one.
+local function linkBuffs(wanted,name,ids)
+    local buffs=wanted.buff
+    buffs[name]=name
+    for _,id in ipairs(ids) do
+        local ref=A.spells[id]
+        local alias=DFUI_Libs.libcast.SpellInfo(id) or (ref and ref.name)
+        if not alias or alias==name or not buffs[alias] then
+            if alias then buffs[alias]=name end
+            if type(GetPlayerBuffID)=="function" then
+                wanted.buffIDs=wanted.buffIDs or {}
+                wanted.buffIDs[id]=name
+            end
+        end
+    end
+end
+-- Catalogs list everything. Live events match the optional player aura
+-- ID first, then the exact localized name. Never infer a match by icon.
 local function auras(kind,now,wanted)
     local found,list={}
+    local buffIDs=wanted and kind=="buff" and A.wanted.buffIDs
     if not wanted then list={} end
     local target=kind=="target"
     local d=DFUI_Libs.libdebuff
@@ -156,8 +176,17 @@ local function auras(kind,now,wanted)
         else
             index=GetPlayerBuff(i-1,kind=="buff" and "HELPFUL" or "HARMFUL")
             if not index or index<0 then break end
-            A.scan:SetPlayerBuff(index)
-            name=A.scan:GetLine(1)
+            local spellID=buffIDs and DFUI_Libs.libabsorb:AuraSpellID(index)
+            if spellID then name=buffIDs[spellID] end
+            if not name then
+                A.scan:SetPlayerBuff(index)
+                name=A.scan:GetLine(1)
+                -- A known different spell must not match a linked effect just
+                -- because the two localized names coincide.
+                if wanted and type(wanted[name])=="string" then
+                    name=not spellID and wanted[name] or nil
+                end
+            end
         end
         if name and name~="" and (not wanted or wanted[name]) then
             if found[name] then
@@ -437,7 +466,12 @@ function A:Reset(suspend)
             if g.mount then self.need.mount=true end
             if (item.view or g.view)==7 then self.need.hostile=true end
             if self:IsAura(item) then
-                if item.name then wanted[item.kind][item.name]=true end
+                if item.name then
+                    local names=wanted[item.kind]
+                    -- A manually linked trinket expects its exact aura name.
+                    if not item.gear then names[item.name]=true
+                    elseif not names[item.name] then names[item.name]=item end
+                end
             else
                 for _,rule in ipairs(item.rules) do
                     if rule.trigger=="soon" then self.cache.warnAt[item]=item.seconds or 5 end
@@ -455,6 +489,12 @@ function A:Reset(suspend)
                 self.need.buff=true
                 wanted.buff[M.shadowTrance]=true
             end
+        end
+    end
+    for id,info in pairs(self.auraInfo) do
+        if info.linked then
+            local name=self:AuraSource(id).name
+            if wanted.buff[name]==true then linkBuffs(wanted,name,info.linked) end
         end
     end
     self:SortByLayout(self.items,false)

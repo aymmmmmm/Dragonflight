@@ -3,6 +3,9 @@ local A=DFUI.SkillAlerts
 local _,class=UnitClass("player")
 local col=({zhCN=1,zhTW=2,enUS=3,deDE=4,frFR=5,esES=6,ruRU=7,koKR=8})[GetLocale()] or 3
 local rows,links={},{}
+-- Track the aura effect, not the first target of the attack. previousKind
+-- identifies old entries by their localized spell name. sync opts a default
+-- aura into the same spellbook updates as cooldowns. Column 10 reuses a voice.
 A.auraInfo={}
 A.defaultTeamHidden,A.hiddenBuffs,A.extra={},{},{}
 if class=="WARRIOR" then
@@ -64,6 +67,17 @@ if class=="WARRIOR" then
     rows[45599]={"猛击","","Slam","Entschlossener Schlag","","Embate","Slam","","Interface\\Icons\\Ability_Warrior_DecisiveStrike"}
     rows[45961]={"猛击","","Slam","[Veraltet] Zerschmettern","","Embate","Slam","","Interface\\Icons\\Ability_Warrior_DecisiveStrike_New"}
     rows[54023]={"特效打击","","Master Strike","Meisterschlag","","Golpe Maestro","Master Strike","","Interface\\Icons\\master_strike_1"}
+    rows[7922]={"冲锋击昏","衝鋒擊昏","Charge Stun","Sturmangriffsbetäubung","Charge étourdissante","Carga Aturdidora","Атака-оглушение","돌진 기절","Interface\\Icons\\Spell_Frost_Stun",100}
+    rows[12721]={"重伤","重傷","Deep Wound","Tiefe Wunde","Blessures profondes","Herida Profunda","Глубокая рана","치명상","Interface\\Icons\\Ability_BackStab",12834}
+    rows[18498]={"盾击 - 沉默","盾擊 - 沉默","Shield Bash - Silenced","Schildhieb - zum Schweigen gebracht","Coup de bouclier - silencieux","Azote de Escudo - Silenciado","Удар щитом - немота","방패 가격 - 침묵","Interface\\Icons\\Ability_Warrior_ShieldBash",12311}
+    rows[20253]={"拦截昏迷","攔截昏迷","Intercept Stun","Betäubung abfangen","Interception étourdissante","Aturdimiento de Interceptar","Перехват оглушение.","봉쇄 기절","Interface\\Icons\\Spell_Frost_Stun",20252}
+    rows[51670]={"嗜血效果","","Thirst for Blood","Blutdurst","","Sed de Sangre","Thirst for Blood","","Interface\\Icons\\Spell_Nature_BloodLust",23881}
+    A.auraInfo[12834]={12721,true,previousKind="buff"}
+    A.auraInfo[1161]={1161,true,previousKind="buff"}
+    A.auraInfo[12323]={12323,true,previousKind="buff"}
+    A.auraInfo[12311]={18498,true,previousKind="buff"}
+    A.auraInfo[6343]={6343,true,previousKind="buff"}
+    A.auraInfo[1160]={1160,true,previousKind="buff"}
     A.auraInfo[12289]={23694,true}
     A.auraInfo[5246]={20511,true}
     A.auraInfo[16487]={16488,false}
@@ -73,13 +87,13 @@ if class=="WARRIOR" then
     A.auraInfo[2687]={29131,false}
     A.auraInfo[676]={676,true}
     A.auraInfo[12809]={12809,true}
-    A.auraInfo[100]={100,true}
+    A.auraInfo[100]={7922,true,previousKind="target"}
     A.auraInfo[772]={772,true}
     A.auraInfo[1715]={1715,true}
     A.auraInfo[694]={694,true}
     A.auraInfo[12294]={12294,true}
-    A.auraInfo[20252]={20252,true}
-    A.auraInfo[23881]={23881,true}
+    A.auraInfo[20252]={20253,true,previousKind="target"}
+    A.auraInfo[23881]={51670,false,previousKind="target",linked={51670}}
     A.auraInfo[7386]={7386,true}
     A.catalog={{772,78,5308,7384,6343,12294,23881,23922,1680,1464,12328},{100,20252,72,12809,676,5246,355,18499,2687,12975,20230,871,1719},{12317,12319},{6673}}
     A.extra={20569,6572,7386,12292,6552,2565,694,1161,45595,54023}
@@ -252,6 +266,12 @@ if class=="HUNTER" then
     rows[45649]={"乌龟守护","","Aspect of the Turtle","Aspekt der Schildkröte","","Aspecto de la Tortuga","Aspect of the Turtle","","Interface\\Icons\\Ability_Hunter_Pet_Turtle"}
     rows[48049]={"割伤","","Lacerate","Aufschlitzen","","Lacerar","Lacerate","","Interface\\Icons\\spell_lacerate_1C"}
     rows[52415]={"切碎","","Carve","Zerlegen","","Cuchillada","Carve","","Interface\\Icons\\INV_ThrowingKnife_06"}
+    rows[3355]={"冰冻陷阱效果","冰凍陷阱效果","Freezing Trap Effect","Eiskältefalle","Effet Piège givrant","Efecto de Trampa Congelante","Эффект замораживающей ловушки","얼음의 덫","Interface\\Icons\\Spell_Frost_ChainsOfIce",1499}
+    A.auraInfo[1499]={3355,true,previousKind="buff"}
+    -- Octo 19410 and 24394 are the target stuns. Both share the name
+    -- and icon of their source, unlike the owner's or pet's proc aura.
+    A.auraInfo[19407]={19407,true,previousKind="buff"}
+    A.auraInfo[19577]={19577,true,previousKind="buff"}
     A.auraInfo[19552]={6150,false}
     A.auraInfo[19184]={19185,true}
     A.auraInfo[19306]={19306,true}
@@ -305,7 +325,7 @@ if class=="ROGUE" then
     rows[52710]={"死亡之影","","Shadow of Death","Schatten des Todes","","Sombra de Muerte","Shadow of Death","","Interface\\Icons\\spell_shadow_of_death_3B"}
     A.auraInfo[18425]={18425,true}
     A.auraInfo[2094]={2094,true}
-    A.auraInfo[14278]={14278,true}
+    A.auraInfo[14278]={14278,false,previousKind="target",linked={14278}}
     A.auraInfo[1833]={1833,true}
     A.auraInfo[14144]={14143,false}
     A.auraInfo[1966]={1966,true}
@@ -316,11 +336,12 @@ if class=="ROGUE" then
     A.auraInfo[1943]={1943,true}
     A.auraInfo[703]={703,true}
     A.auraInfo[16511]={16511,true}
-    A.auraInfo[5171]={5171,true}
+    -- Both ranks apply the attack speed aura to the rogue, independent of later target changes.
+    A.auraInfo[5171]={5171,false,previousKind="target",sync=true,linked={5171,6774}}
     A.auraInfo[408]={408,true}
-    A.catalog={{1943,8647,5171,14251,14278,13877,14183,14177,13750,14185},{2983,2094,1776,408,1766,1966,5277,11327},{1833,14144,1784},{}}
+    A.catalog={{1943,8647,5171,14251,14278,13877,14183,14177,13750,14185},{2983,2094,1776,408,1766,1966,5277,11327},{1833,14144,1784,5171},{}}
     A.extra={703,1725,1784,45603,45604,45605,51969,52538,52710}
-    A.hiddenBuffs={5277,18425,13877,13750,2094,1725,14278,14177,1966,14251,1776,2983,11327,6770,8647,1943,703,16511,5171,408}
+    A.hiddenBuffs={5277,18425,13877,13750,2094,1725,14278,14177,1966,14251,1776,2983,11327,6770,8647,1943,703,16511,408}
     A.defaultTeamHidden={}
 end
 if class=="PRIEST" then
@@ -381,6 +402,10 @@ if class=="PRIEST" then
     rows[52926]={"灵魂漫步","","Spiritwalk","","","Caminata Espiritual","","","Interface\\Icons\\Spell_Shaman_AstralShift"}
     rows[52949]={"太阳神之光","","Light of An'she","","","Luz de An'she","","","Interface\\Icons\\Spell_Holy_SearingLightPriest"}
     rows[52962]={"超凡入圣","","Ascendance","","","Ascendencia","","","Interface\\Icons\\Spell_Holy_SurgeofLight"}
+    rows[14743]={"专注施法","專注施法","Focused Casting","Fokussiertes Zauberwirken","Incantation focalisée","Lanzamiento Enfocado","Средоточие заклинаний","집중력","Interface\\Icons\\Spell_Arcane_Blink",14531}
+    A.auraInfo[14531]={14743,false,previousKind="buff",linked={14743,27828}}
+    A.auraInfo[8122]={8122,true,previousKind="buff"}
+    A.auraInfo[6788]={6788,false,kind="debuff",previousKind="buff"}
     A.auraInfo[14892]={14893,false}
     A.auraInfo[15326]={15269,true}
     A.auraInfo[15270]={15271,false}
@@ -455,7 +480,8 @@ if class=="SHAMAN" then
     rows[51536]={"水之护盾","","Water Shield","Wasserschild","","Escudo de Agua","Water Shield","","Interface\\Icons\\Ability_Shaman_WaterShield"}
     rows[52420]={"闪电打击","","Lightning Strike","Blitzschlag","","Golpe de Relámpagos","Lightning Strike","","Interface\\Icons\\Spell_Nature_ThunderClap"}
     A.auraInfo[30160]={30165,false}
-    A.auraInfo[17364]={17364,true}
+    rows[52412]={"风暴打击","","Stormstrike","Sturmschlag","","Golpe de Tormenta","Stormstrike","","Interface\\Icons\\Ability_Shaman_StormStrike",17364}
+    A.auraInfo[17364]={52412,false,previousKind="target",linked={52412}}
     A.auraInfo[8056]={8056,true}
     A.auraInfo[8050]={8050,true}
     A.auraInfo[16164]={16246,false}
@@ -522,6 +548,13 @@ if class=="MAGE" then
     rows[51949]={"奥术溃裂","","Arcane Rupture","Arkanausbruch","","Ruptura Arcana","Arcane Rupture","","Interface\\Icons\\Spell_Arcane_Blast"}
     rows[51991]={"冰柱","","Icicles","Eiszapfen","","Carámbanos","Icicles","","Interface\\Icons\\Spell_Frost_FrostBlast"}
     rows[52618]={"传送门：阿尔萨拉斯","","Portal: Alah'Thalas","Portal: Alah'Thalas","","Portal: Alah'Thalas","Portal: Alah'Thalas","","Interface\\Icons\\spell_portal_alahthalas"}
+    rows[12484]={"冰冻","冰凍","Chilled","Kälte","Transi","Enfriado","Окоченение","빙결","Interface\\Icons\\Spell_Frost_IceStorm",6136}
+    rows[18469]={"法术反制 - 沉默","法術反制 - 沉默","Counterspell - Silenced","Gegenzauber - zum Schweigen gebracht","Contresort - Silencieux","Contrahechizo - Silenciado","Антимагия - немота","마법 차단 - 침묵","Interface\\Icons\\Spell_Frost_IceShock",11255}
+    A.auraInfo[11255]={18469,true,previousKind="buff"}
+    A.auraInfo[11185]={12484,true,previousKind="buff"}
+    A.auraInfo[120]={120,true,previousKind="buff"}
+    A.auraInfo[122]={122,true,previousKind="buff"}
+    A.auraInfo[11113]={11113,true,previousKind="buff"}
     A.auraInfo[118]={118,true}
     A.auraInfo[11213]={12536,false}
     A.auraInfo[11119]={11119,true}
@@ -586,6 +619,12 @@ if class=="WARLOCK" then
     rows[45920]={"灵魂仪式","","Ritual of Souls","Ritual der Seelen","","Ritual de Almas","Ritual of Souls","","Interface\\Icons\\INV_Misc_ShadowEgg"}
     rows[51714]={"超越之力","","Power Overwhelming","Macht überwältigend","","Poder Sobrecogedor","Power Overwhelming","","Interface\\Icons\\ability_warlock_power_overwhelming"}
     rows[52550]={"暗影收割","","Dark Harvest","Dunkle Ernte","","Cosecha Oscura","Dark Harvest","","Interface\\Icons\\Spell_Shadow_SoulLeech"}
+    rows[18789]={"燃烧之愿","燃燒之願","Burning Wish","Brennender Wunsch","Souhait ardent","Deseo Ardiente","Горящее желание","불타는 소원",rows[18788][9],18788}
+    rows[18790]={"恶魔耐力","惡魔耐力","Fel Stamina","Teufelsausdauer","Endurance corrompue","Aguante Vil","Выносливость скверны","마의 체력",rows[18788][9],18788}
+    rows[18791]={"暗影之触","暗影之觸","Touch of Shadow","Berührung des Schattens","Toucher de l'ombre","Toque de las Sombras","Прикосновение Тени","어둠의 손길",rows[18788][9],18788}
+    rows[18792]={"恶魔能量","惡魔能量","Fel Energy","Teufelsenergie","Energie corrompue","Energía Vil","Энергия Скверны","마의 에너지",rows[18788][9],18788}
+    A.auraInfo[18788]={18788,false,linked={18789,18790,18791,18792}}
+    A.auraInfo[5484]={5484,true,previousKind="buff"}
     A.auraInfo[980]={980,true}
     A.auraInfo[18223]={18223,true}
     A.auraInfo[704]={704,true}
@@ -665,6 +704,8 @@ if class=="DRUID" then
     rows[45736]={"野蛮撕咬","","Savage Bite","Wilder Biss","","Mordedura Salvaje","Savage Bite","","Interface\\Icons\\Ability_Racial_Cannibalize"}
     rows[45742]={"飓风术","","Cyclone","Wirbelsturm","","Ciclón","Cyclone","","Interface\\Icons\\Spell_Nature_EarthBind"}
     rows[51401]={"树皮术（野性）","","Barkskin (Feral)","Baumrinde (Wildheit)","","Piel de Corteza (Feral)","Barkskin (Feral)","","Interface\\Icons\\Spell_Nature_StoneClawTotem"}
+    A.auraInfo[99]={99,true,previousKind="buff"}
+    A.auraInfo[5209]={5209,true,previousKind="buff"}
     A.auraInfo[16864]={16870,false}
     A.auraInfo[16880]={16886,false}
     A.auraInfo[8921]={8921,true}
@@ -697,6 +738,7 @@ rows[20549]={"战争践踏","戰爭踐踏","War Stomp","Kriegsdonner","Choc mart
 table.insert(A.conditional,{200173,20549,1})
 rows[20549]={"战争践踏","戰爭踐踏","War Stomp","Kriegsdonner","Choc martial","Pisotón de Guerra","Громовая поступь","전투 발구르기","Interface\\Icons\\Ability_WarStomp"}
 table.insert(A.conditional,{200175,20549,2})
+A.auraInfo[20549]={20549,true,previousKind="buff"}
 rows[20554]={"狂暴","狂暴","Berserking","Berserker","Berserker","Rabiar","Берсерк","광폭화","Interface\\Icons\\Racial_Troll_Berserk"}
 table.insert(A.conditional,{200176,20554,1})
 rows[20554]={"狂暴","狂暴","Berserking","Berserker","Berserker","Rabiar","Берсерк","광폭화","Interface\\Icons\\Racial_Troll_Berserk"}
@@ -734,6 +776,7 @@ end
 if class=="PRIEST" then
 rows[9035]={"虚弱妖术","虛弱妖術","Hex of Weakness","Verhexung der Schwäche","Maléfice de faiblesse","Maleficio de Debilidad","Обессиливающий сглаз","약화의 사술","Interface\\Icons\\Spell_Shadow_FingerOfDeath"}
 table.insert(A.conditional,{200211,9035,2})
+A.auraInfo[9035]={9035,true,previousKind="buff"}
 end
 if class=="PRIEST" then
 rows[2652]={"虚弱之触","虛弱之觸","Touch of Weakness","Berührung der Schwäche","Toucher de faiblesse","Toque de Debilidad","Прикосновение слабости","무력의 손길","Interface\\Icons\\Spell_Shadow_DeadofNight"}
@@ -759,7 +802,7 @@ A.spells,A.teamLinks,A.voiceIDs={},{},{}
 for id,row in pairs(rows) do
     local name=row[col]
     A.spells[id]={icon=row[9],name=name~="" and name or nil}
-    if name~="" then A.voiceIDs[name]=id end
+    if name~="" then A.voiceIDs[name]=row[10] or id end
 end
 for id,others in pairs(links) do
     local parent=A.spells[id].name
