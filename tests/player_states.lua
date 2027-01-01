@@ -17,20 +17,54 @@ assert(DFUI.tempDB["GUI-Dragonflight"].guiFontScale==font)
 local function checkNameBackground(mode,enabled)
     DFUI.tempDB.Colors.unitNameClass=enabled
     P:Select("Unit",mode)
-    local frame,tint
+    local frame,tint,hp,mp
     for i=1,P.nt do
         local t=P.textures[i]
         if type(t.path)=="string" then
             if string.find(t.path,mode==2 and "TargetPortrait.tga" or "PlayerPortrait.tga",1,true) then frame=t end
             if string.find(t.path,"UI-HUD-UnitFrame-Target-PortraitOn-Type.tga",1,true) then tint=t end
+            if string.find(t.path,"healthDF2.tga",1,true) then hp=t end
+            if string.find(t.path,"Player-PortraitOn-Bar-Mana-Status.tga",1,true) then mp=t end
+            if string.find(t.path,"TargetPower.tga",1,true) then mp=t end
         end
     end
     assert(frame and (tint~=nil)==enabled)
+    if mode==1 then
+        assert(hp.x==frame.x+103 and hp.y==frame.y-29 and hp.w==124*.664 and hp.h==30)
+        assert(mp.x==hp.x and mp.y==frame.y-54 and mp.w==124*.53 and mp.h==10)
+        assert(hp.uv[1]==2/128 and hp.uv[2]==(2+hp.w)/128 and hp.uv[3]==0 and hp.uv[4]==1)
+        assert(mp.uv[1]==2/128 and mp.uv[2]==(2+mp.w)/128 and mp.uv[3]==3/16 and mp.uv[4]==13/16)
+    else
+        assert(hp.x==frame.x+29 and hp.y==frame.y-29 and hp.w==126*.664 and hp.h==30)
+        assert(mp.x==hp.x and mp.y==frame.y-54 and mp.w==134*.53 and mp.h==10)
+        assert(mp.uv[1]==61/256 and mp.uv[2]==(61+mp.w)/256 and mp.uv[3]==3/16 and mp.uv[4]==13/16)
+    end
     if not tint then return end
     assert(tint.x-frame.x==(mode==2 and 28 or 92) and frame.y-tint.y==19)
     assert(tint.w==135 and tint.h==18 and tint.drawLayer=="BORDER" and tint.rgb[4]==1)
     assert(tint.uv[1]==(mode==2 and 1 or 136)/256 and tint.uv[2]==(mode==2 and 136 or 1)/256)
     assert(tint.uv[3]==1/32 and tint.uv[4]==19/32)
+end
+local function checkMini(mode)
+    P:Select("Unit",mode)
+    local k=mode==6 and 112/128 or 1
+    local frame,hp,mp
+    local file=mode==6 and "ToTPortrait.tga" or mode==4 and "party\\frame.tga" or "pet.blp"
+    for i=1,P.nt do
+        local t=P.textures[i]
+        if type(t.path)=="string" then
+            if string.find(t.path,file,1,true) then frame=t end
+            if string.find(t.path,"party\\",1,true) then
+                if t.w==70*k*.66 then hp=t end
+                if t.w==74*k*.53 then mp=t end
+            end
+        end
+    end
+    assert(frame and hp and mp,P.units[mode])
+    assert(hp.x==frame.x+44*k and hp.y==frame.y-17*k and hp.h==10*k)
+    assert(mp.x==frame.x+40*k and mp.y==frame.y-28*k and mp.h==7*k)
+    assert(hp.uv[1]==29/128 and hp.uv[2]==(29+70*.66)/128 and hp.uv[3]==3/16 and hp.uv[4]==13/16)
+    assert(mp.uv[1]==27/128 and mp.uv[2]==(27+74*.53)/128 and mp.uv[3]==4/16 and mp.uv[4]==11/16)
 end
 for _,screen in ipairs({"1366x768","1920x1080","2560x1440","3440x1440"}) do
     for _,scale in ipairs({.8,1}) do
@@ -41,6 +75,7 @@ for _,screen in ipairs({"1366x768","1920x1080","2560x1440","3440x1440"}) do
             return cvar(k)
         end
         function UIParent:GetEffectiveScale() return scale end
+        for _,mode in ipairs({3,4,6,7}) do checkMini(mode) end
         checkNameBackground(2,true)
         checkNameBackground(2,false)
         checkNameBackground(1,true)

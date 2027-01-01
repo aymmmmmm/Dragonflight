@@ -94,6 +94,55 @@ function party.Health(color)
     return party.path.."health.tga",1,1,1
 end
 
+-- 10.1 的 PetFrame 和 TargetofTargetFrame 明确复用小队遮罩。
+-- 以外框左上角为原点，资源条左侧多出的 4 个单位贴着头像下沿。
+local small={totScale=112/128}
+DFUI.MiniArt=small
+local unitPath=DFUI:GetInfoOrCons("tex").."unitframes\\"
+local health={x=44,y=17,w=70,h=10}
+local power={x=40,y=28,w=74,h=7}
+local function oldHealthUV(t,a,b)
+    t:SetTexCoord((2+124*a)/128,(2+124*b)/128,5/32,25/32)
+end
+local function oldPowerUV(t,a,b)
+    t:SetTexCoord(a,b,2/16,14/16)
+end
+function small.Fills()
+    if not health.file then
+        if DFUI.HUDTextureReady(party.path.."health-tint.tga") then
+            health.file,health.uv,health.layer="party\\health-tint.tga",party.HealthUV,"ARTWORK"
+        else
+            health.file,health.uv="healthDF2.tga",oldHealthUV
+        end
+        if DFUI.HUDTextureReady(party.path.."power-tint.tga") then
+            power.file,power.uv,power.layer="party\\power-tint.tga",party.PowerUV,"ARTWORK"
+        else
+            power.file,power.uv="UI-HUD-UnitFrame-Target-PortraitOn-Bar-Mana-Status.blp",oldPowerUV
+        end
+    end
+    return health,power
+end
+function small.Bar(parent,frame,p,k,shade)
+    local bar=DFUI.env.CreateStatusBar(parent,p.w*k,p.h*k)
+    bar:SetPoint("TOPLEFT",frame,"TOPLEFT",p.x*k,-p.y*k)
+    bar.fillUV=p.uv
+    bar.miniHealth=p==health
+    bar.textOffset=(health.x-p.x)*k/2
+    -- 宠物和焦点的外框在父框第 2 层。带遮罩的条画在上面，避免重复压暗两端。
+    -- 旧贴图没有左侧弧线，仍需外框压住边缘。
+    if p.layer=="ARTWORK" then
+        bar:SetFrameLevel(parent:GetFrameLevel()+3)
+    end
+    local path=unitPath..p.file
+    bar:SetTextures(path,shade and path)
+    if shade then
+        p.uv(bar.bg,0,1)
+        bar.bg:SetVertexColor(0,0,0,shade)
+    end
+    bar.max=100
+    return bar
+end
+
 DFUI:NewMod("Mini", 1, function()
     local U=DFUI_Libs.libunitscan
     DFUI.libhealth:Start()
@@ -193,7 +242,7 @@ DFUI:NewMod("Mini", 1, function()
         self.healthValueText:SetTextColor(1, 1, 1)
         self.manaPercentText = self.petManaBar:CreateFontString(nil, "OVERLAY")
         self.manaPercentText:SetFont(DFUI.Typography.face, mini.mana, "OUTLINE")
-        self.manaPercentText:SetPoint("LEFT", 3, 0)
+        self.manaPercentText:SetPoint("LEFT", 3+2*self.petManaBar.textOffset, 0)
         self.manaPercentText:SetTextColor(1, 1, 1)
         self.manaValueText = self.petManaBar:CreateFontString(nil, "OVERLAY")
         self.manaValueText:SetFont(DFUI.Typography.face, mini.mana, "OUTLINE")
@@ -202,17 +251,11 @@ DFUI:NewMod("Mini", 1, function()
     end
 
     function Setup:PetFrameSetup()
-        self.petHealthBar = CreateStatusBar(PetFrame, 69, 19)
-        self.petHealthBar:SetPoint('CENTER', PetFrame, 'CENTER', 15, 3)
-        self.petHealthBar:SetTextures(self.path .. 'healthDF2.tga')
+        local hp,mp=small.Fills()
+        self.petHealthBar = small.Bar(PetFrame,PetFrameTexture,hp,1)
         self.petHealthBar:SetFillColor(0, 1, 0)
-        self.petHealthBar.max = 100
-
-        self.petManaBar = CreateStatusBar(PetFrame, 69, 7)
-        self.petManaBar:SetPoint('CENTER', PetFrame, 'CENTER', 15, -7)
-        self.petManaBar:SetTextures(self.path .. 'UI-HUD-UnitFrame-Target-PortraitOn-Bar-Mana-Status.blp')
+        self.petManaBar = small.Bar(PetFrame,PetFrameTexture,mp,1)
         self.petManaBar:SetFillColor(0, 0, 1)
-        self.petManaBar.max = 100
 
         local petEventFrame = CreateFrame('Frame')
         petEventFrame:RegisterEvent('PLAYER_ENTERING_WORLD')
@@ -299,17 +342,11 @@ DFUI:NewMod("Mini", 1, function()
     end
 
     function Setup:TargetOfTargetSetup()
-        self.totHealthBar = CreateStatusBar(TargetofTargetFrame, 60, 13)
-        self.totHealthBar:SetPoint('LEFT', TargetofTargetFrame, 'LEFT', 40, 1)
-        self.totHealthBar:SetTextures(self.path .. 'healthDF2.tga')
+        local hp,mp=small.Fills()
+        self.totHealthBar = small.Bar(TargetofTargetFrame,TargetofTargetTexture,hp,small.totScale)
         self.totHealthBar:SetFillColor(0, 1, 0)
-        self.totHealthBar.max = 100
-
-        self.totManaBar = CreateStatusBar(TargetofTargetFrame, 60, 7)
-        self.totManaBar:SetPoint('TOPLEFT', self.totHealthBar, 'BOTTOMLEFT', 0, 1)
-        self.totManaBar:SetTextures(self.path .. 'UI-HUD-UnitFrame-Target-PortraitOn-Bar-Mana-Status.blp')
+        self.totManaBar = small.Bar(TargetofTargetFrame,TargetofTargetTexture,mp,small.totScale)
         self.totManaBar:SetFillColor(0, 0, 1)
-        self.totManaBar.max = 100
 
         -- 16121 使用独立的前景和条槽，宠物及焦点继续用自己的外框。
         local frameArt=DFUI.UnitFrameArt("ToT")
@@ -363,7 +400,7 @@ DFUI:NewMod("Mini", 1, function()
         self.totHealthValueText:SetTextColor(1, 1, 1)
         self.totManaPercentText = textFrame:CreateFontString(nil, 'OVERLAY')
         self.totManaPercentText:SetFont(DFUI.Typography.face, mini.mana, "OUTLINE")
-        self.totManaPercentText:SetPoint('LEFT', self.totManaBar, 'LEFT', 3, 0)
+        self.totManaPercentText:SetPoint('LEFT', self.totManaBar, 'LEFT', 3+2*self.totManaBar.textOffset, 0)
         self.totManaPercentText:SetTextColor(1, 1, 1)
         self.totManaValueText = textFrame:CreateFontString(nil, 'OVERLAY')
         self.totManaValueText:SetFont(DFUI.Typography.face, mini.mana, "OUTLINE")
@@ -530,7 +567,7 @@ DFUI:NewMod("Mini", 1, function()
         if value.dfCentered ~= centered then
             value.dfCentered = centered
             value:ClearAllPoints()
-            if centered then value:SetPoint("CENTER", bar, "CENTER", 0, 0)
+            if centered then value:SetPoint("CENTER", bar, "CENTER", bar.textOffset, 0)
             else value:SetPoint("RIGHT", bar, "RIGHT", -3, 0) end
         end
     end

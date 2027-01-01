@@ -130,7 +130,7 @@ DFUI:NewMod("Focus", 1, function()
         focusFrame:SetWidth(128)
         focusFrame:SetHeight(82)
 
-        -- 边框/头像/文字载体，抬 2 级让金属边压住血蓝条两端（仿 mini 队友框层序）
+        -- 和宠物同层，带遮罩的血条和资源条绘制在外框之上。
         local art = CreateFrame("Frame", nil, focusFrame)
         art:SetWidth(128)
         art:SetHeight(64)
@@ -169,32 +169,15 @@ DFUI:NewMod("Focus", 1, function()
         levelText:SetJustifyH("RIGHT")
         focusFrame._dfLevel = levelText
 
-        local hpBar = CreateStatusBar(focusFrame, 69, 18)
-        hpBar:SetPoint("CENTER", art, "CENTER", 15, 10)
-        hpBar:SetFrameLevel(focusFrame:GetFrameLevel() + 1)
-        hpBar:SetTextures(path .. "healthDF2.tga")
+        local hp,mp=DFUI.MiniArt.Fills()
+        local hpBar = DFUI.MiniArt.Bar(focusFrame,border,hp,1,.3)
         hpBar:SetFillColor(0, 1, 0)
-        hpBar.max = 100
         focusFrame._dfHpBar = hpBar
         DFUI.predictBars.focus = hpBar
 
-        local hpBg = hpBar:CreateTexture(nil, "BACKGROUND")
-        hpBg:SetTexture("Interface\\Buttons\\WHITE8X8")
-        hpBg:SetVertexColor(0, 0, 0, 0.3)
-        hpBg:SetAllPoints()
-
-        local mpBar = CreateStatusBar(focusFrame, 69, 7)
-        mpBar:SetPoint("CENTER", art, "CENTER", 15, 0.5)
-        mpBar:SetFrameLevel(focusFrame:GetFrameLevel() + 1)
-        mpBar:SetTextures(path .. "UI-HUD-UnitFrame-Target-PortraitOn-Bar-Mana-Status.blp")
+        local mpBar = DFUI.MiniArt.Bar(focusFrame,border,mp,1,.3)
         mpBar:SetFillColor(0, 0, 1)
-        mpBar.max = 100
         focusFrame._dfMpBar = mpBar
-
-        local mpBg = mpBar:CreateTexture(nil, "BACKGROUND")
-        mpBg:SetTexture("Interface\\Buttons\\WHITE8X8")
-        mpBg:SetVertexColor(0, 0, 0, 0.3)
-        mpBg:SetAllPoints()
 
         local hpText = hpBar:CreateFontString(nil, "OVERLAY")
         DFUI.Typography.Apply(hpText, "barValue", nil, nil, DFUI.Typography.mini.health)
@@ -202,11 +185,19 @@ DFUI:NewMod("Focus", 1, function()
         focusFrame._dfHpText = hpText
 
         local offlineBg = focusFrame:CreateTexture(nil, "BACKGROUND")
-        offlineBg:SetTexture("Interface\\Buttons\\WHITE8X8")
-        offlineBg:SetVertexColor(0, 0, 0, 0.5)
-        offlineBg:SetPoint("CENTER", art, "CENTER", 15, 5.25)
-        offlineBg:SetWidth(69)
-        offlineBg:SetHeight(25)
+        -- 断线时也只压暗条槽，避免矩形底色伸出圆角。
+        local inset=DFUI.UnitFrameArt("ToT").inset
+        if inset then
+            offlineBg:SetTexture(path..inset)
+            offlineBg:SetVertexColor(0,0,0,.93)
+            offlineBg:SetAllPoints(border)
+        else
+            offlineBg:SetTexture("Interface\\Buttons\\WHITE8X8")
+            offlineBg:SetVertexColor(0,0,0,.5)
+            offlineBg:SetPoint("TOPLEFT",border,"TOPLEFT",hp.x,-hp.y)
+            offlineBg:SetWidth(hp.w)
+            offlineBg:SetHeight(mp.y+mp.h-hp.y)
+        end
         offlineBg:Hide()
         focusFrame._dfOfflineBg = offlineBg
 

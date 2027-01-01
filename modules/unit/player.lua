@@ -46,9 +46,12 @@ function DFUI.PlayerBorderFile(value)
     return playerBorders[value] or DFUI.UnitFrameArt("Player").frame
 end
 
--- Atlas source rectangles are texture pixels. Offsets are 10.1 UI units
--- relative to the portrait centre (54,49). The 1.12 portrait starts at (42,12).
 local art = {
+    -- PlayerPortrait.tga 左上角为原点。两条止于 x=227，右侧是半透明投影。
+    -- 血条保留 healthDF2 的上下留白，护盾和预读仍以原来的高度计算。
+    health = {x=103,y=29,w=124,h=30},
+    power = {right=227,y=54,w=124,h=10},
+    -- Status offsets are relative to the portrait centre (54,49) in 10.1.
     status = {u=2,v=2,w=196,h=71,x=-36,y=-35},
     threat = {u=202,v=2,w=192,h=71,x=-35.5,y=-35.5},
     corner = {u=400,v=2,w=23,h=23,x=4.5,y=4.5},
@@ -60,6 +63,21 @@ local art = {
     FFA = {u=82,v=78,w=28,h=44,x=-43,y=1},
 }
 DFUI.PlayerArt = art
+
+-- 特殊边框的头像下沿向左收，资源条左端要延伸到 x=100。
+function art.PowerWidth(style)
+    return playerBorders[style] and art.power.w+3 or art.power.w
+end
+
+-- healthDF2 左右各有两列半透明延边，资源条是 10.1 图集的 124×10 原图。
+-- 与小队条一样，掉血残影和部分填充按整条的同一段 UV 采样。
+function art.HealthUV(t,a,b)
+    t:SetTexCoord((2+124*a)/128,(2+124*b)/128,0,1)
+end
+
+function art.PowerUV(t,a,b)
+    t:SetTexCoord((2+124*a)/128,(2+124*b)/128,3/16,13/16)
+end
 
 function art.Texture(t,p)
     if p==art.rest then
@@ -156,8 +174,10 @@ DFUI:NewMod("Player", 1, function()
 
     
     function Setup:HealthBar()
-        self.healthBar = CreateStatusBar(PlayerFrame, 130, 30)
-        self.healthBar:SetPoint('TOPLEFT', PlayerFrame, 'TOPLEFT', 100, -29)
+        local p=art.health
+        self.healthBar = CreateStatusBar(PlayerFrame, p.w, p.h)
+        self.healthBar:SetPoint('TOPLEFT', PlayerFrame, 'TOPLEFT', p.x, -p.y)
+        self.healthBar.fillUV=art.HealthUV
         self.healthBar:SetTextures(self.texpath .. 'healthDF2.tga')
         self.playerDead = UnitIsDeadOrGhost('player')
         self.healthBar.max = UnitHealthMax('player')
@@ -176,14 +196,17 @@ DFUI:NewMod("Player", 1, function()
         self.texts.healthTextFrame:SetFrameLevel(PlayerFrame:GetFrameLevel() + 2)
         self.texts.healthPercent = self.texts.healthTextFrame:CreateFontString(nil)
         self.texts.healthPercent:SetFont(cfg.font, cfg.healthFontSize, "OUTLINE")
-        self.texts.healthPercent:SetPoint('LEFT', self.healthBar, 'LEFT', 5, 0)
+        self.texts.healthPercent:SetPoint('LEFT', self.healthBar, 'LEFT', 2, 0)
         self.texts.healthValue = self.texts.healthTextFrame:CreateFontString(nil)
         self.texts.healthValue:SetFont(cfg.font, cfg.healthFontSize, "OUTLINE")
     end
 
     function Setup:ManaBar()
-        self.manaBar = CreateStatusBar(PlayerFrame, 130, 12)
-        self.manaBar:SetPoint('TOPLEFT', PlayerFrame, 'TOPLEFT', 100, -53)
+        local p=art.power
+        self.powerWidth=art.PowerWidth(DFUI:GetTempDB("Player","eliteBorder"))
+        self.manaBar = CreateStatusBar(PlayerFrame, self.powerWidth, p.h)
+        self.manaBar:SetPoint('TOPRIGHT', PlayerFrame, 'TOPLEFT', p.right, -p.y)
+        self.manaBar.fillUV=art.PowerUV
         self.manaBar:SetTextures(self.texpath .. 'UI-HUD-UnitFrame-Player-PortraitOn-Bar-Mana-Status.tga')
         self.manaBar.max = UnitManaMax('player')
         self.manaBar:SetValue(UnitMana('player'))
@@ -198,12 +221,14 @@ DFUI:NewMod("Player", 1, function()
     function Setup:ManaBarText()
         local cfg = self.texts.config
         self.texts.manaTextFrame = CreateFrame("Frame", nil, PlayerFrame)
-        self.texts.manaTextFrame:SetAllPoints(self.manaBar)
+        self.texts.manaTextFrame:SetPoint("RIGHT",self.manaBar,"RIGHT",0,0)
+        self.texts.manaTextFrame:SetWidth(art.power.w)
+        self.texts.manaTextFrame:SetHeight(12)
         self.texts.manaTextFrame:SetFrameStrata(PlayerFrame:GetFrameStrata())
         self.texts.manaTextFrame:SetFrameLevel(PlayerFrame:GetFrameLevel() + 2)
         self.texts.manaPercent = self.texts.manaTextFrame:CreateFontString(nil)
         self.texts.manaPercent:SetFont(cfg.font, cfg.manaFontSize, "OUTLINE")
-        self.texts.manaPercent:SetPoint('LEFT', self.manaBar, 'LEFT', 5, 0)
+        self.texts.manaPercent:SetPoint('LEFT', self.texts.manaTextFrame, 'LEFT', 2, 0)
         self.texts.manaValue = self.texts.manaTextFrame:CreateFontString(nil)
         self.texts.manaValue:SetFont(cfg.font, cfg.manaFontSize, "OUTLINE")
     end
@@ -471,15 +496,15 @@ DFUI:NewMod("Player", 1, function()
                 Setup.texts.healthValue:SetPoint('CENTER', Setup.healthBar, 'CENTER', -3, 1)
             else
                 Setup.texts.healthValue:ClearAllPoints()
-                Setup.texts.healthValue:SetPoint('RIGHT', Setup.healthBar, 'RIGHT', -5, 1)
+                Setup.texts.healthValue:SetPoint('RIGHT', Setup.healthBar, 'RIGHT', -2, 1)
             end
 
             if not Setup.texts.manaPercentShow then
                 Setup.texts.manaValue:ClearAllPoints()
-                Setup.texts.manaValue:SetPoint('CENTER', Setup.manaBar, 'CENTER', -3, 0)
+                Setup.texts.manaValue:SetPoint('CENTER', t.manaTextFrame, 'CENTER', -3, 0)
             else
                 Setup.texts.manaValue:ClearAllPoints()
-                Setup.texts.manaValue:SetPoint('RIGHT', Setup.manaBar, 'RIGHT', -5, 0)
+                Setup.texts.manaValue:SetPoint('RIGHT', t.manaTextFrame, 'RIGHT', -2, 0)
             end
         else
             Setup.texts.healthPercent:Hide()
@@ -756,7 +781,7 @@ DFUI:NewMod("Player", 1, function()
                     this.start, this.max, this.current = GetTime(), 2, 0
                 end
 
-                local pos = 130 * (this.current / this.max)
+                local pos = Setup.powerWidth * (this.current / this.max)
                 this.spark:Show()
                 this.spark:SetPoint('CENTER',this,'LEFT',pos,0)
             end)
@@ -775,6 +800,18 @@ DFUI:NewMod("Player", 1, function()
         PlayerFrameBackground:SetTexCoord(0, 1, 0, 1)
         PlayerFrame.portrait:SetWidth(layout.size)
         PlayerFrame.portrait:SetHeight(layout.size)
+        local width=art.PowerWidth(value)
+        if Setup.powerWidth~=width then
+            local bar=Setup.manaBar
+            -- 残影按消耗时的绝对宽度定位。换框时只清旧残影，保留平滑动画和脉冲。
+            if bar.enableCutout then
+                bar:SetCutoutAnimation(false)
+                bar:SetCutoutAnimation(true)
+            end
+            Setup.powerWidth=width
+            bar:SetWidth(width)
+            bar:Update()
+        end
     end
 
     -- 把血/蓝条的取值刷新独立出来, 供事件处理器和重试帧共用

@@ -1065,7 +1065,7 @@ if scenario=="all" then
 
     local tot
     for _,f in ipairs(frames) do
-        if f.parent==TargetofTargetFrame and rawget(f,"SetFillColor") and f:GetHeight()==13 then tot=f end
+        if f.parent==TargetofTargetFrame and rawget(f,"miniHealth") then tot=f end
     end
     local target=assert(DFUI.predictBars.target)
     assert(tot,"target of target bar")

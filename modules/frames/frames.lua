@@ -4779,26 +4779,46 @@ local function unit(s,a,w,h)
         if file then t:SetTexture(media..file) end
         return t
     end
-    local bx,by,bw=target and 27 or tot and 47.5 or 45,target and 29 or 13,target and 129 or tot and 60 or 69
+    local bx,by,bw=27,29,129
+    local ox,oy,scale=tot and 8 or 0,tot and 4 or 0,tot and DFUI.MiniArt.totScale or 1
+    local function miniFill(p,pct)
+        local t=art(ox+p.x*scale,oy+p.y*scale,p.w*scale*pct,p.h*scale,p.file)
+        p.uv(t,0,pct)
+        return t
+    end
     local layout=(target or tot) and DFUI.UnitFrameArt(target and "Target" or "ToT")
     if target then
         art(0,0,fw,fh,layout.inset):SetTexCoord(0,1,0,86/128)
-    elseif tot and layout.inset then
-        art(8,4,112,56,layout.inset)
     else
-        art(bx,14,bw,21):SetTexture(.04,.05,.08,1)
+        local life,power=DFUI.MiniArt.Fills()
+        bx,by,bw=ox+life.x*scale,oy+(life.y+life.h/2)*scale-8.5,life.w*scale
+        if tot and layout.inset then art(8,4,112,56,layout.inset)
+        else
+            miniFill(life,1):SetVertexColor(.04,.05,.08)
+            miniFill(power,1):SetVertexColor(.04,.05,.08)
+        end
     end
     local size=layout and layout.size or 36
     local portrait=art(target and layout.x-size/2 or tot and 13.5 or 6.5,target and layout.y-size/2 or tot and 10 or 6,size,size)
     if a.f==PetFrame then portrait:SetTexture("Interface\\Icons\\Ability_Hunter_Pet_Wolf")
     else samplePortrait(portrait,i) end
-    local hp=art(bx,by,bw*pct/100,target and 30 or 18,"healthDF2.tga")
-    hp:SetTexCoord(0,pct/100,0,1) hp:SetVertexColor(0,.9,.2)
-    local mp=art(bx,target and 53 or 28,bw*.84,target and 12 or 7,"UI-HUD-UnitFrame-Target-PortraitOn-Bar-Mana-Status.blp")
-    mp:SetTexCoord(0,.84,0,1) mp:SetVertexColor(.14,.39,.82)
-    if target then art(0,0,fw,fh,layout.frame):SetTexCoord(0,1,0,86/128)
-    elseif tot then art(8,4,112,56,layout.frame)
-    else art(0,0,fw,fh,"pet.blp") end
+    local hp,mp
+    if target then
+        local life,power=DFUI.TargetArt.health,DFUI.TargetArt.Power()
+        hp=art(life.x,life.y,life.w*pct/100,life.h,"healthDF2.tga")
+        DFUI.PlayerArt.HealthUV(hp,0,pct/100)
+        mp=art(power.x,power.y,power.w*.84,power.h,power.file)
+        power.uv(mp,0,.84)
+    else
+        if tot then art(8,4,112,56,layout.frame)
+        else art(0,0,fw,fh,"pet.blp") end
+        local life,power=DFUI.MiniArt.Fills()
+        hp=miniFill(life,pct/100)
+        mp=miniFill(power,.84)
+    end
+    hp:SetVertexColor(0,.9,.2)
+    mp:SetVertexColor(.14,.39,.82)
+    if target then art(0,0,fw,fh,layout.frame):SetTexCoord(0,1,0,86/128) end
     local title=a.party and names[i] or a.f==TargetFrame and "目标" or a.f==DFUIFocusFrame and "焦点" or a.f==PetFrame and "宠物" or "目标的目标"
     -- The five-character sample name needs more space than the mini health bar.
     local nameWidth=tot and 76 or bw

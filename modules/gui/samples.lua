@@ -793,7 +793,7 @@ local function barText(value,maximum,hidePercent,showMax,x,y,w,h,size,font,color
     elseif pct then f:SetJustifyH("CENTER") end
 end
 
-local function health(x,y,w,h,unit,d,fraction,overflow)
+local function health(x,y,w,h,unit,d,fraction,overflow,compact)
     local db=profile()
     local c={0,.9,.2}
     if d.classColor or (d.colorClass and unit~="pet" and unit~="focus") then
@@ -801,7 +801,7 @@ local function health(x,y,w,h,unit,d,fraction,overflow)
         local rgb=DFUI:GetClassColor(P.static and (unit=="target" and "MAGE" or P.actorClass) or class)
         if rgb then c={rgb.r,rgb.g,rgb.b} end
     elseif (unit=="tot" or unit=="target") and d.colorReaction then c={1,.15,.1} end
-    local fillPath=media.."healthDF2.tga"
+    local fillPath=media..(compact and compact.file or "healthDF2.tga")
     local effectPath=fillPath
     if unit=="party" then
         local _,class=UnitClass("player")
@@ -809,22 +809,22 @@ local function health(x,y,w,h,unit,d,fraction,overflow)
         fillPath,c=path,{r,g,b}
         effectPath=DFUI.PartyArt.path.."health-tint.tga"
     end
-    local fill=tile(x,y,w*fraction,h,fillPath,"BORDER")
+    local fill=tile(x,y,w*fraction,h,fillPath,compact and compact.layer or "BORDER")
     fill:SetVertexColor(unpack(c))
-    if unit=="party" then DFUI.PartyArt.HealthUV(fill,0,fraction)
-    else fill:SetTexCoord(0,fraction,0,1) end
+    local uv=compact and compact.uv or unit=="party" and DFUI.PartyArt.HealthUV or DFUI.PlayerArt.HealthUV
+    uv(fill,0,fraction)
     local effect=P.editKey
     if effect=="enablePulse" or effect=="pulseColor" or effect=="enableCutout" or effect=="cutoutColor"
         or effect=="shieldSuppressCutout" then
         local pulse=d.enablePulse and tile(x,y,w*fraction,h,effectPath,"ARTWORK")
         local suppressed=effect=="shieldSuppressCutout" and db.Shield.shieldSuppressCutout
-        local lost=d.enableCutout and not suppressed and tile(x+w*fraction,y,w*.16,h,effectPath,"BORDER")
+        local lost=d.enableCutout and not suppressed and tile(x+w*fraction,y,w*.16,h,effectPath,compact and compact.layer or "BORDER")
         if pulse then
-            if unit=="party" then DFUI.PartyArt.HealthUV(pulse,0,fraction) end
+            uv(pulse,0,fraction)
             pulse:SetVertexColor(unpack(d.pulseColor)) pulse:SetBlendMode("ADD")
         end
         if lost then
-            if unit=="party" then DFUI.PartyArt.HealthUV(lost,fraction,fraction+.16) end
+            uv(lost,fraction,fraction+.16)
             lost:SetVertexColor(unpack(d.cutoutColor))
         end
         if pulse or lost then
@@ -841,6 +841,7 @@ local function health(x,y,w,h,unit,d,fraction,overflow)
     local key=({player="showPlayer",target="showTarget",party="showParty",focus="showFocus"})[unit]
     local edge=x+w*fraction
     local top,fillH=DFUI.HealthFillBounds(h)
+    if compact then top,fillH=0,h end
     local fillY=y-top
     if unit~="party" and fraction>0 and fraction<1 then
         local len=math.min(w*fraction,fillH*.5)
@@ -849,9 +850,9 @@ local function health(x,y,w,h,unit,d,fraction,overflow)
     if predict.enabled and key and predict[key] and not overflow then
         local length=math.min(P.mode==12 and .4 or .16,1+predict.predictOverheal/100-fraction)*w
         local color=predict.predictColor
-        if unit=="party" then
-            local gain=tile(edge,y,length,h,effectPath,"BORDER")
-            DFUI.PartyArt.HealthUV(gain,fraction,fraction+length/w)
+        if unit=="party" or compact then
+            local gain=tile(edge,y,length,h,effectPath,compact and compact.layer or "BORDER")
+            uv(gain,fraction,fraction+length/w)
             gain:SetVertexColor(color[1],color[2],color[3],predict.predictAlpha)
         else
             box(edge,fillY,length,fillH,color[1],color[2],color[3],predict.predictAlpha,"BORDER")
@@ -882,10 +883,11 @@ local function health(x,y,w,h,unit,d,fraction,overflow)
     end
 end
 
-local function mana(x,y,w,h,player)
-    local texture=player and "UI-HUD-UnitFrame-Player-PortraitOn-Bar-Mana-Status.tga" or "UI-HUD-UnitFrame-Target-PortraitOn-Bar-Mana-Status.blp"
-    local t=tile(x,y,w*.53,h,media..texture,"BORDER")
-    t:SetTexCoord(0,.53,0,1)
+local function mana(x,y,w,h,player,powerArt)
+    local texture=powerArt and powerArt.file or "UI-HUD-UnitFrame-Player-PortraitOn-Bar-Mana-Status.tga"
+    local t=tile(x,y,w*.53,h,media..texture,powerArt and powerArt.layer or "BORDER")
+    if powerArt then powerArt.uv(t,0,.53)
+    else DFUI.PlayerArt.PowerUV(t,0,.53) end
     local power=0
     if P.static and player then
         power=P.actorClass=="WARRIOR" and 1 or P.actorClass=="ROGUE" and 3 or 0
@@ -934,34 +936,45 @@ local function mini(prefix)
     local key=({pet="Pet",tot="Tot"})[prefix]
     local w=prefix=="tot" and 60 or 69
     local tot=prefix=="tot"
-    local x=tot and -16.5 or -19
+    local hp,mp=DFUI.MiniArt.Fills()
+    local k=tot and DFUI.MiniArt.totScale or 1
+    local ox,oy=-64*k,32*k
+    local x=ox+(hp.x+hp.w/2)*k-w/2
+    local hy,my=oy-hp.y*k,oy-mp.y*k
     fit(128,64,scale)
     local totArt=tot and DFUI.UnitFrameArt("ToT")
     if totArt and totArt.inset then tile(-56,28,112,56,media..totArt.inset,"BACKGROUND")
-    else box(x,18,w,21,.04,.05,.08,1,"BACKGROUND") end
-    health(x,19,w,18,prefix,d,.66)
-    mana(x,4,w,7,false)
+    else
+        for _,p in ipairs({hp,mp}) do
+            local bg=tile(ox+p.x*k,oy-p.y*k,p.w*k,p.h*k,media..p.file,"BACKGROUND")
+            p.uv(bg,0,1)
+            bg:SetVertexColor(.04,.05,.08,1)
+        end
+    end
+    local healthTextY=hy+(13-hp.h*k)/2
     if tot then
         portrait(-50.5,22,32,prefix)
-        tint(tile(-56,28,112,56,media..totArt.frame),d.miniColor,d.miniDarkMode)
+        tint(tile(-56,28,112,56,media..totArt.frame,"BORDER"),d.miniColor,d.miniDarkMode)
     else
         if prefix=="pet" then portrait(-57.5,26,36,prefix)
         else portrait(-57.5,25.75,35,prefix) end
-        tint(tile(-64,32,128,64,media.."pet.blp"),d.miniColor,d.miniDarkMode)
+        tint(tile(-64,32,128,64,media.."pet.blp","BORDER"),d.miniColor,d.miniDarkMode)
     end
+    health(ox+hp.x*k,hy,hp.w*k,hp.h*k,prefix,d,.66,nil,hp)
+    mana(ox+mp.x*k,my,mp.w*k,mp.h*k,false,mp)
     local label=(focus and plainText or text)(name,-20,30,focus and 42 or 67,13,sizes.name,font,nil,"")
     label:SetTextColor(unpack(Type.gold))
     if focus then
         plainText("60",22,30,17,12,sizes.level,font,nil,""):SetTextColor(unpack(Type.gold))
-        plainText("66%",x,17,w,13,sizes.health,font)
+        plainText("66%",x,healthTextY,w,13,sizes.health,font)
         if f.focusShowDebuffs then
             local size=f.focusDebuffSize
             for i=1,4 do tile(x+(i-1)*(size+2),-13,size,size,icon(i+4)) end
         end
     elseif d.miniTextShow then
         local hide,max=d["no"..key.."Percent"],d["mini"..key.."TextMaxShow"]
-        barText(660,1000,hide,max,x+3,17,w-6,13,sizes.health,font)
-        barText(53,100,hide,max,x+3,4,w-6,7,sizes.mana,font)
+        barText(660,1000,hide,max,x+3,healthTextY,w-6,13,sizes.health,font)
+        barText(53,100,hide,max,x+3,my+(7-mp.h*k)/2,w-6,7,sizes.mana,font)
     end
     local n=prefix=="pet" and auraIcons(profile().Auras,prefix) or 0
     return name.."  ·  缩放 "..string.format("%.0f%%",scale*100)..(n>0 and "  ·  "..n.." 个光环" or "")
@@ -1033,8 +1046,17 @@ function P:Unit(mode)
     -- Native PlayerPortrait keeps its TOPLEFT anchor when its size changes.
     local cx,cy=player and 42+size/2 or layout.x,player and 12+size/2 or layout.y
     portrait(x+cx-size/2,y-cy+size/2,size,prefix)
-    health(bx,14,w,30,prefix,d,overflow and 1 or mode==12 and .94 or .664,overflow)
-    mana(bx,-10,w,12,player)
+    local fraction=overflow and 1 or mode==12 and .94 or .664
+    local powerWidth=player and art.PowerWidth(d.eliteBorder)
+    if player then
+        local hp,mp=art.health,art.power
+        health(x+hp.x,y-hp.y,hp.w,hp.h,prefix,d,fraction,overflow)
+        mana(x+mp.right-powerWidth,y-mp.y,powerWidth,mp.h,true)
+    else
+        local hp,mp=DFUI.TargetArt.health,DFUI.TargetArt.Power()
+        health(x+hp.x,y-hp.y,hp.w,hp.h,prefix,d,fraction,overflow)
+        mana(x+mp.x,y-mp.y,mp.w,mp.h,false,mp)
+    end
     local border=player and DFUI.PlayerBorderFile(d.eliteBorder) or layout.frame
     local frame=tile(x,y,256,frameHeight,media..border,"OVERLAY")
     frame:SetTexCoord(mirror and 1 or 0,mirror and 0 or 1,0,frameHeight/128)
@@ -1053,7 +1075,7 @@ function P:Unit(mode)
     text(player and "玩家" or "目标",nx,31,97,18,d.nameSize,font,nil,""):SetTextColor(unpack(Type.gold))
     text("60",player and bx+102 or bx+3,31,23,18,d.levelSize,font,nil,Type.LevelStyle()):SetTextColor(unpack(Type.gold))
     if d.textShow then
-        local hr=overflow and 1 or mode==12 and .94 or .664
+        local hr=fraction
         local hc=d.textColoringHealth and {1,hr,hr}
         local mc=d.textColoringResource and {1,.53,.53}
         if DFUI.Tweaks:On(22)=="生命渐变与资源色" then
@@ -1098,8 +1120,8 @@ function P:Unit(mode)
             text(value,left+art.estimateWidth,top,w,13,Type.small,nil,"CENTER",""):SetTextColor(unpack(Type.gold))
         end
         if combat and d.energyTick then
-            local sw=DFUI.Motion.energySparkWidth
-            sparkTile(bx+66.5-sw/2,-4,sw,25)
+            local sw,sh=DFUI.Motion.energySparkWidth,27
+            sparkTile(x+art.power.right-(powerWidth+sw)/2,y-art.power.y+(sh-art.power.h)/2,sw,sh)
         end
         if resting then rest=part(art.rest) end
         if glow or rest then

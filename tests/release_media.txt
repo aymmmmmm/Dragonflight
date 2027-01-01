@@ -4333,6 +4333,7 @@ media/tex/unitframes/PlayerRest.tga
 media/tex/unitframes/PlayerStates.tga
 media/tex/unitframes/TargetInset.tga
 media/tex/unitframes/TargetPortrait.tga
+media/tex/unitframes/TargetPower.tga
 media/tex/unitframes/ToTInset.tga
 media/tex/unitframes/ToTPortrait.tga
 media/tex/unitframes/UI-HUD-UnitFrame-Player-PortraitOn-Bar-Mana-Status.tga

@@ -66,6 +66,14 @@ def verify(addon=ADDON, project=PROJECT, write=False):
         name_bar[start:start+len(row)] = row
     tga("unitframes/UI-HUD-UnitFrame-Target-PortraitOn-Type", 256, 32, name_bar)
 
+    # TargetFrame.xml places ManaBarMask 61 texels left and 3 above the fill.
+    # Member 18405 already carries the alpha contour below the portrait.
+    power = bytearray(256*16*4)
+    for y, row in enumerate(rows(18405, 4631591, 467, 211, 134, 10), 3):
+        start = (y*256+61)*4
+        power[start:start+len(row)] = row
+    tga("unitframes/TargetPower", 256, 16, power)
+
     # Separate only the contiguous dark wells inside both gold dividers.
     # Each source pixel belongs to exactly one layer. No resampling or mirroring.
     for name, src, width, dx, dy, hp, mp in (
@@ -93,6 +101,12 @@ def verify(addon=ADDON, project=PROJECT, write=False):
             assert bytes(a | b for a, b in zip(front[start:start+len(row)], back[start:start+len(row)])) == row
         tga("unitframes/"+name+"Portrait", width, height, front)
         tga("unitframes/"+name+"Inset", width, height, back)
+        if name == "Target":
+            # Every interior texel of the expanding well must receive fill at 100%.
+            for y in range(55, 63):
+                for x in range(30, 160):
+                    if back[4*(y*width+x)+3]:
+                        assert power[4*((y-54+3)*256+x-29+61)+3] > 0, (x, y)
         if name in ("Player", "Target"):
             # Walk from the rounded outer edge towards the portrait on both frames.
             x, step = (226, -1) if name == "Player" else (28, 1)

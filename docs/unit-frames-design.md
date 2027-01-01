@@ -22,10 +22,14 @@ DF 风格单位框体复刻：玩家 / 目标 / 宠物 / 目标的目标(ToT) / 
 ### 共享纹理路径
 - 框体血条 fill：`media\tex\unitframes\healthDF2.tga`
 - 玩家蓝条：`UI-HUD-UnitFrame-Player-PortraitOn-Bar-Mana-Status.tga`
-- 目标/ToT/宠物/小队蓝条：`UI-HUD-UnitFrame-Target-PortraitOn-Bar-Mana-Status.blp`
+- 目标资源条使用 `TargetPower.tga`。10.1 图集成员 18405 原样放在 256 × 16 贴图的 (61, 3)，保留头像下方的透明弧线。运行 `tests/hud_frame_art.py` 可核对来源及满条覆盖。
+- 按 `TargetFrame.xml`，两条从边框左侧 x=29 起，血条宽 126 UI 单位，资源条宽 134 UI 单位。血条保留上下留白，资源条从 y=54 起，高 10 UI 单位。数字仍使用原有的 129 宽文字区。游戏、设置预览和布局编辑器共用 `DFUI.TargetArt`。
+- 客户端无法读取新资源条时，目标框回退到旧版 `UI-HUD-UnitFrame-Target-PortraitOn-Bar-Mana-Status.blp` 的有效区域，按 132 × 10 UI 单位绘制。
 - 标准玩家框使用 `PlayerPortrait.tga` 和 `PlayerInset.tga`，普通目标使用 `TargetPortrait.tga` 和 `TargetInset.tga`。10.1 图集成员 16110 和 16118 按原始方向显示，只有玩家可选的六种特殊边框需要水平镜像。
 - 精英/稀有边框：`UI-TargetingFrame-Elite/Rare/RareElite/Boss.blp`
 - 目标的目标单独使用 16121 的 `ToTPortrait.tga` 和 `ToTInset.tga`。宠物和焦点保留 `pet.blp`，小队使用 `party\frame.tga`。
+- 10.1 的 `PetFrame.xml`、`TargetFrame.xml` 都指定小队遮罩。宠物、焦点和目标的目标通过 `DFUI.MiniArt` 共用小队中性贴图和裁片。相对外框左上角，血条从 (44, 17) 起，尺寸 70 × 10，资源条从 (40, 28) 起，尺寸 74 × 7。以上均为 UI 单位，目标的目标随外框乘 112/128。资源条向头像下方延伸的部分不占文字区。
+- 带遮罩的条显示在外框上方，避免边缘重复叠加阴影。缺少中性贴图时，对应条回退到原贴图的有效区域。小队仍按整套贴图是否可用决定是否保留原生框体。
 - `tests/hud_frame_art.py` 核对 10.1.0.50000 内容键及图集区域。`Portrait` 保留前景，`Inset` 将槽内底色放到动态资源条背后。两层按相同位置和尺寸绘制。
 
 ### 字体

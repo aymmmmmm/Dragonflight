@@ -13,7 +13,7 @@ return function(sw,log,emit,tick,frames,verify,units,hero,tank,healer,a,b,on,sel
         end
         if rawget(frame,"parentUnit")=="target" and rawget(frame,"debuffIndex")==1 then icon=frame end
         if rawget(frame,"parentUnit")=="player" and rawget(frame,"debuffIndex")==1 then ownIcon=frame end
-        if frame.parent==TargetofTargetFrame and rawget(frame,"fill") and frame:GetHeight()==13 then tot=frame end
+        if frame.parent==TargetofTargetFrame and rawget(frame,"miniHealth") then tot=frame end
     end
     verify((not not targetCast)==on.TargetCast,"target cast ownership")
     verify((not not DFUI.castbar)==on.Cast,"player cast ownership")

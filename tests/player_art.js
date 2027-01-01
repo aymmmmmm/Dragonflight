@@ -32,3 +32,5 @@ pack('PlayerStates','uiunitframe',2060,512,128,[
     [16788,2,78,28,41], [16790,34,78,44,44], [16789,82,78,28,44]
 ])
 pack('PlayerRest','uiunitframerestingflipbook',2075,512,64,[[16568,0,0,512,64]])
+// The status tint carries its own lower-right corner alpha (same shape as mask 16897).
+pack('UI-HUD-UnitFrame-Player-PortraitOn-Bar-Mana-Status','uiunitframe',2060,128,16,[[18402,2,3,124,10]])

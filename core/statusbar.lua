@@ -352,7 +352,10 @@ function CreateStatusBar(parent, width, height, animConfig)
             self.fill:SetWidth(self:GetWidth() * pct)
             self.fill:SetHeight(self:GetHeight())
         end
-        if self.cutoutTexture==HEALTH_DF and self.fillDirection~='RIGHT_TO_LEFT'
+        if self.miniHealth and DFUI.Motion then
+            -- 小型血条已按遮罩裁好，没有 healthDF2 的上下透明留白。
+            DFUI.Motion.tip(self,pct,self:GetWidth(),self:GetHeight(),self.fill,0)
+        elseif self.cutoutTexture==HEALTH_DF and self.fillDirection~='RIGHT_TO_LEFT'
             and self.fillDirection~='BOTTOM_TO_TOP' and DFUI.Motion then
             local top,h=DFUI.HealthFillBounds(self:GetHeight())
             DFUI.Motion.tip(self,pct,self:GetWidth(),h,self.fill,(self:GetHeight()-h)/2-top)

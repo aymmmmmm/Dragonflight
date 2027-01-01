@@ -432,6 +432,26 @@ DFUI.tempDB.Target.colorReaction=true
 created={}
 run("Target")
 local targetEvents=find("PLAYER_TARGET_CHANGED","UNIT_MAXENERGY")
+check("目标资源条沿头像下弧填满，文字保持原位",function()
+    local setup=upvalue(targetEvents:GetScript("OnEvent"),"Setup")
+    local hp,mp=setup.healthBar,setup.manaBar
+    assert(hp.w==126 and hp.point[4]==-227 and hp.point[5]==-29)
+    assert(mp.w==134 and mp.h==10 and mp.point[4]==-227 and mp.point[5]==-54)
+    assert(setup.texts.manaTextFrame.w==129 and setup.texts.manaTextFrame.point[4]==-100)
+    local old,coord=mp.val_,mp.fill.SetTexCoord
+    function mp.fill:SetTexCoord(...) self.uv=arg end
+    for _,pct in ipairs({.01,.5,.99,1}) do
+        mp.val_=mp.max*pct
+        mp:Update()
+        local uv=mp.fill.uv
+        assert(math.abs(mp.fill.w-134*pct)<.001 and mp.fill.h==10)
+        assert(uv[1]==61/256 and math.abs(uv[2]-(61+mp.fill.w)/256)<.00001)
+        assert(uv[3]==3/16 and uv[4]==13/16)
+    end
+    mp.fill.SetTexCoord=coord
+    mp.val_=old
+    mp:Update()
+end)
 check("23 目标变为敌对后更新血条颜色",function()
     local bar=upvalue(targetEvents:GetScript("OnEvent"),"Setup").healthBar
     local color

@@ -410,6 +410,35 @@ do
     fire(find("Player","UNIT_MAXHEALTH"),"PLAYER_ENTERING_WORLD")
     UIParent.CreateTexture=createProbe
     CreateFrame=create
+    local powerFill
+    do
+        local hp
+        for _,t in ipairs(effects) do
+            if t.tex and type(t.tex[1])=="string" then
+                if string.find(t.tex[1],"healthDF2.tga",1,true) then hp=t end
+                if string.find(t.tex[1],"Player-PortraitOn-Bar-Mana-Status.tga",1,true) then powerFill=t end
+            end
+        end
+        local function checkBar(t,anchor,x,y,h,top,bottom)
+            local bar=t.owner
+            assert(bar.point[1]==anchor and bar.point[2]==PlayerFrame and bar.point[3]=="TOPLEFT")
+            assert(bar.point[4]==x and bar.point[5]==-y)
+            assert(bar.w==124 and bar.h==h)
+            local old=bar.val_
+            for _,pct in ipairs({.01,.5,.99,1}) do
+                bar.val_=bar.max*pct
+                bar:Update()
+                assert(math.abs(t.w-124*pct)<.001 and t.h==h)
+                assert(t.uv[1]==2/128 and math.abs(t.uv[2]-(2+t.w)/128)<.00001)
+                assert(t.uv[3]==top and t.uv[4]==bottom)
+            end
+            bar.val_=old
+            bar:Update()
+        end
+        checkBar(hp,"TOPLEFT",103,29,30,0,1)
+        checkBar(powerFill,"TOPRIGHT",227,54,10,3/16,13/16)
+        log("PASS: player fill bounds and UVs through the rounded rim")
+    end
     do
         local p,t,edge,cls,human=PlayerFrame,TargetFrame,TargetFrameTexture,UnitClass,UnitIsPlayer
         local function unitFrame()
@@ -528,10 +557,29 @@ do
     for _,style in ipairs({"elite","rare","boss","rare-elite","dfui nebula","dfui evolved","standard"}) do
         PlayerFrameTexture.uv=nil
         set("Player","eliteBorder",style)
+        local bar=powerFill.owner
+        assert(bar.w==(style=="standard" and 124 or 127) and bar.point[4]==227)
+        assert(math.abs(powerFill.w-bar.w*math.max(.001,bar.val_/bar.max))<.001)
         local standard=style=="standard" and not fallback
         assert(strfind(PlayerFrameBackground.path,standard and "PlayerInset.tga" or "DF-Background.blp",1,true))
         assert(PlayerFrame.portrait.w==(standard and 60 or 62))
         assert(PlayerFrameTexture.uv[1]==(standard and 0 or 1) and PlayerFrameTexture.uv[2]==(standard and 1 or 0) and PlayerFrameTexture.uv[4]==1)
+    end
+    do
+        local bar=powerFill.owner
+        local value,enabled=bar.val,bar.enableCutout
+        set("Player","eliteBorder","elite")
+        bar:SetCutoutAnimation(true)
+        bar:SetValue(bar.max,true)
+        bar:SetValue(bar.max*.5)
+        local lost=effects[table.getn(effects)]
+        assert(lost.owner==bar and lost:IsShown() and lost.w==127*.5)
+        assert(lost.uv[1]==64/128 and lost.uv[2]==126/128 and lost.uv[3]==3/16 and lost.uv[4]==13/16)
+        local current=bar.val_
+        set("Player","eliteBorder","standard")
+        assert(not lost:IsShown() and bar.enableCutout and bar.val_==current and bar.val==bar.max*.5)
+        bar:SetCutoutAnimation(enabled)
+        bar:SetValue(value,true)
     end
     assert(not PlayerFrameHealthBar:IsShown())
     set("Player","classPortrait",true)

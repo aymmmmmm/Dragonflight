@@ -21,6 +21,24 @@ DFUI:NewDefaults("Target", {
     cutoutColor = {{1, 0, 0}, "colour", nil, "enableCutout", "生命值条", 19, "生命值损失动画颜色", nil, nil},
 })
 
+-- 10.1 TargetFrame.xml。以 256 宽边框左上角为原点，资源条沿头像下弧多伸出 8。
+-- 血条保留 healthDF2 的上下留白，文字沿用原来的独立锚点。
+local art={health={x=29,y=29,w=126,h=30}}
+DFUI.TargetArt=art
+local power={x=29,y=54,w=134,h=10,file="TargetPower.tga"}
+local legacyPower={x=29,y=54,w=132,h=10,file="UI-HUD-UnitFrame-Target-PortraitOn-Bar-Mana-Status.blp"}
+local powerPath=DFUI:GetInfoOrCons("tex").."unitframes\\"..power.file
+function art.Power()
+    return DFUI.HUDTextureReady(powerPath) and power or legacyPower
+end
+function power.uv(t,a,b)
+    t:SetTexCoord((61+134*a)/256,(61+134*b)/256,3/16,13/16)
+end
+-- /reload 后文件索引可能尚未收录新图。旧 BLP 的有效区域为 128×12。
+function legacyPower.uv(t,a,b)
+    t:SetTexCoord(a,b,2/16,14/16)
+end
+
 DFUI:NewMod("Target", 1, function()
     local U=DFUI_Libs.libunitscan
     local configCache = {
@@ -84,8 +102,10 @@ DFUI:NewMod("Target", 1, function()
     end
 
     function Setup:HealthBar()
-        self.healthBar = CreateStatusBar(TargetFrame, 129, 30)
-        self.healthBar:SetPoint('TOPRIGHT', TargetFrame, 'TOPRIGHT', -100, -29)
+        local p=art.health
+        self.healthBar = CreateStatusBar(TargetFrame, p.w, p.h)
+        self.healthBar:SetPoint('TOPLEFT', TargetFrame, 'TOPRIGHT', p.x-256, -p.y)
+        self.healthBar.fillUV=DFUI.PlayerArt.HealthUV
         self.healthBar:SetFrameLevel(TargetFrame:GetFrameLevel())
         self.healthBar:SetTextures(self.texpath .. 'healthDF2.tga')
         if UnitExists('target') then
@@ -108,25 +128,29 @@ DFUI:NewMod("Target", 1, function()
         local cfg = self.texts.config
 
         self.texts.healthTextFrame = CreateFrame("Frame", nil, TargetFrame)
-        self.texts.healthTextFrame:SetAllPoints(self.healthBar)
+        self.texts.healthTextFrame:SetPoint("TOPRIGHT",TargetFrame,"TOPRIGHT",-100,-29)
+        self.texts.healthTextFrame:SetWidth(129)
+        self.texts.healthTextFrame:SetHeight(30)
         self.texts.healthTextFrame:SetFrameStrata(TargetFrame:GetFrameStrata())
         self.texts.healthTextFrame:SetFrameLevel(TargetFrame:GetFrameLevel() + 2)
 
         self.texts.healthPercent = self.texts.healthTextFrame:CreateFontString(nil)
         self.texts.healthPercent:SetFont(cfg.font, cfg.healthFontSize, cfg.outline)
-        self.texts.healthPercent:SetPoint('LEFT', self.healthBar, 'LEFT', 5, 0)
+        self.texts.healthPercent:SetPoint('LEFT', self.texts.healthTextFrame, 'LEFT', 5, 0)
 
         self.texts.healthValue = self.texts.healthTextFrame:CreateFontString(nil)
         self.texts.healthValue:SetFont(cfg.font, cfg.healthFontSize, cfg.outline)
-        self.texts.healthValue:SetPoint('RIGHT', self.healthBar, 'RIGHT', -5, 0)
+        self.texts.healthValue:SetPoint('RIGHT', self.texts.healthTextFrame, 'RIGHT', -5, 0)
 
     end
 
     function Setup:ManaBar()
-        self.manaBar = CreateStatusBar(TargetFrame, 129, 12)
-        self.manaBar:SetPoint('TOPRIGHT', TargetFrame, 'TOPRIGHT', -100, -53)
+        local p=art.Power()
+        self.manaBar = CreateStatusBar(TargetFrame, p.w, p.h)
+        self.manaBar:SetPoint('TOPLEFT', TargetFrame, 'TOPRIGHT', p.x-256, -p.y)
+        self.manaBar.fillUV=p.uv
         self.manaBar:SetFrameLevel(TargetFrame:GetFrameLevel())
-        self.manaBar:SetTextures(self.texpath .. 'UI-HUD-UnitFrame-Target-PortraitOn-Bar-Mana-Status.blp')
+        self.manaBar:SetTextures(self.texpath .. p.file)
         if UnitExists('target') then
             local maxMana = UnitManaMax('target')
             if maxMana > 0 then
@@ -150,17 +174,19 @@ DFUI:NewMod("Target", 1, function()
         local cfg = self.texts.config
 
         self.texts.manaTextFrame = CreateFrame("Frame", nil, TargetFrame)
-        self.texts.manaTextFrame:SetAllPoints(self.manaBar)
+        self.texts.manaTextFrame:SetPoint("TOPRIGHT",TargetFrame,"TOPRIGHT",-100,-53)
+        self.texts.manaTextFrame:SetWidth(129)
+        self.texts.manaTextFrame:SetHeight(12)
         self.texts.manaTextFrame:SetFrameStrata(TargetFrame:GetFrameStrata())
         self.texts.manaTextFrame:SetFrameLevel(TargetFrame:GetFrameLevel() + 2)
 
         self.texts.manaPercent = self.texts.manaTextFrame:CreateFontString(nil)
         self.texts.manaPercent:SetFont(cfg.font, cfg.manaFontSize, cfg.outline)
-        self.texts.manaPercent:SetPoint('LEFT', self.manaBar, 'LEFT', 5, 0)
+        self.texts.manaPercent:SetPoint('LEFT', self.texts.manaTextFrame, 'LEFT', 5, 0)
 
         self.texts.manaValue = self.texts.manaTextFrame:CreateFontString(nil)
         self.texts.manaValue:SetFont(cfg.font, cfg.manaFontSize, cfg.outline)
-        self.texts.manaValue:SetPoint('RIGHT', self.manaBar, 'RIGHT', -12, 0)
+        self.texts.manaValue:SetPoint('RIGHT', self.texts.manaTextFrame, 'RIGHT', -12, 0)
     end
 
     function Setup:Border(file)
@@ -253,14 +279,14 @@ DFUI:NewMod("Target", 1, function()
             configCache.lastLayoutMode = noPercentEnabled
             if noPercentEnabled then
                 self.texts.healthValue:ClearAllPoints()
-                self.texts.healthValue:SetPoint('CENTER', self.healthBar, 'CENTER', 0, 0)
+                self.texts.healthValue:SetPoint('CENTER', self.texts.healthTextFrame, 'CENTER', 0, 0)
                 self.texts.manaValue:ClearAllPoints()
-                self.texts.manaValue:SetPoint('CENTER', self.manaBar, 'CENTER', 0, 0)
+                self.texts.manaValue:SetPoint('CENTER', self.texts.manaTextFrame, 'CENTER', 0, 0)
             else
                 self.texts.healthValue:ClearAllPoints()
-                self.texts.healthValue:SetPoint('RIGHT', self.healthBar, 'RIGHT', -5, 0)
+                self.texts.healthValue:SetPoint('RIGHT', self.texts.healthTextFrame, 'RIGHT', -5, 0)
                 self.texts.manaValue:ClearAllPoints()
-                self.texts.manaValue:SetPoint('RIGHT', self.manaBar, 'RIGHT', -5, 0)
+                self.texts.manaValue:SetPoint('RIGHT', self.texts.manaTextFrame, 'RIGHT', -5, 0)
             end
         end
 
@@ -294,7 +320,7 @@ DFUI:NewMod("Target", 1, function()
                 TargetDeadText:SetShadowOffset(0, 0)
                 TargetDeadText:SetTextColor(.8, .8, .8)
                 TargetDeadText:ClearAllPoints()
-                TargetDeadText:SetPoint('CENTER', Setup.healthBar, 'CENTER', 0, 0)
+                TargetDeadText:SetPoint('CENTER', Setup.texts.healthTextFrame, 'CENTER', 0, 0)
             end
         end
     end

@@ -18,6 +18,36 @@ local function near(a, b)
     assert(math.abs(a-b)<0.001, tostring(a).." ~= "..tostring(b))
 end
 
+-- Relative to the visible border, not the larger clickable button.
+local function miniGeometry(hp,mp,border,k,party)
+    local missing=DFUI_TEST_MISSING_HUD or {}
+    local function check(bar,x,y,w,h,file,left,top,legacy)
+        local p=bar.point
+        assert(p[1]=="TOPLEFT" and p[2]==border and p[3]=="TOPLEFT")
+        near(p[4],(x+(party and 1 or 0))*k)
+        near(-p[5],(y+(party and 2 or 0))*k)
+        near(bar.w,w*k) near(bar.h,h*k)
+        local old=not party and missing[file]
+        assert(string.find(bar.cutoutTexture,old and legacy or "party\\"..file,1,true),bar.cutoutTexture)
+        local uv={SetTexCoord=function(self,...) self.coords=arg end}
+        for _,fraction in ipairs({.5,1}) do
+            bar.fillUV(uv,0,fraction)
+            local t=uv.coords
+            if old and h==10 then
+                near(t[1],2/128) near(t[2],(2+124*fraction)/128)
+                near(t[3],5/32) near(t[4],25/32)
+            elseif old then
+                near(t[1],0) near(t[2],fraction) near(t[3],2/16) near(t[4],14/16)
+            else
+                near(t[1],left/128) near(t[2],(left+w*fraction)/128)
+                near(t[3],top/16) near(t[4],(top+h)/16)
+            end
+        end
+    end
+    check(hp,44,17,70,10,"health-tint.tga",29,3,"healthDF2.tga")
+    check(mp,40,28,74,7,"power-tint.tga",27,4,"UI-HUD-UnitFrame-Target-PortraitOn-Bar-Mana-Status.blp")
+end
+
 -- The same native label must keep its number style on direct size changes.
 do
     local old=DFUI.tempDB.Player.levelSize
@@ -892,6 +922,7 @@ do
     DFUI_Libs.libtipscan=scan
     DFUI.Focus:SetFocusUnit("party1")
     local f=DFUIFocusFrame
+    miniGeometry(f._dfHpBar,f._dfMpBar,f._dfBorder,1)
     assert(f.point[1]=="LEFT" and f.point[4]*f:GetEffectiveScale()/UIParent:GetEffectiveScale()>=1.5*(120+10)+8,
         "legacy focus anchor overlaps the party column")
     fire(f,"OnUpdate",.3)
@@ -1090,10 +1121,14 @@ do
         labels[width.."/"..height]=v
         return left
     end
+    local children={[PetFrame]={},[TargetofTargetFrame]={}}
+    for i=1,4 do children[_G["PartyMemberFrame"..i]]={} end
     local create,driver=CreateFrame
     CreateFrame=function(...)
         local f=create(unpack(arg))
         if arg[3]==member then table.insert(parts,f) end
+        local list=children[arg[3]]
+        if list then table.insert(list,f) end
         local register=f.RegisterEvent
         function f:RegisterEvent(name)
             if name=="PARTY_MEMBERS_CHANGED" then driver=self end
@@ -1137,6 +1172,17 @@ do
     near(TargetofTargetTexture.point[4]+24.5*112/128,21.9375)
     near(-TargetofTargetTexture.point[5]+24*56/64,22)
     assert(TargetofTargetPortrait.w==32 and TargetofTargetPortrait.h==32)
+    local function bars(parent,border,k,party)
+        local hp,mp
+        for _,b in ipairs(children[parent]) do
+            if rawget(b,"fill") then
+                if b.h==10*k then hp=b else mp=b end
+            end
+        end
+        miniGeometry(assert(hp),assert(mp),border,k,party)
+    end
+    bars(PetFrame,PetFrameTexture,1)
+    bars(TargetofTargetFrame,TargetofTargetTexture,112/128)
     if missingPartyFile then
         assert(not DFUI.PartyArt.Ready() and DFUI.PartyArt.missing==missingPartyFile)
         fire(driver,"OnEvent",nil,nil,"PLAYER_ENTERING_WORLD")
@@ -1153,6 +1199,11 @@ do
         return
     end
     assert(DFUI.PartyArt.Ready() and attempts==10 and not probe:IsShown() and not probe.path)
+    for i=1,4 do
+        local parent=_G["PartyMemberFrame"..i]
+        bars(parent,parent,1,true)
+    end
+    log("PASS: pet, target of target, focus and all four party bar masks")
     assert(not PartyMemberFrame1HealthBar:IsShown() and not PartyMemberFrame1ManaBar:IsShown())
     DFUI:SetTempDB("Mini","noTotPercent",false)
     local tot=labels["54/13"]
@@ -1395,6 +1446,14 @@ do
     end
     local missing=DFUI_TEST_MISSING_HUD or {}
     local fallback=missing["TargetPortrait.tga"] or missing["TargetInset.tga"]
+    local mp=DFUI.TargetArt.Power()
+    local old=missing["TargetPower.tga"]
+    assert(mp.w==(old and 132 or 134) and mp.x==29 and mp.y==54 and mp.h==10)
+    assert(mp.file==(old and "UI-HUD-UnitFrame-Target-PortraitOn-Bar-Mana-Status.blp" or "TargetPower.tga"))
+    local sample={SetTexCoord=function(self,...) self.uv=arg end}
+    mp.uv(sample,.5,1)
+    assert(sample.uv[1]==.5 and sample.uv[2]==(old and 1 or 195/256))
+    assert(sample.uv[3]==(old and 2/16 or 3/16) and sample.uv[4]==(old and 14/16 or 13/16))
     local p=TargetFrame.portrait
     local function normal()
         check(TargetFrameBackground,fallback and "DF1-Background.blp" or "TargetInset.tga")

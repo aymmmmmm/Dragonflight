@@ -519,12 +519,12 @@ return function(mode,log)
         units.party1,units.party2=tank,healer
         emit("PARTY_MEMBERS_CHANGED")
         do
-            local function mini(parent,height)
+            local function mini(parent)
                 for _,f in ipairs(frames) do
-                    if f.parent==parent and rawget(f,"fill") and f:GetHeight()==height then return f end
+                    if f.parent==parent and rawget(f,"miniHealth") then return f end
                 end
             end
-            local pet,tot=mini(PetFrame,19),mini(TargetofTargetFrame,13)
+            local pet,tot=mini(PetFrame),mini(TargetofTargetFrame)
             verify(pet and tot,"mini bars available")
             if pet and tot then
                 -- No native update function or extra UNIT_HEALTH is supplied.
