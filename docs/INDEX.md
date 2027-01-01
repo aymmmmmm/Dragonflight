@@ -2,9 +2,9 @@
 
 [安装、升级和常用命令](../README.md) · [加载清单](../Dragonflight.toc) · [离线测试入口](https://github.com/aymmmmmm/Dragonflight/blob/main/tests/run_native.py)
 
-## 2.2 快速入口
+## 2.3 快速入口
 
-[本版变化](changes-2.2.md) · [安装、Fix 升级与回退](upgrade.md) · [布局、预设与导入](p1-presets.md) · [常用与全部设置](settings-guide.md) · [封装与验收](release-workflow.md)
+[本版变化](changes-2.3.md) · [安装、Fix 升级与回退](upgrade.md) · [布局、预设与导入](p1-presets.md) · [常用与全部设置](settings-guide.md) · [封装与验收](release-workflow.md)
 
 按日期保存的设计、审计和验收文档记录当时的实现。当前安装向导按布局选择。旧文档中的职业、职责与场景步骤不再是安装流程。
 

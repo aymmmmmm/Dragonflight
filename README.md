@@ -1,8 +1,14 @@
-# DFUI 2.2 · 巨龙时代界面
+# DFUI 2.3 · 巨龙时代界面
 
 为 Turtle WoW 1.18.1 设计的经典旧世界面插件。头像、动作条、地图和角色面板沿用巨龙时代 10.1 的风格。基础功能可独立使用，部分增强信息依赖客户端或可选插件。
 
-[安装与升级](#安装与升级) · [从 2.1 升级的变化](docs/changes-2.2.md) · [查找设置](docs/settings-guide.md) · [布局与导入](docs/p1-presets.md) · [常用命令](#常用命令) · [反馈问题](https://github.com/aymmmmmm/Dragonflight/issues)
+[安装与升级](#安装与升级) · [从 2.2 升级的变化](docs/changes-2.3.md) · [查找设置](docs/settings-guide.md) · [布局与导入](docs/p1-presets.md) · [常用命令](#常用命令) · [反馈问题](https://github.com/aymmmmmm/Dragonflight/issues)
+
+## 2.3 更新亮点
+
+- **技能冷却结束提醒**　脱战输入 `/dfalerts`，选择技能、物品或光环，设置倒计时、声音和闪光。新角色默认关闭，启用后可在小地图旁用怀表一键开关。
+- **直接在画面上排版**　输入 `/dfedit`，选中组件调位置、大小和外观。拾取、团队投骰和鼠标提示都有样例可看。
+- **找出适合当前角色的新功能**　输入 `/dfui`，在「概览 → 本版新增」点「定位」。试试区域推荐等级、最低装备耐久或重要增益条。
 
 ## 安装与升级
 
@@ -10,7 +16,7 @@
 
 **已有配置**　先备份 `WTF` 和旧插件目录，把旧插件移出 `AddOns`。解压新包，沿用原来的目录名。原来使用 `Dragonflight-Fix` 的玩家，把新文件夹改为 `Dragonflight-Fix` 后再放回去。只装一份。详见[升级、自检与回退](docs/upgrade.md)。
 
-**获取版本**　[GitHub 版本页](https://github.com/aymmmmmm/Dragonflight/releases)列出已公开的版本。请核对版本号并选择对应的 `Dragonflight.zip` 附件。本文也随本地封装包提供，线上版本可能不同。[主分支源码](https://github.com/aymmmmmm/Dragonflight/archive/refs/heads/main.zip)会随开发变化，解压后的 `Dragonflight-main` 需要改成上面对应的目录名。
+**获取版本**　[下载 DFUI 2.3 安装包](https://github.com/aymmmmmm/Dragonflight/releases/download/v2.3/Dragonflight.zip) · [更新说明与校验文件](https://github.com/aymmmmmm/Dragonflight/releases/tag/v2.3)。普通版和 Fix 版共用此安装包。[主分支源码](https://github.com/aymmmmmm/Dragonflight/archive/refs/heads/main.zip)会随开发变化，解压后的 `Dragonflight-main` 需要改成上面对应的目录名。
 
 ## 第一次进入游戏
 
@@ -21,6 +27,8 @@
 | 经典旧世 | 左上角并排 | 队伍在左侧纵排，施法条在动作条上方 |
 | 巨龙时代 | 画面中部左右分列 | 队伍靠左纵排，施法条在两头像之间 |
 | 紧凑布局 | 底部主动作条两端 | 队伍在上方横排，施法条位于队伍与动作条之间 |
+
+![安装向导中的三种布局预览，左侧是巨龙时代，右上是经典旧世，右下是紧凑布局](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/setup-layouts.webp)
 
 点「应用布局」后，取消勾选想保持原位的项目，再点「确认并重载」。只想继续用原来的位置，可在首次安装时选「跳过」。**切换布局保留功能设置、字体和快捷键。** 共用同一档案的角色会看到布局变化。
 
@@ -57,6 +65,10 @@
 
 ### 按自己的习惯调整界面
 
+**编辑 HUD**　输入 `/dfedit`，点一下浅蓝色框体就能看到它的设置。下图选中了「目标框体」，可以调整大小、选择是否保持对称，也可以单独编辑增益、减益和目标施法条。
+
+![HUD 编辑模式、目标框体设置，以及选中的目标和鼠标提示样例](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/hud-edit.webp)
+
 **团队框架**　输入 `/dfui`，打开「团队框架」。调好宽度、高度和间距后，切换 5 人和 40 人预览，看同一套布局在小队和团队里是否都清晰。勾选「模拟战斗」可检查血量变化和仇恨提示。
 
 ![团队框架的尺寸与间距设置、5 人小队和 40 人团队预览](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/6f9a168f6f07d93cbb1cea0867de860255b39ca6/docs/images/raid-settings.webp)
@@ -78,6 +90,14 @@
 - **标记目的地**　在[世界地图](https://github.com/aymmmmmm/Dragonflight/blob/main/docs/worldmap-panel-design.md)空白处按 **Alt + 左键** 标点。开启标点追踪后，小地图会显示同一大陆上标点的方向和直线距离。
 - **给队友发坐标**　按住 **Shift** 左键点击地图顶部的菱形按钮，把标点坐标填入聊天框。右键点击该按钮可清除标点。
 - **提前看地形**　在地图「筛选」里勾选「显示未探索区域」，可以先看清道路和山脉，角色的探索进度保持不变。
+
+### 技能提醒与重要增益
+
+脱战后右键点击小地图旁的怀表，或输入 `/dfalerts` 打开[技能提醒](docs/skill-alerts.md)。想看技能还要等多久，可添加冷却图标。想听到提示，可在「冷却结束」时播放声音。规则按角色保存。
+
+![右键点击技能添加提醒。以撕裂为例，展示冷却结束时的声音与视觉提醒设置](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/skill-alerts.webp)
+
+在 `/dfui` 中搜索「重要增益条」并开启，按住 **Alt** 左键点击独立增益栏里有时限的增益，最多追踪三个。再次点击可取消追踪。
 
 ### 识别战斗目标，照看小队和团队
 
@@ -120,6 +140,8 @@
 
 ![工程学制造面板，左侧为配方列表，右侧显示绿色焰火的材料缺口、追踪配方选项和制作数量](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/6f9a168f6f07d93cbb1cea0867de860255b39ca6/docs/images/crafting.webp)
 
+开启「分享配方材料」后，先打开聊天输入框，再按住 **Shift** 左键点击配方，可把一份配方需要的材料和数量填进草稿，核对后自行发送。
+
 右键点击配方可收藏。关闭聊天输入框后，按住 **Shift** 左键点击配方可追踪材料，用同样的操作点击材料可查找来源配方。
 
 ### 整理背包，查询其他角色的库存
@@ -132,10 +154,17 @@
 
 ![背包管理菜单、按包位设置出售保护，以及只读的银行库存快照](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/6f9a168f6f07d93cbb1cea0867de860255b39ca6/docs/images/bag-menu.webp)
 
-- **自动拾取**　在「界面 → 拾取与投骰」选择拾取方式和拾取绑定确认范围。选择「手动拾取」即可同时关闭 DFUI 和 SuperWoW 的自动拾取。
-- **防止误卖**　用「包位出售保护」保护整包物品。「整理排除」只跳过整理和合堆，仍允许出售。想手动卖灰色物品，可在「背包 → 交易与商人」开启出售按钮，保持自动出售关闭。
+- **防止误卖**　用「包位出售保护」保护整包物品。「整理排除」只跳过整理和合堆，仍允许出售。想手动卖灰色物品，可在「背包与拾取 → 交易与商人」开启出售按钮，保持自动出售关闭。
 - **批量寄信**　一次最多添加 12 组物品，每组单独寄一封，逐封收取邮资。寄出前请核对收件人。
 - **日常辅助**　在「辅助功能」里可分别设置自动修理、自动出售灰色物品、快速标记和战斗提醒。自动投骰可按物品品质指定规则，想自己决定的品质选「手动」。
+
+### 拾取与团队投骰
+
+在「背包与拾取 → 拾取与投骰」的实时预览里，点左右箭头切换「掉落」和「投骰」。物品名下方显示绑定类型。要调整窗口位置，输入 `/dfedit`，打开「所有框体」并搜索「拾取」，分别选择「拾取窗口」或「投骰窗口」。
+
+![游戏内预览。左侧调整拾取窗口，中间显示战利品，右侧对比拾取绑定和装备绑定的投骰行](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/loot-roll.webp)
+
+**自动拾取**　在同一设置页选择拾取方式和拾取绑定确认范围。选择「手动拾取」可同时关闭 DFUI 和 SuperWoW 的自动拾取。
 
 ### 社交面板，找队友和管理团队
 
@@ -168,6 +197,7 @@
 | `/dfmeter` · `/dfmeter edit 1` · `/dfmeter add` | 显示统计、用模拟数据编辑 1 号窗口、新建窗口 |
 | `/si` · `/si target` | 查看自身装备或观察选中的玩家。已安装 S_ItemTip 时沿用其命令 |
 | `/dfgb` | 仅在本地预览公会战斗播报，无需开启播报或模拟模式。 |
+| `/dfbuff` | 查看已追踪的重要增益，`/dfbuff clear` 清空追踪列表 |
 | `/dfbuffcheck` | 打开诊断页并检查光环 |
 | `/dftrainer rescan` | 在职业训练师窗口打开时重新采集可学习的法术 |
 

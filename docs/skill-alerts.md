@@ -1,6 +1,6 @@
 # DFUI 技能提醒 · Octo 1.12
 
-[当前对照、Octo 限制和验收](skill-alerts-limitations.md) · [改造前的源码核对](skill-alerts-source-audit.md)
+[当前对照、Octo 限制和验收](https://github.com/aymmmmmm/Dragonflight/blob/v2.3/docs/skill-alerts-limitations.md) · [改造前的源码核对](https://github.com/aymmmmmm/Dragonflight/blob/v2.3/docs/skill-alerts-source-audit.md)
 
 ## 设置
 
@@ -53,4 +53,4 @@
 
 ## 对齐依据
 
-设置依据 [《无限》XML](../../../../_references/forever_ui/Interface/AddOns/Blizzard_CooldownViewer/CooldownViewerSettings.xml) 和 [交互代码](../../../../_references/forever_ui/Interface/AddOns/Blizzard_CooldownViewer/CooldownViewerSettings.lua)，外框、搜索、滚动条、按钮、字体和动效驱动复用 DFUI，参照 [巨龙 10.1 实机图册](../../../../_references/dragonflight_ui/captures/2026-12-20/index.html)。主窗 399 × 609，图标 38，每行 7 个，间距 8。右侧三个页签的点击区域为 42 × 42，图标 26 × 26，纵向步距 45，点击区之间留 3。普通和团队提醒编辑窗分别为 310 × 385、310 × 230。以上尺寸均为 UI 单位。小屏会缩放，实机物理像素另验。
+设置窗口参照《无限》的冷却管理器，外框、搜索、滚动条、按钮、字体和动效沿用 DFUI 的巨龙时代风格。主窗 399 × 609，图标 38，每行 7 个，间距 8。右侧三个页签的点击区域为 42 × 42，图标 26 × 26，纵向步距 45，点击区之间留 3。普通和团队提醒编辑窗分别为 310 × 385、310 × 230。以上尺寸均为 UI 单位。小屏会缩放，实机物理像素另验。

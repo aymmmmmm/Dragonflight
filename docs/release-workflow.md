@@ -2,22 +2,22 @@
 
 ## 版本来源
 
-2.2 使用同一个安装包支持 `Dragonflight` 与 `Dragonflight-Fix` 两种目录。分别核对 [普通清单](../Dragonflight.toc) 和 [Fix 清单](../Dragonflight-Fix.toc) 中的 `## Version: 2.2`。游戏通过当前加载的清单读取插件版本。
+2.3 使用同一个安装包支持 `Dragonflight` 与 `Dragonflight-Fix` 两种目录。分别核对 [普通清单](../Dragonflight.toc) 和 [Fix 清单](../Dragonflight-Fix.toc) 中的 `## Version: 2.3`。游戏通过当前加载的清单读取插件版本。
 
-`core/core.lua` 中的 `DFUI.DBversion` 是独立的数据库标识，2.2 封装沿用 `2.0`。不要用它判断玩家是否升级成功。旧版本的标签和历史清单保持原样。
+`core/core.lua` 中的 `DFUI.DBversion` 是独立的数据库标识，2.3 封装沿用 `2.0`。不要用它判断玩家是否升级成功。旧版本的标签和历史清单保持原样。
 
 ## 准备可复现的输入
 
-1. 在仓库核对分支、提交与工作区。核对上一版本到本次基线的提交记录、合并、删除和重命名。将最终可用的变化写入[版本说明](changes-2.2.md)，避免把过渡方案写成正式入口。
+1. 在仓库核对分支、提交与工作区。核对上一版本到本次基线的提交记录、合并、删除和重命名。将最终可用的变化写入[版本说明](changes-2.3.md)，避免把过渡方案写成正式入口。
 2. 复核 [README](../README.md)、[设置指南](settings-guide.md)、[安装向导](p1-presets.md)和[升级说明](upgrade.md)。安装说明必须区分安装包和主分支源码包。检查两份清单、许可文件和 `tests/release_media.txt`。新增或删除运行素材时同步更新清单。
 3. 从核对过的文件准备独立副本。包含本版本新增的文档，同时排除 `.git`、真实存档、备份和系统附属文件。源码 ZIP 会按 `.gitattributes` 排除测试，不能直接用于验收。工作区如有未提交变动，保留其基线、补丁和文件摘要。
 4. 在副本根目录执行以下命令。输出到插件目录之外，使用独立的新目录。Python 需要能导入贴图检查脚本使用的 Pillow。
 
 ```sh
-python -B tests/package_addon.py ../v2.2/Dragonflight.zip
+python -B tests/package_addon.py ../v2.3/Dragonflight.zip
 ```
 
-`tests/package_addon.py` 读取加载清单、运行素材、许可及玩家文档。它解压核对每个文件的 SHA-256，验证物品贴图与纹理大小。`PLAYER_DOCS` 是四份离线文档的清单，供打包和全量测试副本共用。截图与专题资料保留在线，安装包内的入门说明可独立阅读。
+`tests/package_addon.py` 读取加载清单、运行素材、许可及玩家文档。它解压核对每个文件的 SHA-256，验证物品贴图与纹理大小。`PLAYER_DOCS` 是离线文档的清单，供打包和全量测试副本共用。截图与专题资料保留在线，安装包内的入门说明可独立阅读。
 
 ## 验收与交付
 

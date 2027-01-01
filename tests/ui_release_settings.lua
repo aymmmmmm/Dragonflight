@@ -99,7 +99,12 @@ end
 
 
 local meta=GetAddOnMetadata
-local version="2.2"
+local current
+for line in io.lines(DFUI_TEST_TOC or "Dragonflight.toc") do
+    local _,_,v=string.find(line,"^## Version:%s*([%d%.]+)")
+    if v then current=v end
+end
+local version=assert(current,"missing TOC version")
 GetAddOnMetadata=function(name,key)
     if key=="Version" then return version end
     return meta(name,key)
@@ -118,7 +123,18 @@ local function section(id)
     end
 end
 local x="WorldMap.zoneLevels"
-DFUI_DB_SETUP={keep=41,lastVersionCheck={version="2.1"}}
+DFUI_DB_SETUP={keep=41,lastVersionCheck={version="2.1"},settingsRead={["2.2"]={[x]=true}}}
+local ids,release=S:ReleaseSettings()
+assert(ids and release==current)
+local unique={}
+for _,id in ipairs(ids) do
+    assert(S.entries[id] and not unique[id],id)
+    unique[id]=true
+end
+assert(unique[x] and unique["Cast.showPushback"] and unique["Merchant.bulkBuy"])
+open()
+assert(section(x) and DFUI_DB_SETUP.settingsRead["2.2"][x])
+DFUI_DB_SETUP.settingsRead=nil
 UnitClass=function() return "Mage","MAGE" end
 HasFullControl=nil
 open()
@@ -177,7 +193,7 @@ assert(not imported.profile.settingsRead and DFUI_DB_SETUP.settingsRead[version]
 version="unknown"
 open()
 assert(not section())
-version="2.2"
+version=current
 read[version]={unknown=true,[x]="true"}
 open()
 assert(section(x))

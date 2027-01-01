@@ -1,6 +1,6 @@
-# DFUI 2.2 设置与预览
+# DFUI 2.3 设置与预览
 
-[安装向导与配置导入](p1-presets.md) · [安装与升级](upgrade.md) · [本版变化](changes-2.2.md)
+[安装向导与配置导入](p1-presets.md) · [安装与升级](upgrade.md) · [本版变化](changes-2.3.md)
 
 ## 先选入口
 
@@ -131,4 +131,4 @@
 - 要恢复真实布局，先确认使用了哪种工具。编辑模式可在「我的布局」查找上一版，预设应用到「恢复配置」查看可用记录。切换「常用」或「全部」不承担恢复功能。
 - 发生异常时，在「诊断」核对首条错误、当前版本及接管情况。反馈时附上操作顺序，避免上传完整存档或私人聊天内容。
 
-更多旧版选项与交互记录见[历史设置说明](https://github.com/aymmmmmm/Dragonflight/blob/6f9a168f6f07d93cbb1cea0867de860255b39ca6/docs/settings-guide.md)。旧版多步安装流程不适用于 2.2。
+更多旧版选项与交互记录见[历史设置说明](https://github.com/aymmmmmm/Dragonflight/blob/6f9a168f6f07d93cbb1cea0867de860255b39ca6/docs/settings-guide.md)。旧版多步安装流程不适用于 2.3。

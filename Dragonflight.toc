@@ -3,7 +3,7 @@
 ## Title-zhCN: 巨龙时代
 ## Notes: Dragonflight UI for Turtle WoW 1.18.1 (Chinese localization)
 ## Notes-zhCN: 巨龙时代 UI 中文版 (Turtle WoW 1.18.1)
-## Version: 2.2
+## Version: 2.3
 ## Author: Guzruul - Reforged by Stormhand
 ## SavedVariables: DFUI_PROFILES, DFUI_DB_SETUP, DFUI_BUGS, DFUI_HealthDB, DFUI_TrainerSpells, DFUI_ShieldDB, DFUI_PredictDB, DFUI_TweaksMigration, DFUI_NameplateMigration, DFUI_PlatesAccount, DFUI_InventoryDB, DFUI_ActionLayouts
 ## OptionalDeps: pfQuest, pfQuest-turtle, pfQuest-OCTO
