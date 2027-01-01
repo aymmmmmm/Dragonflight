@@ -4,7 +4,8 @@
 ## Notes: A Dragonflight-style interface for vanilla World of Warcraft with OCTO support.
 ## Notes-zhCN: 为经典旧世设计，适配 OCTO。提供巨龙时代风格的头像、动作条、地图与团队框架。
 ## Version: 2.3
-## Author: Guzruul - Reforged by Stormhand
+## Author: anym
+# Upstream: Dragonflight by Guzruul, reforged by Stormhand.
 ## SavedVariables: DFUI_PROFILES, DFUI_DB_SETUP, DFUI_BUGS, DFUI_HealthDB, DFUI_TrainerSpells, DFUI_ShieldDB, DFUI_PredictDB, DFUI_TweaksMigration, DFUI_NameplateMigration, DFUI_PlatesAccount, DFUI_InventoryDB, DFUI_ActionLayouts
 ## OptionalDeps: pfQuest, pfQuest-turtle, pfQuest-OCTO
 ## SavedVariablesPerCharacter: DFUI_CUR_PROFILE, DFUI_FRAMEPOS, DFUI_ChatHistory, DFUI_PlatesCharacter, DFUI_CharacterDB, DFUI_SettingsHistory, DFUI_MeterDB, DFUI_TalentBars
