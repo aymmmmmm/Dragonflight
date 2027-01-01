@@ -1,8 +1,8 @@
 ## Interface: 11200
 ## Title: Dragonflight (Fix)
 ## Title-zhCN: [Fix] 巨龙时代
-## Notes: Dragonflight UI for Turtle WoW 1.18.1 (Chinese localization)
-## Notes-zhCN: 巨龙时代 UI 中文版 (Turtle WoW 1.18.1)
+## Notes: A Dragonflight-style interface for vanilla World of Warcraft with OCTO support.
+## Notes-zhCN: 为经典旧世设计，适配 OCTO。提供巨龙时代风格的头像、动作条、地图与团队框架。
 ## Version: 2.3
 ## Author: Guzruul - Reforged by Stormhand
 ## SavedVariables: DFUI_QuestXPCache, DFUI_PROFILES, DFUI_DB_SETUP, DFUI_BUGS, DFUI_HealthDB, DFUI_TrainerSpells, DFUI_ShieldDB, DFUI_PredictDB, DFUI_TweaksMigration, DFUI_NameplateMigration, DFUI_PlatesAccount, DFUI_InventoryDB, DFUI_ActionLayouts

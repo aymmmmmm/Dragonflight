@@ -10,7 +10,8 @@ from texture_sizes import check_texture_sizes
 
 
 # Keep the offline guide and its linked pages in the verified archive.
-PLAYER_DOCS = ("docs/changes-2.3.md", "docs/changes-2.2.md", "docs/settings-guide.md", "docs/p1-presets.md", "docs/upgrade.md",
+PLAYER_DOCS = ("README.en.md", "docs/changes-2.3.md", "docs/changes-2.2.md",
+               "docs/settings-guide.md", "docs/p1-presets.md", "docs/upgrade.md",
                "docs/motion.md", "docs/skill-alerts.md")
 
 
