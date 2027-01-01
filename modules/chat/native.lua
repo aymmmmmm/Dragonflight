@@ -245,17 +245,23 @@ function C:Setup(originals,filters)
         if enabled then edit:SetAltArrowKeyMode(false) else edit:SetAltArrowKeyMode(old.alt) end
         old.changed=enabled
     end
-    local function outline()
+    local function applyFonts()
+        local large,outline=DFUI.tempDB.Chat.largeChat,N:On(48)
         for f in pairs(originals) do
             local path,size,flags=f:GetFont()
             local base=old.fonts[f]
-            if path and (base or N:On(48) or DFUI.tempDB.Chat.largeChat) then
-                if not base or path~=base.path or size~=base.applied then
+            if path and size and (base or outline or large) then
+                -- 区分玩家改字号和客户端回读尾差，避免把放大后的字号当成原值。
+                if not base or path~=base.appliedPath or math.abs(size-base.appliedSize)>.001 then
                     base={path=path,size=size,flags=flags}
                 end
-                base.applied=base.size+(DFUI.tempDB.Chat.largeChat and 2 or 0)
-                f:SetFont(path,base.applied,N:On(48) and "OUTLINE" or base.flags)
-                old.fonts[f]=(N:On(48) or DFUI.tempDB.Chat.largeChat) and base or nil
+                f:SetFont(base.path,base.size+(large and 2 or 0),outline and "OUTLINE" or base.flags)
+                if outline or large then
+                    base.appliedPath,base.appliedSize=f:GetFont()
+                    old.fonts[f]=base
+                else
+                    old.fonts[f]=nil
+                end
             end
         end
     end
@@ -278,7 +284,7 @@ function C:Setup(originals,filters)
         end
     end
     DFUI.env.HookScript(edit,"OnShow",input)
-    DFUI:NewCallbacks("Chat",{centerInput=input,shortcuts=shortcuts,outline=outline,largeChat=outline,history=function()
+    DFUI:NewCallbacks("Chat",{centerInput=input,shortcuts=shortcuts,outline=applyFonts,largeChat=applyFonts,history=function()
         if not N:On(47) or type(DFUI_ChatHistory)~="table" then DFUI_ChatHistory={} end
     end})
     self.ready=true

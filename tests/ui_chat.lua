@@ -488,6 +488,41 @@ set("showButtons",false) assert(not d.rail:IsShown() and not ChatFrameMenuButton
 set("showButtons",true)
 set("largeChat",true) assert(ChatFrame1.font[2]==16)
 set("largeChat",false) assert(ChatFrame1.font[2]==14 and ChatFrame1.font[1]=="User.ttf")
+do
+    local S,f,other=DFUI.gui.Settings,ChatFrame1,ChatFrame2
+    local base,read,original=S.base,f.GetFont,other.font
+    local row=S:Add("Chat","largeChat",10)
+    S.base={mainFrame=CreateFrame("Frame")}
+    S.base.mainFrame:Hide()
+    -- A client font height need not round-trip exactly through SetFont/GetFont.
+    function f:GetFont()
+        local path,size,flags=read(self)
+        if size==16 then size=15.999999 end
+        return path,size,flags
+    end
+    other:SetFont("Other.ttf",12.5,"THICKOUTLINE")
+    for i=1,3 do
+        assert(S:Write("Chat","largeChat",true))
+        assert(f.font[2]==16 and other.font[2]==14.5)
+        if i==1 then assert(S:Write("Chat","largeChat",false))
+        else assert(S:ResetOne(row)) end
+        assert(not S:Different(row) and f.font[2]==14,"chat size stuck after disabling large text")
+        assert(other.font[2]==12.5 and other.font[3]=="THICKOUTLINE")
+    end
+    set("largeChat",true)
+    set("outline",true)
+    assert(f.font[2]==16 and f.font[3]=="OUTLINE","outline enlarged chat twice")
+    assert(S:ResetOne(row))
+    assert(f.font[2]==14 and f.font[3]=="OUTLINE")
+    set("outline",false)
+    assert(f.font[3]=="" and other.font[3]=="THICKOUTLINE")
+    set("largeChat",true)
+    other:SetFont("Other.ttf",13.5,"THICKOUTLINE")
+    set("largeChat",false)
+    assert(other.font[2]==13.5 and f.font[2]==14,"manual chat size overwritten")
+    S.base,f.GetFont,other.font=base,read,original
+    log("PASS: chat font readback, toggle, reset, outline and manual resize")
+end
 local units=DFUI_Libs.libunitscan
 units.facts.Alice={level=28,player=true,time=GetTime()}
 local function hasLevel()
