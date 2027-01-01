@@ -32,7 +32,7 @@ local function traceDrag(w)
 end
 
 local function base(name,width,archive,close)
-    local w=DFUI.CreatePaperDollFrame(name,UIParent,width,220,(archive or close) and 1 or 2)
+    local w=DFUI.CreatePaperDollFrame(name,UIParent,width,220,(archive or close) and 1 or "HeldBagLayout")
     w:Hide()
     DFUI.SetWindowLayer(w)
     w:SetClampedToScreen(true)

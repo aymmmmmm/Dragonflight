@@ -505,7 +505,7 @@ DFUI:NewMod("Player", 1, function()
         callbacks.textShow(DFUI:GetTempDB("Player", "textShow"))
     end
 
-    callbacks.textColoringHealth = function(value,hp,maxHP)
+    local function colorHealth(value,hp,maxHP)
         if value then
             maxHP=maxHP or UnitHealthMax("player")
             local healthPercent = maxHP > 0 and (hp or UnitHealth("player")) / maxHP or 1
@@ -516,10 +516,9 @@ DFUI:NewMod("Player", 1, function()
             Setup.texts.healthValue:SetTextColor(hc[1], hc[2], hc[3])
             Setup.texts.healthPercent:SetTextColor(hc[1], hc[2], hc[3])
         end
-        DFUI.Tweaks:TextColors("player",Setup.texts)
     end
 
-    callbacks.textColoringResource = function(value,mana,maxMana)
+    local function colorResource(value,mana,maxMana)
         if value then
             maxMana=maxMana or UnitManaMax("player")
             local manaPercent = maxMana > 0 and (mana or UnitMana("player")) / maxMana or 1
@@ -530,7 +529,15 @@ DFUI:NewMod("Player", 1, function()
             Setup.texts.manaValue:SetTextColor(mc[1], mc[2], mc[3])
             Setup.texts.manaPercent:SetTextColor(mc[1], mc[2], mc[3])
         end
-        DFUI.Tweaks:TextColors("player",Setup.texts)
+    end
+
+    callbacks.textColoringHealth = function(value)
+        if not DFUI.Tweaks:TextColors("player",Setup.texts) then colorHealth(value) end
+    end
+
+    callbacks.textColoringResource = function(value)
+        local _,power=DFUI.Tweaks:TextColors("player",Setup.texts)
+        if not power then colorResource(value) end
     end
 
     callbacks.healthSize = function(value)
@@ -913,8 +920,9 @@ DFUI:NewMod("Player", 1, function()
             or event=="UNIT_FLAGS") and UnitIsUnit(arg1,"player")) then
             local hp,maxHP,mana,maxMana=RefreshPlayerBars(entering)
             callbacks.textShow(DFUI:GetTempDB("Player", "textShow"),hp,maxHP,mana,maxMana)
-            callbacks.textColoringHealth(DFUI:GetTempDB("Player", "textColoringHealth"),hp,maxHP)
-            callbacks.textColoringResource(DFUI:GetTempDB("Player", "textColoringResource"),mana,maxMana)
+            local health,power=DFUI.Tweaks:TextColors("player",Setup.texts,hp,maxHP)
+            if not health then colorHealth(DFUI:GetTempDB("Player", "textColoringHealth"),hp,maxHP) end
+            if not power then colorResource(DFUI:GetTempDB("Player", "textColoringResource"),mana,maxMana) end
             -- classColor only changes on login/settings, not per health/mana tick
             if event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED" or event == "PLAYER_REGEN_DISABLED" then
                 callbacks.classColor(DFUI:GetTempDB("Player", "classColor"))

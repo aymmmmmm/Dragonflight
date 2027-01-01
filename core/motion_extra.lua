@@ -2,6 +2,7 @@
 -- All texture regions are listed in tests/motion_art.py. No game actions here.
 local M=DFUI.Motion
 local P=M.preview
+local style=DFUI.Typography
 local function add(e,n,id,w,h,x,y,alpha,part)
     local t=M.sprite(e,n,id,w,h,x,y,alpha,0,part)
     t:SetBlendMode("ADD")
@@ -33,19 +34,13 @@ function M.levelBanner(parent,n)
     local locale=GetLocale()
     local size=locale=="zhCN" and 38 or locale=="zhTW" and 41 or locale=="koKR" and 36 or 32
     local small=(locale=="zhCN" or locale=="zhTW") and 17 or locale=="koKR" and 14 or 16
-    local face=DFUI.Typography and DFUI.Typography.face or STANDARD_TEXT_FONT
-    local function line(height)
-        local fs=f:CreateFontString(nil,"ARTWORK","GameFontNormalLarge")
-        if face then fs:SetFont(face,height,"") end
-        fs:SetShadowColor(0,0,0,1)
-        fs:SetShadowOffset(1,-1)
-        return fs
+    local function line(role,height)
+        local fs=style.Apply(f:CreateFontString(nil,"ARTWORK"),role,nil,nil,height)
+        return DFUI.tools.TrackFont(fs)
     end
-    f.number=line(size)
-    f.number:SetTextColor(1,.82,0)
+    f.number=line("windowTitle",size)
     f.number:SetPoint("BOTTOM",f,"BOTTOM",0,5)
-    f.reached=line(small)
-    f.reached:SetTextColor(1,1,1)
+    f.reached=line("body",small)
     f.reached:SetPoint("BOTTOM",f.number,"TOP",0,5)
     levelText(f,n)
     return f
@@ -582,13 +577,13 @@ function M.learnPanel(parent,recipe)
         DFUI.ItemArt.Border(rim,1)
     end
     local cap=captions[GetLocale()] or captions.enUS
-    local title=f:CreateFontString(nil,"OVERLAY","GameFontHighlight")
+    local title=DFUI.tools.TrackFont(style.Apply(f:CreateFontString(nil,"OVERLAY"),"body",nil,nil,style.section))
     local titleWidth=recipe and 200 or 220
     title:SetWidth(titleWidth)
     title:SetJustifyH("CENTER")
     title:SetText(DFUI.TruncateToWidth(cap[recipe and 1 or 2],titleWidth,title))
     title:SetPoint("TOP",f,"TOP",recipe and 33 or 0,recipe and -15 or -20)
-    f.nameLine=f:CreateFontString(nil,"OVERLAY","GameFontNormal")
+    f.nameLine=DFUI.tools.TrackFont(style.Apply(f:CreateFontString(nil,"OVERLAY"),"groupTitle"))
     f.nameLine:SetWidth(recipe and 182 or 191)
     f.nameLine:SetHeight(38)
     f.nameLine:SetJustifyH(recipe and "CENTER" or "LEFT")

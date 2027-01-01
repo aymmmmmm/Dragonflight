@@ -363,7 +363,7 @@ local function centerPortrait(portrait, corner)
 end
 
 -- PaperDollFrame 工厂
--- frameStyle: 1 = 带头像金属框, 2 = 无头像金属框, 3 = 备用金属纹理
+-- frameStyle: 1 = 带头像金属框, 2 = 无头像金属框, 3 = 备用金属纹理, HeldBagLayout = 小头像背包
 -- 原生窗口的底框通常低一层。父级为 0 时保留同层 BACKGROUND，避免负层级。
 function DFUI.CreatePaperDollFrame(name, parent, width, height, frameStyle, levelOffset)
     local frame = CreateFrame("Frame", name, parent)
@@ -379,10 +379,11 @@ function DFUI.CreatePaperDollFrame(name, parent, width, height, frameStyle, leve
     local rockPath = TEX .. "interface\\UI-Background-Rock.blp"
 
     -- 石纹延伸到金属实边下方，避免缩放取样时半透明内沿透出后窗。
+    local left = frameStyle == 2 and -8 or -13
     local bgTexture = frame:CreateTexture(nil, "BACKGROUND")
     bgTexture:SetDrawLayer("BACKGROUND", -2)
     bgTexture:SetTexture(rockPath)
-    bgTexture:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -2)
+    bgTexture:SetPoint("TOPLEFT", frame, "TOPLEFT", left + 13, -2)
     bgTexture:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 2)
     frame.Bg = bgTexture
 
@@ -391,7 +392,7 @@ function DFUI.CreatePaperDollFrame(name, parent, width, height, frameStyle, leve
     topLeft:SetTexture(metalPath)
     topLeft:SetWidth(75)
     topLeft:SetHeight(75)
-    topLeft:SetPoint("TOPLEFT", frame, "TOPLEFT", -13, 16)
+    topLeft:SetPoint("TOPLEFT", frame, "TOPLEFT", left, 16)
 
     if frameStyle == 1 then
         topLeft:SetTexCoord(1/512, 151/512, 153/512, 303/512)
@@ -418,7 +419,7 @@ function DFUI.CreatePaperDollFrame(name, parent, width, height, frameStyle, leve
     bottomLeft:SetTexture(metalPath)
     bottomLeft:SetWidth(32)
     bottomLeft:SetHeight(32)
-    bottomLeft:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", -13, -3)
+    bottomLeft:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", left, -3)
     bottomLeft:SetTexCoord(153/512, 217/512, 153/512, 217/512)
 
     -- 右下角 32x32
@@ -461,8 +462,8 @@ function DFUI.CreatePaperDollFrame(name, parent, width, height, frameStyle, leve
     rightEdge:SetTexture(vertPath)
     rightEdge:SetWidth(75)
     rightEdge:SetHeight(8)
-    rightEdge:SetPoint("TOPLEFT", topRight, "BOTTOMLEFT", 0, 0)
-    rightEdge:SetPoint("BOTTOMLEFT", bottomRight, "TOPLEFT", 0, 0)
+    rightEdge:SetPoint("TOPRIGHT", topRight, "BOTTOMRIGHT", 0, 0)
+    rightEdge:SetPoint("BOTTOMRIGHT", bottomRight, "TOPRIGHT", 0, 0)
     rightEdge:SetTexCoord(153/512, 303/512, 0, 1)
 
     frame.edges = {topLeft, topRight, bottomLeft, bottomRight, topEdge, bottomEdge, leftEdge, rightEdge}

@@ -41,7 +41,7 @@ function CreateFrame(kind,name,parent)
         function t:SetTexCoord(l,r,t,b) self.uv={l,r,t,b} end
         function t:SetVertexColor(r,g,b) self.color={r,g,b} end
         function t:SetAlpha(a) self.alpha=a end
-        function t:SetPoint(point,target,relative,x,y) self.points[point]={x,y} end
+        function t:SetPoint(point,target,relative,x,y) self.points[point]={x,y,target,relative} end
         return t
     end
     return f
@@ -404,16 +404,25 @@ log("PASS: disjoint window trees, including talent nodes, recipe columns, bags, 
 for _,level in ipairs({0,1,15}) do
     local parent=CreateFrame()
     parent:SetFrameLevel(level)
-    for style=1,3 do
+    for _,style in ipairs({1,2,3,"HeldBagLayout"}) do
         local shell=DFUI.CreatePaperDollFrame(nil,parent,384,512,style,-1)
         assert(shell.level==math.max(0,level-1))
         local bg=shell.Bg
         assert(bg.layer=="BACKGROUND" and string.find(bg.path,"UI-Background-Rock.blp",1,true))
         local a,b=bg.points.TOPLEFT,bg.points.BOTTOMRIGHT
-        assert(a[1]<=0 and a[2]>=-2 and b[1]>=-1 and b[2]<=2)
+        local left=style==2 and -8 or -13
+        assert(a[1]==left+13 and a[2]>=-2 and b[1]>=-1 and b[2]<=2)
+        for i=1,20 do
+            shell:Show() shell:Hide()
+            local edges=shell.edges
+            assert(edges[1].points.TOPLEFT[1]==left and edges[3].points.BOTTOMLEFT[1]==left)
+            local upper,lower=edges[8].points.TOPRIGHT,edges[8].points.BOTTOMRIGHT
+            assert(upper[3]==edges[2] and upper[4]=="BOTTOMRIGHT" and upper[1]==0 and upper[2]==0)
+            assert(lower[3]==edges[4] and lower[4]=="TOPRIGHT" and lower[1]==0 and lower[2]==0)
+        end
     end
 end
-log("PASS: rock backing reaches the metal borders at all three styles, including a level-zero owner")
+log("PASS: rock backing reaches the metal borders at all four styles, including a level-zero owner")
 do
     local inset=DFUI_SpellBookInset
     assert(inset.width==517 and inset.height==473 and inset.bg.layer=="BACKGROUND")

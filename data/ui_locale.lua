@@ -2046,6 +2046,7 @@ add("请自行检查是否有新版本。","Please check for a new version yours
 add("提示框体重叠","Warn on overlap","提示框架重疊","Vor Überlappung warnen","Signaler les collisions","Avisar si se solapan","Предупреждать","겹침 알림")
 add("提示框垂直偏移","Tooltip · Y offset","提示框垂直偏移","Tooltip · Y-Versatz","Infobulle · Décalage Y","Descripción · Despl. Y","Подсказка · Сдвиг Y","툴팁 · 세로 위치")
 add("提示框显示各角色背包与银行库存","Stock per character","提示框顯示各角色背包與銀行庫存","Bestand je Charakter","Stock par personnage","Existencias por personaje","Запасы персонажей","캐릭터별 보유량")
+add("采集需求","Gathering requirement","採集需求","Sammelanforderung","Prérequis de récolte","Requisito de recolección","Требования для сбора","채집 조건")
 add("提示框显示材料用途和采集需求","Reagent uses and gathering requirements","提示框顯示材料用途和採集需求","Verwendung und Sammelbedarf","Usages et prérequis de récolte","Usos y requisitos de recolección","Применение и условия сбора","재료 용도 및 채집 조건")
 add("提示框显示装等、附魔、物品编号和堆叠","Level, enchant, ID and stack","提示框顯示裝等、附魔、物品編號和堆疊","Stufe, Verzauberung, ID, Stapel","Niveau, enchantement, ID, pile","Nivel, encanto, ID y pila","Уровень, чары, ID и стопка","레벨, 마법부여, ID 및 묶음")
 add("提示框水平偏移","Tooltip · X offset","提示框水平偏移","Tooltip · X-Versatz","Infobulle · Décalage X","Descripción · Despl. X","Подсказка · Сдвиг X","툴팁 · 가로 위치")

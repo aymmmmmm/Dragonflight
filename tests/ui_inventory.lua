@@ -1331,7 +1331,7 @@ do
     assert(not a.questFrame:IsShown() and not a.quest:IsShown())
     data[0][2][2]=14
     I:Event("BAG_UPDATE") I:Refresh()
-    assert(a.newGlow:IsShown() and a.newGlow.r==I.art.."glow-green.tga" and a.flash:IsShown() and not b.newGlow:IsShown())
+    assert(a.newGlow:IsShown() and string.find(a.newGlow.r,"spellbook_retail_bags.tga",1,true) and a.newGlow.uv[1]==399/512 and a.flash:IsShown() and not b.newGlow:IsShown())
     expectCount(a,14)
     base=scans
     I:Pulse(.5) assert(math.abs(a.newGlow.alpha-.2)<.001)
@@ -1339,8 +1339,10 @@ do
     I:Event("PLAYER_MONEY") I:Refresh() assert(not a.flash:IsShown())
     for q=0,7 do
         a.record.quality=q I:Paint(w,a,a.record,"")
-        local shade=({"white","white","green","blue","purple","orange","artifact","heirloom"})[q+1]
-        assert(a.newGlow.r==I.art.."glow-"..shade..".tga")
+        local x,y=({209,209,399,358,209,93,317,440})[q+1],({133,133,1,1,92,214,1,1})[q+1]
+        local uv=a.newGlow.uv
+        assert(a.newGlow.r==a.flash.r and a.flash.width==90 and a.flash.uv[4]==91/256)
+        assert(uv[1]==x/512 and uv[2]==(x+39)/512 and uv[3]==y/256 and uv[4]==(y+39)/256)
     end
     DFUI:SetTempDB("Bags","markNew",false) I:Refresh() assert(not a.newGlow:IsShown() and not next(I.glowing))
     DFUI:SetTempDB("Bags","markNew",true) I:Refresh()

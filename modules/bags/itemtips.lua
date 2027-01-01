@@ -125,12 +125,13 @@ function T:Gather(t)
     if not on("professionDetails") or not GetMouseFocus or not GetNumSkillLines then return end
     local focus=GetMouseFocus()
     if not focus or (focus~=WorldFrame and focus~=Minimap) then return end
+    local label=DFUI.L("采集需求")
     local node=self.nodes[left(t,1)]
     local skill,req
     if node then skill,req=node[1],node[2] end
     for i=1,t:NumLines() do
         local line=left(t,i)
-        if line=="采集需求" then return end
+        if line==label then return end
         if focus==WorldFrame and UNIT_SKINNABLE and line and string.find(line,UNIT_SKINNABLE,1,true) then
             local level=UnitLevel("mouseover")
             if level and level>0 then
@@ -144,7 +145,7 @@ function T:Gather(t)
         local name,_,_,rank=GetSkillLineInfo(i)
         if name==skill and rank then
             local ok=rank>=req
-            t:AddDoubleLine("采集需求",skill.." "..rank.." / "..req,.72,.72,.72,ok and .4 or 1,ok and 1 or .35,.35)
+            t:AddDoubleLine(label,skill.." "..rank.." / "..req,.72,.72,.72,ok and .4 or 1,ok and 1 or .35,.35)
             t:Show()
             return
         end

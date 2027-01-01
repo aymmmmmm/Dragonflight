@@ -1811,7 +1811,16 @@ local function previewTests()
                 local n=0
                 for j=1,P.nt do
                     local t=P.textures[j]
-                    if t.previewW==242 and t.previewH==49 and t.rgb[4]==.12 then n=n+1 end
+                    if t.previewW==242 and t.previewH==49 then
+                        if string.find(t.path,"loot-card.tga",1,true) then
+                            -- Only the name background carries quality tint. The
+                            -- shared sheet also contains the uncolored stroke.
+                            if t.uv[3]==1/256 and t.rgb[2]~=1 then
+                                assert(t.uv[1]==1/512 and t.uv[2]==299/512 and t.uv[4]==77/256)
+                                n=n+1
+                            end
+                        elseif t.rgb[4]==.12 then n=n+1 end
+                    end
                 end
                 return n
             end
@@ -1880,12 +1889,12 @@ local function previewTests()
             local icon=assert(findTexture("INV_Jewelry_Ring_15"))
             assert(icon.uv[1]==4/64 and icon.uv[2]==60/64 and math.abs(icon.previewW-35*34/37)<.001)
             rim("epic",34) rim("green",34) rim("neutral",34)
-            assert(findTexture("AvailableQuestIcon") and findTexture("empty.tga") and findTexture("glow-").blend=="ADD")
+            assert(findTexture("AvailableQuestIcon") and findTexture("empty.tga") and findTexture("spellbook_retail_bags.tga").blend=="ADD")
             db.Items.enabled=false
             db.Bags.markNew=false
             P:Select("Bags",1)
             rim("neutral",34)
-            assert(not findTexture("slot_epic") and not findTexture("glow-"))
+            assert(not findTexture("slot_epic") and not findTexture("spellbook_retail_bags.tga"))
             db.Items.enabled=true
             db.Bags.markNew=fresh
             P:Select("Bags",2)

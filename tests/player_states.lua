@@ -14,6 +14,24 @@ local cvar=GetCVar
 local cases=0
 local font=tonumber(arg[2]) or 1
 assert(DFUI.tempDB["GUI-Dragonflight"].guiFontScale==font)
+local function checkNameBackground(mode,enabled)
+    DFUI.tempDB.Colors.unitNameClass=enabled
+    P:Select("Unit",mode)
+    local frame,tint
+    for i=1,P.nt do
+        local t=P.textures[i]
+        if type(t.path)=="string" then
+            if string.find(t.path,mode==2 and "TargetPortrait.tga" or "PlayerPortrait.tga",1,true) then frame=t end
+            if string.find(t.path,"UI-HUD-UnitFrame-Target-PortraitOn-Type.tga",1,true) then tint=t end
+        end
+    end
+    assert(frame and (tint~=nil)==enabled)
+    if not tint then return end
+    assert(tint.x-frame.x==(mode==2 and 28 or 92) and frame.y-tint.y==19)
+    assert(tint.w==135 and tint.h==18 and tint.drawLayer=="BORDER" and tint.rgb[4]==1)
+    assert(tint.uv[1]==(mode==2 and 1 or 136)/256 and tint.uv[2]==(mode==2 and 136 or 1)/256)
+    assert(tint.uv[3]==1/32 and tint.uv[4]==19/32)
+end
 for _,screen in ipairs({"1366x768","1920x1080","2560x1440","3440x1440"}) do
     for _,scale in ipairs({.8,1}) do
         GetCVar=function(k)
@@ -23,6 +41,9 @@ for _,screen in ipairs({"1366x768","1920x1080","2560x1440","3440x1440"}) do
             return cvar(k)
         end
         function UIParent:GetEffectiveScale() return scale end
+        checkNameBackground(2,true)
+        checkNameBackground(2,false)
+        checkNameBackground(1,true)
         for _,side in ipairs({"Alliance","Horde"}) do
             UnitFactionGroup=function() return side end
             for _,mode in ipairs({1,9,10}) do

@@ -145,8 +145,8 @@ assert(table.getn(fonts)==12 and table.getn(T.FontChoices(fonts,"globalFont"))==
 assert(table.getn(T.FontChoices(fonts,"castFont"))==((locale=="zhCN" or locale=="zhTW") and 2 or 11))
 assert(T.FontChoice("LEFT","textAlign")=="LEFT")
 assert(T.FontChoice("Prototype","globalFont")=="BigNoodleTitling")
-assert(string.find(T.FontNote("Prototype","globalFont"),"Prototype.ttf",1,true))
-assert(string.find(T.FontNote("Expressway","globalFont"),"BigNoodleTitling.ttf",1,true))
+assert(string.find(T.FontNote("Prototype","globalFont"),env.GetFontPath("Prototype"),1,true))
+assert(string.find(T.FontNote("Expressway","globalFont"),T.GUIFont(),1,true))
 -- 随附字体没有韩文和俄文字形，这两种语言回到客户端字体
 if locale=="koKR" or locale=="ruRU" then
     assert(env.GetFontPath("BigNoodleTitling")==(STANDARD_TEXT_FONT or env.DFUI_FONT_PATHS["FRIZQT__.TTF"]))
@@ -175,6 +175,37 @@ local late=T.CreateFont(UIParent,12,"中文 abc")
 assert(pageTitle.font==late.font and groupTitle.font==late.font)
 checkTitle(pageTitle,42)
 assert(early.font==late.font and late.font==env.GetFontPath("Prototype") and early.size==18)
+do
+    local original=STANDARD_TEXT_FONT
+    STANDARD_TEXT_FONT="Fonts\\NativeClient.ttf"
+    if locale=="zhTW" then
+        assert(T.GUIFont()==STANDARD_TEXT_FONT and cfg.globalFont=="Prototype")
+        assert(env.GetFontPath("Prototype")==env.DFUI_FONT_PATHS.Prototype)
+    end
+    local style=DFUI.Typography
+    local label=T.CreateText(UIParent,"body","")
+    local hp=style.unit.healthSize
+    for i=1,20 do
+        local face=math.mod(i,2)==1 and "FRIZQT__.TTF" or "Prototype"
+        DFUI:SetTempDB("GUI-Dragonflight","globalFont",face)
+        for _,zoom in ipairs({1,1.5,.7,1}) do
+            cfg.guiFontScale=zoom
+            T.StyleText(label,"body")
+            local size=T.ScaledSize(13)
+            label:SetText("Dragonflight 12345678")
+            T.FitCaption(label,56,T.GUIFont(),size,"")
+            assert(DFUI.MeasureWidth(label:GetText(),label)<=56)
+            T.FitCaption(label,500,T.GUIFont(),size,"")
+            assert(label:GetText()=="Dragonflight 12345678" and label.size==size)
+            assert(label.font==T.GUIFont() and label.flags=="" and style.unit.healthSize==hp)
+        end
+        assert(label.size==13 and label.shadow[1]==1 and label.shadow[2]==-1)
+    end
+    cfg.guiFontScale=1.5
+    STANDARD_TEXT_FONT=original
+    style.Sync() T.RefreshFonts()
+    log("PASS: 20 face switches, caption recovery, scale round trips, independent combat sizes")
+end
 local fs=UIParent:CreateFontString()
 fs:SetFont(early.font,9,"")
 for _,v in ipairs({"小明","小明哥","Fireball"}) do assert(env.AbbreviateName(v,fs)==v) end

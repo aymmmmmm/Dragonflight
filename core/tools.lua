@@ -475,18 +475,9 @@ function DFUI.tools.FontChoices(items, key)
     return result
 end
 
-function DFUI.tools.FontNote(value, key)
-    if not textFonts[key] then return end
-    local id = resolvedFont(value, key)
-    return "配置选项  " .. tostring(value) .. "\n生效文件  " .. (DFUI_FONT_PATHS[id] or DFUI_FONT_PATHS["FRIZQT__.TTF"])
-        .. "\n随附的 Prototype 与 BigNoodleTitling 字形相同，合并显示。"
-end
-
 -- 随附的含中文字体没有韩文和俄文字形，这两种语言的客户端改用客户端自己的字体。
--- 繁体客户端沿用随附字体，其中缺少一部分繁体专用字。
 local bundledGaps = {koKR=true, ruRU=true}
-function GetFontPath(fontName, fallback)
-    local locale = GetLocale()
+local function fontPathForLocale(fontName, fallback, locale)
     if chineseLocale(locale) and DFUI_FONT_PATHS[fontName] and not chineseFonts[fontName] then
         fontName = "BigNoodleTitling"
     end
@@ -496,10 +487,32 @@ function GetFontPath(fontName, fallback)
     return DFUI_FONT_PATHS[fontName] or fallback or "Fonts\\FRIZQT__.TTF"
 end
 
+function GetFontPath(fontName, fallback)
+    return fontPathForLocale(fontName, fallback, GetLocale())
+end
+
+-- The two bundled aliases omit Traditional Chinese glyphs. Let the native
+-- zhTW client supply its face for UI text only. Keep all stored IDs and
+-- independent combat/module choices intact.
+local function effectiveFont(value,key)
+    local id=resolvedFont(value,key)
+    local locale=GetLocale()
+    if key=="globalFont" and locale=="zhTW" and (id=="BigNoodleTitling" or id=="Prototype")
+        and type(STANDARD_TEXT_FONT)=="string" and STANDARD_TEXT_FONT~="" then
+        return STANDARD_TEXT_FONT
+    end
+    return fontPathForLocale(id,nil,locale)
+end
+function DFUI.tools.FontNote(value, key)
+    if not textFonts[key] then return end
+    return "配置选项  " .. tostring(value) .. "\n生效文件  " .. effectiveFont(value,key)
+        .. "\n随附的 Prototype 与 BigNoodleTitling 字形相同，合并显示。"
+end
+
 local guiFonts = setmetatable({}, {__mode="k"})
 function DFUI.tools.GUIFont()
     local value = DFUI:GetTempDB("GUI-Dragonflight", "globalFont")
-    return GetFontPath(resolvedFont(value, "globalFont"))
+    return effectiveFont(value, "globalFont")
 end
 
 function DFUI.tools.TrackFont(fs)
@@ -882,7 +895,7 @@ end
 
 -- 仅用于物品格。头像、天赋节点、驱散类型等仍使用各自的图集坐标。
 do
-    local art = {lootAlpha = .12}
+    local art = {}
     DFUI.ItemArt = art
     local path = IF_TEX .. "panels\\df\\professions\\slot_"
     local frames = {
@@ -1740,11 +1753,11 @@ function GetUnitRealHealth(unit)
         return UnitHealth(trueUnit), maximum, "real"
     end
 
-    -- 2. 原生数据
+    -- 2. 末两项仅返回原 token 的原生读数，供文字渐变使用。队友映射值或估算值不能代替。
     local rawCur = UnitHealth(unit)
     local rawMax = UnitHealthMax(unit)
     if rawMax == 0 then
-        return 0, 0, "none"
+        return 0, 0, "none", rawCur, rawMax
     end
 
     -- 3. max=100 (典型怪/友方玩家百分比模式) → 走 DFUI.libhealth 估算
@@ -1752,14 +1765,14 @@ function GetUnitRealHealth(unit)
         if DFUI and DFUI.libhealth and DFUI.libhealth.GetUnitHealth then
             local cur, max, found = DFUI.libhealth:GetUnitHealth(unit)
             if found then
-                return cur, max, "real"
+                return cur, max, "real", rawCur, rawMax
             end
         end
-        return rawCur, rawMax, "percent"
+        return rawCur, rawMax, "percent", rawCur, rawMax
     end
 
     -- 4. max≠100 且≠0:别的插件接管了 API 返回真值,直接信任
-    return rawCur, rawMax, "real"
+    return rawCur, rawMax, "real", rawCur, rawMax
 end
 
 -- 导出:判定一个 unit 是否具备"绝对血量"token(自己/宠物/小队/团队)

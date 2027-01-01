@@ -21,9 +21,7 @@ end
 function W.text(p,x,y,w,h,value,gold,size)
     local fs=place(T.CreateText(p,"body",""),p,x,y,w,h)
     fs:SetJustifyH("LEFT")
-    fs:SetShadowColor(0,0,0,1)
-    fs:SetShadowOffset(1,-1)
-    if gold then fs:SetTextColor(1,.82,.32) else fs:SetTextColor(1,1,1) end
+    if gold then fs:SetTextColor(DFUI.Typography.Color("groupTitle")) end
     fs.base=size or 13
     W.set(fs,value or "")
     return fs
@@ -197,7 +195,7 @@ function W.option(m,title,fn,detail,rule,edit,remove)
     place(b.gear,b,w-23,9)
     place(b.remove,b,w-46,9)
     place(b.label,b,detail and 34 or 6,1,w-(detail and 82 or 12),21)
-    if detail then b.label:SetTextColor(1,.82,.32) else b.label:SetTextColor(1,1,1) end
+    b.label:SetTextColor(DFUI.Typography.Color(detail and "groupTitle" or "body"))
     W.set(b.label,title)
     W.show(b.eye,rule and W.isVisual(rule))
     W.show(b.sound,rule and not W.isVisual(rule))

@@ -55,7 +55,10 @@ for _,size in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440}}) do
             local item=DFUI.gui.Samples.lootItems[i]
             assert(row.icon.path=="Interface\\Icons\\"..item[1] and row.name:GetText()==DFUI.L(item[2]))
             assert(row.quality==item[3] and row.h==(info and 52 or 40))
-            assert((not not row.rarity:IsShown())==(item[3]>=3) and (not not row.info:IsShown())==info)
+            local color=item[3]>=3 and ITEM_QUALITY_COLORS[item[3]] or ITEM_QUALITY_COLORS[1]
+            assert(row.bg.rgb[1]==color.r and row.bg.rgb[2]==color.g and row.bg.rgb[3]==color.b)
+            assert(row.bg.uv[3]==1/256 and row.stroke.uv[3]==79/256 and row.stroke:IsShown())
+            assert((not not row.info:IsShown())==info)
             assert((not not row.count:IsShown())==(item[5]>1))
             if item[5]>1 then assert(tonumber(row.count:GetText())==item[5]) end
             assert(not row:GetScript("OnClick") and not row:GetScript("OnEvent"))

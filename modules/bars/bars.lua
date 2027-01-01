@@ -10,6 +10,15 @@ DFUI.ActionBindingCommands = {
     ["PetActionButton"] = "BONUSACTIONBUTTON"
 }
 
+-- UiTextureAtlas 1979. The 46x45 frame starts at the 45x45 button's top left.
+local frameArt={
+    path=DFUI:GetInfoOrCons("tex").."actionbars\\frame-101.tga",
+    normal={1/128,47/128,1/128,46/128},
+    down={49/128,95/128,1/128,46/128},
+    hover={1/128,47/128,48/128,93/128}
+}
+DFUI.ActionButtonArt=frameArt
+
 DFUI.BarLayouts = {
     [1] = {rows = 1, cols = 12},
     [2] = {rows = 2, cols = 6},
@@ -277,9 +286,18 @@ DFUI:NewMod("Bars", 1, function()
 
         end
 
+        local hasFrame=DFUI.HUDTextureReady(frameArt.path)
+        local function setRim(region)
+            if hasFrame then
+                region:SetTexture(frameArt.path)
+                region:SetTexCoord(unpack(frameArt.normal))
+            else
+                region:SetTexture(Setup.texpath.."border.blp")
+            end
+        end
+
         function Setup:ButtonBackgroundsAndBorders()
             local buttonBgTexture = self.texpath .. "HDActionBarBtn.tga"
-            local borderTexture = self.texpath .. "border.blp"
 
             for i = 1, 12 do
                 local bgTexture = self.actionBarFrame:CreateTexture("DFUI_ActionButtonBg" .. i, "BORDER")
@@ -289,7 +307,7 @@ DFUI:NewMod("Bars", 1, function()
                 bgTexture:SetHeight(ActionButton1:GetHeight() + 5)
 
                 local borderTex = self.actionBarFrame:CreateTexture("DFUI_ActionButtonBorder" .. i, "BORDER")
-                borderTex:SetTexture(borderTexture)
+                setRim(borderTex)
                 -- 空按钮隐藏时保留底框，显示时与按钮的前景边框对齐。
                 borderTex:SetAllPoints(_G["ActionButton" .. i].DFUI_BorderOverlay)
             end
@@ -323,7 +341,6 @@ DFUI:NewMod("Bars", 1, function()
         end
 
         function Setup:ButtonBorderHighlight()
-            local borderTexture = self.texpath .. "border.blp"
             local highlightTexture = self.texpath .. "uiactionbariconframehighlight.tga"
 
             for _, buttonType in ipairs(self.buttonTypes) do
@@ -345,16 +362,32 @@ DFUI:NewMod("Bars", 1, function()
 
                         local overlayName = button:GetName() .. "DFUI_BorderOverlay"
                         local overlay = button:CreateTexture(overlayName, "OVERLAY")
-                        overlay:SetTexture(borderTexture)
-                        overlay:SetPoint("TOPLEFT", button, "TOPLEFT", -2, 2)
-                        overlay:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 2, -2)
-                        overlay:SetVertexColor(0.9, 0.9, 0.9, 1)
+                        setRim(overlay)
                         button.DFUI_BorderOverlay = overlay
-
-                        button:SetHighlightTexture(highlightTexture)
+                        button:SetHighlightTexture(hasFrame and frameArt.path or highlightTexture)
                         local highlight = button:GetHighlightTexture()
-                        highlight:SetAllPoints(button)
-                        highlight:SetBlendMode("ADD")
+                        if hasFrame then
+                            overlay:SetPoint("TOPLEFT", button, "TOPLEFT", 0, 0)
+                            overlay:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", button:GetWidth()/45, 0)
+                            highlight:ClearAllPoints()
+                            highlight:SetAllPoints(overlay)
+                            highlight:SetTexCoord(unpack(frameArt.hover))
+                            highlight:SetBlendMode("BLEND")
+                            local pushed=button:GetPushedTexture()
+                            if pushed then
+                                pushed:SetTexture(frameArt.path)
+                                pushed:ClearAllPoints()
+                                pushed:SetAllPoints(overlay)
+                                pushed:SetTexCoord(unpack(frameArt.down))
+                                pushed:SetBlendMode("BLEND")
+                            end
+                        else
+                            overlay:SetPoint("TOPLEFT", button, "TOPLEFT", -2, 2)
+                            overlay:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 2, -2)
+                            overlay:SetVertexColor(0.9, 0.9, 0.9, 1)
+                            highlight:SetAllPoints(button)
+                            highlight:SetBlendMode("ADD")
+                        end
                         overlay:Show()
                         updateIcon(button, buttonType, i)
                     end
@@ -1198,7 +1231,7 @@ DFUI:NewMod("Bars", 1, function()
                     s.rim=bar.frame:CreateTexture(nil,"BORDER")
                     s.rim:SetAllPoints(b.DFUI_BorderOverlay)
                     s.back:SetTexture(Setup.texpath.."HDActionBarBtn.tga")
-                    s.rim:SetTexture(Setup.texpath.."border.blp")
+                    setRim(s.rim)
                 end
                 local available=s.kind~="ShapeshiftButton" or not GetNumShapeshiftForms or i<=GetNumShapeshiftForms()
                 if s.kind=="PetActionButton" and UnitExists and not UnitExists("pet") then available=false end

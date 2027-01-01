@@ -5,9 +5,10 @@ function N:StatusColors(hp, power)
     return r,g,.5
 end
 
-function N:TextColors(unit,texts)
+-- Report which pairs were painted so unknown power types keep their local color.
+function N:TextColors(unit,texts,health,maximum)
     if self:On(22)~="生命渐变与资源色" then return end
-    local hp=UnitHealth(unit)/math.max(1,UnitHealthMax(unit))
+    local hp=(health or UnitHealth(unit))/math.max(1,maximum or UnitHealthMax(unit))
     local power=DFUI.powerColors and DFUI.powerColors[UnitPowerType(unit)]
     local r,g,b,mr,mg,mb=self:StatusColors(hp,power)
     texts.healthValue:SetTextColor(r,g,b)
@@ -16,6 +17,37 @@ function N:TextColors(unit,texts)
         texts.manaValue:SetTextColor(mr,mg,mb)
         texts.manaPercent:SetTextColor(mr,mg,mb)
     end
+    return true,mr~=nil
+end
+
+-- 10.1 TargetFrame.ReputationColor, relative to the 256 x 128 frame texture.
+-- The player's rounded outer edge is one unit inside the mirrored target edge.
+local nameArt=DFUI:GetInfoOrCons("tex").."unitframes\\UI-HUD-UnitFrame-Target-PortraitOn-Type.tga"
+local nameBars={
+    target={x=28,y=19,w=135,h=18,path=nameArt,uv={1/256,136/256,1/32,19/32}},
+    player={x=92,y=19,w=135,h=18,path=nameArt,uv={136/256,1/256,1/32,19/32}},
+}
+function N:NameBackground(unit)
+    return DFUI.HUDTextureReady(nameArt) and nameBars[unit]
+end
+
+local function createNameBackground(unit,parent,name)
+    local a=N:NameBackground(unit)
+    if not a then return end
+    local kind=unit=="player" and "Player" or "Target"
+    local frame=_G[kind.."FrameTexture"]
+    local bg=parent:CreateTexture(nil,"BORDER")
+    bg:SetTexture(a.path)
+    bg:SetTexCoord(unpack(a.uv))
+    if frame and DFUI.tempDB[kind].enabled then
+        bg:SetPoint("TOPLEFT",frame,"TOPLEFT",a.x,-a.y)
+        bg:SetWidth(a.w) bg:SetHeight(a.h)
+    else
+        -- Preserve the original name anchor on unskinned unit frames.
+        bg:SetPoint("CENTER",name,"CENTER",0,0)
+        bg:SetWidth(112) bg:SetHeight(16)
+    end
+    return bg
 end
 
 local names,originals={},{}
@@ -35,12 +67,11 @@ local function colorName(unit,parent,name,party)
         local bg=names[parent]
         if c then
             if not bg then
-                bg=parent:CreateTexture(nil,"BORDER")
-                bg:SetWidth(112) bg:SetHeight(16)
-                bg:SetPoint("CENTER",name,"CENTER",0,0)
+                bg=createNameBackground(unit,parent,name)
+                if not bg then return end
                 names[parent]=bg
             end
-            bg:SetTexture(c.r,c.g,c.b,.48)
+            bg:SetVertexColor(c.r,c.g,c.b,1)
             bg:Show()
         elseif bg then bg:Hide() end
     end

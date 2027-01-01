@@ -3337,6 +3337,7 @@ media/tex/actionbars/WyvernNew.tga
 media/tex/actionbars/altGyph.tga
 media/tex/actionbars/altWyv.tga
 media/tex/actionbars/border.blp
+media/tex/actionbars/frame-101.tga
 media/tex/actionbars/indicator_.tga
 media/tex/actionbars/page_down_highlight.tga
 media/tex/actionbars/page_down_normal.tga
@@ -3612,9 +3613,9 @@ media/tex/edges/cast-fill.tga
 media/tex/edges/finish-channel.tga
 media/tex/edges/finish-craft.tga
 media/tex/edges/finish-standard.tga
+media/tex/edges/loot-card.tga
 media/tex/edges/pip.tga
 media/tex/edges/rank.tga
-media/tex/edges/row.tga
 media/tex/edges/tail-cast.tga
 media/tex/edges/tail-channel.tga
 media/tex/edges/tail-craft.tga
@@ -4337,6 +4338,7 @@ media/tex/unitframes/ToTPortrait.tga
 media/tex/unitframes/UI-HUD-UnitFrame-Player-PortraitOn-Bar-Mana-Status.tga
 media/tex/unitframes/UI-HUD-UnitFrame-Target-MinusMob-PortraitOn-Bar-Health-Status.tga
 media/tex/unitframes/UI-HUD-UnitFrame-Target-PortraitOn-Bar-Mana-Status.blp
+media/tex/unitframes/UI-HUD-UnitFrame-Target-PortraitOn-Type.tga
 media/tex/unitframes/UI-HUD-UnitFrame-TargetofTarget-PortraitOn-Bar-Focus.blp
 media/tex/unitframes/UI-HUD-UnitFrame-TargetofTarget-PortraitOn-Bar-Health.blp
 media/tex/unitframes/UI-HUD-UnitFrame-TargetofTarget-PortraitOn-Bar-Health.tga

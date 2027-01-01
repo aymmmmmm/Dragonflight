@@ -206,7 +206,7 @@ DFUI:NewMod("Target", 1, function()
         TargetLevelText:SetTextColor(unpack(DFUI.Typography.gold))
     end
 
-    function Setup:UpdateTexts(health,maxHealth,status,mana,maxMana,isDead)
+    function Setup:UpdateTexts(health,maxHealth,status,mana,maxMana,isDead,rawHealth,rawMax)
         if not UnitExists("target") then return end
 
         local now = GetTime()
@@ -218,7 +218,7 @@ DFUI:NewMod("Target", 1, function()
             configCache.lastUpdate = now
         end
 
-        if not status then health,maxHealth,status=GetUnitRealHealth("target") end
+        if not status then health,maxHealth,status,rawHealth,rawMax=GetUnitRealHealth("target") end
         local healthPercent = maxHealth > 0 and health / maxHealth or 0
         local healthPercentInt = math.floor(healthPercent * 100)
 
@@ -271,30 +271,17 @@ DFUI:NewMod("Target", 1, function()
         DFUI.Typography.Bar(t.manaValue, t.manaPercent, manaText,
             (maxMana > 0 and not noPercentEnabled) and manaPercentInt .. "%" or "", 119, 12, t.config.manaFontSize, t.config.font)
 
-        local r, g, b
-
-        if coloringHealthEnabled then
-            r = 1
-            g = healthPercent
-            b = healthPercent
-            self.texts.healthPercent:SetTextColor(r, g, b)
-            self.texts.healthValue:SetTextColor(r, g, b)
-        else
-            self.texts.healthPercent:SetTextColor(1, 1, 1)
-            self.texts.healthValue:SetTextColor(1, 1, 1)
+        local coloredHealth,coloredPower=DFUI.Tweaks:TextColors("target",t,rawHealth,rawMax)
+        if not coloredHealth then
+            local v=coloringHealthEnabled and healthPercent or 1
+            t.healthPercent:SetTextColor(1,v,v)
+            t.healthValue:SetTextColor(1,v,v)
         end
-
-        if coloringResourceEnabled then
-            r = 1
-            g = manaPercent
-            b = manaPercent
-            self.texts.manaPercent:SetTextColor(r, g, b)
-            self.texts.manaValue:SetTextColor(r, g, b)
-        else
-            self.texts.manaPercent:SetTextColor(1, 1, 1)
-            self.texts.manaValue:SetTextColor(1, 1, 1)
+        if not coloredPower then
+            local v=coloringResourceEnabled and manaPercent or 1
+            t.manaPercent:SetTextColor(1,v,v)
+            t.manaValue:SetTextColor(1,v,v)
         end
-        DFUI.Tweaks:TextColors("target",self.texts)
     end
 
     function Setup:HookDeadText()
@@ -551,7 +538,8 @@ DFUI:NewMod("Target", 1, function()
             local hp,mp=Setup.healthBar,Setup.manaBar
             local exists=UnitExists("target")
             local health,maximum,status=0,0,"none"
-            if exists then health,maximum,status=GetUnitRealHealth("target") end
+            local rawHealth,rawMax
+            if exists then health,maximum,status,rawHealth,rawMax=GetUnitRealHealth("target") end
             local dead=exists and (U.PendingDeath(Setup,"target") or UnitIsDead("target") or UnitIsGhost and UnitIsGhost("target"))
             local missing=status=="none"
             if hp then
@@ -584,7 +572,7 @@ DFUI:NewMod("Target", 1, function()
                 else mp:Hide() end
             end
             if revision~=barRevision then return end
-            Setup:UpdateTexts(health,maximum,status,mana,maxMana,dead and true or false)
+            Setup:UpdateTexts(health,maximum,status,mana,maxMana,dead and true or false,rawHealth,rawMax)
             if rebind or event=="UNIT_HEALTH" then
                 Setup:UpdateBarColor()
             end

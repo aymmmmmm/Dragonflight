@@ -62,6 +62,19 @@ xp.cap,xp.value,xp.rest=100,40,20
 DFUI.XPTracker.Paint(xp)
 assert(xp.fill.w==160 and xp.rested.w==80 and not xp.join:IsShown() and not xp.bar.dfValueTip:IsShown())
 assert(M.rowPath()=="Interface\\Buttons\\WHITE8X8")
+do
+    local card=parent:CreateTexture()
+    local path=M.rowPath()
+    card:SetTexture(path)
+    M.lootTint(card,path,0,.44,1)
+    assert(card.rgb[1]==0 and card.rgb[2]==.44 and card.rgb[4]==.12)
+    M.lootTint(card,path)
+    assert(card.rgb[1]==.06 and card.rgb[4]==.35)
+    M.lootCard(card,path,1)
+    assert(not card:IsShown())
+    M.lootCard(card,path,2)
+    assert(card.path=="Interface\\QuestFrame\\UI-QuestTitleHighlight")
+end
 local e=effect()
 for _,id in ipairs({20885,20887}) do
     for i=0,2 do

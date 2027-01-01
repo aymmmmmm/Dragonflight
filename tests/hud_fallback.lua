@@ -4,7 +4,8 @@ if arg[3]=="fix" then DFUI_TEST_TOC="Dragonflight-Fix.toc" end
 arg[2],arg[3]=nil,nil
 DFUI_TEST_MISSING_HUD={}
 for _,name in ipairs({"PlayerPortrait.tga","PlayerInset.tga","TargetPortrait.tga","TargetInset.tga",
-    "ToTPortrait.tga","ToTInset.tga","MinimapRound.tga","tracking.tga"}) do
+    "ToTPortrait.tga","ToTInset.tga","MinimapRound.tga","tracking.tga",
+    "UI-HUD-UnitFrame-Target-PortraitOn-Type.tga"}) do
     if key=="all" or name==key then DFUI_TEST_MISSING_HUD[name]=true end
 end
 assert(next(DFUI_TEST_MISSING_HUD))

@@ -1,4 +1,4 @@
-// Run from Dragonflight with Node. --verify is read-only.
+// --verify never writes addon files. --areas-only skips the independent badge.
 // Each square samples a 3x3 occupancy mask in row-major order, low bit at top left.
 // At tile boundaries both the quadratic B-spline field and its derivative agree.
 const fs = require('fs')
@@ -33,20 +33,64 @@ function distance(m,x,y) {
   }
   return (.46-f)*10.4375/Math.max(.55,Math.hypot(dx,dy))
 }
-function ramp(t,stops) {
-  for(let i=1;i<stops.length;i++){
-    const [a,...l]=stops[i-1], [z,...r]=stops[i]
-    if (t<=z) {
-      const u=Math.max(0,(t-a)/(z-a)), k=u*u*(3-2*u)
-      return l.map((v,j)=>Math.round(v+(r[j]-v)*k))
-    }
+// QuestBlobDataProvider.lua specifies Inside/Outside with alpha 128/192.
+// 1.12 has no QuestPOIFrame: only the coverage and UV mapping are local.
+function stockBlobs() {
+  const manifest=fs.readFileSync(path.join(root,'_tools/wow.tools.local/manifests/10.1.0.50000.wtlm'))
+  const keys=new Map()
+  for(let i=24;i<manifest.length;i+=20){
+    const id=manifest.readUInt32LE(i)
+    if(id===334387 || id===334388 || id===342531) keys.set(id,manifest.subarray(i+4,i+20))
   }
-  throw new Error('outside tile')
+  const dir=fs.mkdtempSync(path.join(require('os').tmpdir(),'dfui-questblob-'))
+  const file=path.join(dir,'source.tga')
+  console.log('ISOLATED',dir)
+  function read(id,suffix,size) {
+    const src=['dragonflight_ui/_wtl_extract','forever_ui/client_71346/raw']
+      .map(tree=>path.join(root,'_references',tree,'interface/worldmap/ui-questblob-'+suffix+'.blp'))
+      .find(p=>fs.existsSync(p) && require('crypto').createHash('md5').update(fs.readFileSync(p)).digest().equals(keys.get(id)))
+    assert(src,'Missing build 50000 QuestBlob '+id)
+    execFileSync(path.join(root,'_tools/blp_to_tga.exe'),[src,file])
+    const t=fs.readFileSync(file)
+    assert(t[2]===2 && t[16]===32 && t[17]===40 && t.readUInt16LE(12)===size && t.readUInt16LE(14)===size)
+    // Both border strips repeat horizontally. Keep one BGRA column.
+    const column=[]
+    for(let y=0;y<size;y++){
+      const start=18+4*y*size
+      for(let x=1;x<size;x++) assert.strictEqual(t.readUInt32LE(start),t.readUInt32LE(start+x*4))
+      column.push(Array.from(t.subarray(start,start+4)))
+    }
+    return column
+  }
+  try {
+    const fill=read(334387,'inside',64)
+    for(const pixel of fill) assert.deepStrictEqual(pixel,fill[0])
+    const normal=read(334388,'outside',16)
+    const selected=read(342531,'outside-white',16)
+    assert.deepStrictEqual(normal.map(p=>p[3]),selected.map(p=>p[3]))
+    // The 10.1 provider specifies no gold texture. Keep the DFUI selection
+    // cue by tinting the white strip with Typography.selected (RGB 1, .82, .24).
+    for(const p of selected){p[0]=Math.round(p[0]*.24);p[1]=Math.round(p[1]*.82)}
+    return {inside:fill[0],outside:[normal,selected]}
+  } finally {
+    if(fs.existsSync(file)) fs.unlinkSync(file)
+    fs.rmdirSync(dir)
+  }
 }
-const blue=[[-16,50,94,213,69],[-4,50,94,213,69],[-1.6,74,139,238,115],
-  [-.42,138,210,255,207],[.25,76,148,241,212],[1.03,29,57,132,112],[2.7,27,57,135,0],[16,27,57,135,0]]
-const gold=[[-16,62,121,238,91],[-4.5,62,121,238,91],[-2,115,183,255,145],
-  [-.68,255,241,168,246],[.24,255,208,92,248],[1.05,173,100,23,144],[3.4,248,168,41,0],[16,248,168,41,0]]
+const {inside,outside}=stockBlobs()
+// Sample the strip across four map units. Blend the two premultiplied
+// samples across one map unit at the contour to avoid a jagged seam.
+function blob(d,strip) {
+  const coverage=Math.max(0,Math.min(1,.5-d))
+  const v=Math.max(0,Math.min(15,(d-.5)*4))
+  const i=Math.floor(v),lo=strip[i],hi=strip[Math.min(i+1,15)]
+  const a=coverage*inside[3]*128/255
+  const b=(1-coverage)*(1-(v-i))*lo[3]*192/255
+  const c=(1-coverage)*(v-i)*hi[3]*192/255
+  const alpha=a+b+c
+  const channel=k=>alpha?Math.round((inside[k]*a+lo[k]*b+hi[k]*c)/alpha):lo[k]
+  return [channel(0),channel(1),channel(2),Math.round(alpha)]
+}
 // First and last sample centers are the exact common edges. Extrude one texel
 // on each side, so a fractional UI scale never samples another mask.
 const samples=Array.from({length:16},(_,i)=>basis(Math.max(0,Math.min(13,i-1))/13))
@@ -56,8 +100,7 @@ function offset(m,x,y) {
 for(let m=0;m<512;m++) for(let y=0;y<16;y++) for(let x=0;x<16;x++){
   const d=distance(m,samples[x],samples[y])
   for(const selected of [0,1]){
-    const [r,g,bl,a]=ramp(d,selected?gold:blue)
-    b.set([bl,g,r,a],offset(m+512*selected,x,y))
+    b.set(blob(d,outside[selected]),offset(m+512*selected,x,y))
   }
 }
 // questareas.lua stretches straight edges and omits the outermost fringe.
@@ -71,9 +114,14 @@ for (const state of [0,512]) {
       else if ([73,146,219,292,438].includes(m)) assert.strictEqual(pixel(x,y),pixel(x,1))
       else assert.strictEqual(pixel(x,y),pixel(1,y))
     }
-    assert(alpha<=(state ? 6 : 0))
+    assert.strictEqual(alpha,0)
   }
+  const full=offset(state+511,7,7)
+  assert.deepStrictEqual(Array.from(b.subarray(full,full+4)),[...inside.slice(0,3),128])
+  assert.strictEqual(b[offset(state,7,7)+3],0)
 }
+assert(blob(.5,outside[0])[0]>blob(.5,outside[0])[2])
+assert(blob(.5,outside[1])[2]>blob(.5,outside[1])[0])
 // Adjacent masks share six bits. Every possible matching edge must be identical.
 const edges=new Map()
 function check(key,m,point){
@@ -96,7 +144,8 @@ if(verify) {
   assert.strictEqual(hash(source),'4bffef8f957b398009c1bb633a48e8d9c1299efe9a57604f06cbfdfc9bf00f24')
   assert.strictEqual(hash(path.join(media,'quest-poi.tga')),'aebccd2179a36ca54065aca61cb2556bf60a52e54e767dbc8dc110057efc5b44')
 } else {
-  execFileSync(path.join(root,'_tools/blp_to_tga.exe'),[source,path.join(media,'quest-poi.tga')])
+  if(!process.argv.includes('--areas-only'))
+    execFileSync(path.join(root,'_tools/blp_to_tga.exe'),[source,path.join(media,'quest-poi.tga')])
   fs.writeFileSync(target,b)
 }
 console.log('PASS: 1024 smooth tiles, all shared edges identical')

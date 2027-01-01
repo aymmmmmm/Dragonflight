@@ -256,17 +256,15 @@ DFUI:NewMod("Loot", 1, function()
     local function SetupSlotVisuals(slot)
         slot:SetHeight(SLOT_HEIGHT)
 
-        slot.bg = slot:CreateTexture(nil, "BACKGROUND")
-        local rowPath=DFUI.Motion.rowPath()
-        slot.bg:SetTexture(rowPath)
+        slot.rowPath=DFUI.Motion.rowPath()
+        slot.bg=slot:CreateTexture(nil,"BACKGROUND")
+        slot.bg:SetTexture(slot.rowPath)
         slot.bg:SetAllPoints(slot)
-        slot.bg:SetVertexColor(0.06, 0.06, 0.06, 0.35)
-
-        slot.rarity = slot:CreateTexture(nil, "BORDER")
-        slot.rarity:SetTexture(rowPath)
-        slot.rarity:SetAllPoints(slot)
-        slot.rarity:SetAlpha(art.lootAlpha)
-        slot.rarity:Hide()
+        DFUI.Motion.lootCard(slot.bg,slot.rowPath,0)
+        slot.stroke=slot:CreateTexture(nil,"BORDER")
+        slot.stroke:SetTexture(slot.rowPath)
+        slot.stroke:SetAllPoints(slot)
+        DFUI.Motion.lootCard(slot.stroke,slot.rowPath,1)
 
         slot.iconFrame = CreateFrame("Frame", nil, slot)
         slot.iconFrame:SetWidth(ICON_SIZE)
@@ -284,13 +282,6 @@ DFUI:NewMod("Loot", 1, function()
 
         slot.icon = slot.iconFrame:CreateTexture(nil, "ARTWORK")
         slot.icon:SetAllPoints(slot.iconFrame)
-
-        slot.iconGloss = slot.iconFrame:CreateTexture(nil, "OVERLAY")
-        slot.iconGloss:SetTexture(rowPath)
-        slot.iconGloss:SetPoint("TOPLEFT", slot.iconFrame, "TOPLEFT", 2, -2)
-        slot.iconGloss:SetPoint("RIGHT", slot.iconFrame, "RIGHT", -2, 0)
-        slot.iconGloss:SetHeight(ICON_SIZE / 3)
-        slot.iconGloss:SetGradientAlpha("VERTICAL", 1, 1, 1, 0, 1, 1, 1, 0.08)
 
         slot.count = slot.iconFrame:CreateFontString(nil, "OVERLAY")
         DFUI.Typography.Count(slot.count)
@@ -311,26 +302,6 @@ DFUI:NewMod("Loot", 1, function()
         slot.info:SetPoint("TOPLEFT", slot.name, "BOTTOMLEFT", 0, -1)
         slot.info:SetPoint("RIGHT", slot, "RIGHT", -6, 0)
         slot.info:Hide()
-
-        slot.divider = CreateFrame("Frame", nil, slot)
-        slot.divider:SetHeight(1)
-        slot.divider:SetPoint("BOTTOMLEFT", slot, "BOTTOMLEFT", 4, -1)
-        slot.divider:SetPoint("BOTTOMRIGHT", slot, "BOTTOMRIGHT", -4, -1)
-        slot.divider:EnableMouse(false)
-
-        local divL = slot.divider:CreateTexture(nil, "ARTWORK")
-        divL:SetTexture("Interface\\Buttons\\WHITE8X8")
-        divL:SetPoint("LEFT", slot.divider, "LEFT", 0, 0)
-        divL:SetPoint("RIGHT", slot.divider, "CENTER", 0, 0)
-        divL:SetHeight(1)
-        divL:SetGradientAlpha("HORIZONTAL", 0.4, 0.35, 0.2, 0, 0.4, 0.35, 0.2, 0.3)
-
-        local divR = slot.divider:CreateTexture(nil, "ARTWORK")
-        divR:SetTexture("Interface\\Buttons\\WHITE8X8")
-        divR:SetPoint("LEFT", slot.divider, "CENTER", 0, 0)
-        divR:SetPoint("RIGHT", slot.divider, "RIGHT", 0, 0)
-        divR:SetHeight(1)
-        divR:SetGradientAlpha("HORIZONTAL", 0.4, 0.35, 0.2, 0.3, 0.4, 0.35, 0.2, 0)
     end
 
     local function ApplySlotQuality(slot, quality, showBorder, showGlow, glowThreshold)
@@ -338,10 +309,9 @@ DFUI:NewMod("Loot", 1, function()
 
         if showGlow and quality and quality >= glowThreshold then
             local color = SafeQualityColor(quality)
-            slot.rarity:SetVertexColor(color.r, color.g, color.b)
-            slot.rarity:Show()
+            DFUI.Motion.lootTint(slot.bg,slot.rowPath,color.r,color.g,color.b)
         else
-            slot.rarity:Hide()
+            DFUI.Motion.lootTint(slot.bg,slot.rowPath)
         end
     end
 
@@ -359,10 +329,9 @@ DFUI:NewMod("Loot", 1, function()
         SetupSlotVisuals(slot)
 
         slot.hover = slot:CreateTexture(nil, "HIGHLIGHT")
-        slot.hover:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-        slot.hover:SetBlendMode("ADD")
+        slot.hover:SetTexture(slot.rowPath)
         slot.hover:SetAllPoints(slot)
-        slot.hover:SetAlpha(0.15)
+        DFUI.Motion.lootCard(slot.hover,slot.rowPath,2)
 
         -- 修饰键操作不应进入普通拾取流程，即使钱币没有可插入的链接。
         slot:SetScript("OnClick", function()
@@ -448,13 +417,12 @@ DFUI:NewMod("Loot", 1, function()
     ---------------------------------------------------------------------------
     -- ResizeFrame: shared frame sizing + border color from visible slots
     ---------------------------------------------------------------------------
-    local function PositionSlot(frame, slot, row, height, gutter, last)
+    local function PositionSlot(frame, slot, row, height, gutter)
         slot.dfRow,slot.dfGutter,slot.dfTop=row,gutter,-(TITLE_BAR_HEIGHT + PADDING + (row-1)*(height+SLOT_SPACING))
         slot:ClearAllPoints()
         slot:SetPoint("TOPLEFT", frame, "TOPLEFT", PADDING, slot.dfTop)
         slot:SetPoint("RIGHT", frame, "RIGHT", -PADDING-gutter, 0)
         slot:SetHeight(height)
-        if last then slot.divider:Hide() else slot.divider:Show() end
     end
 
     local function ResizeFrame(visibleCount, maxWidth, maxQuality, slotH)
@@ -476,7 +444,7 @@ DFUI:NewMod("Loot", 1, function()
             if slot.present then index = index + 1 end
             local row = index - offset
             if slot.present and row > 0 and row <= rows then
-                PositionSlot(lootFrame, slot, row, slotH, gutter, row == rows or index == visibleCount)
+                PositionSlot(lootFrame, slot, row, slotH, gutter)
                 slot:Show()
             else
                 slot:Hide()
@@ -816,7 +784,7 @@ DFUI:NewMod("Loot", 1, function()
             if info then slot.info:SetText(DFUI.L(v[4])) slot.info:Show() else slot.info:Hide() end
             width = math.max(width, (slot.name:GetStringWidth() or 0) + ICON_SIZE + PADDING * 3)
             quality = math.max(quality, v[3])
-            PositionSlot(sample, slot, i, height, 0, i == table.getn(sample.rows))
+            PositionSlot(sample, slot, i, height, 0)
         end
         local c = SafeQualityColor(quality)
         sample.title:SetTextColor(c.r, c.g, c.b)

@@ -17,6 +17,7 @@ function methods:SetHeight(h) self.h=h end
 function methods:SetAlpha(a) assert(a>=0 and a<=1) self.alpha=a end
 function methods:SetPoint(p,owner,rel,x,y) assert(owner) self.x,self.y=x,y end
 function methods:SetText(t) self.text=t end
+function methods:SetFont(path,size,flags) self.face,self.size,self.flags=path,size,flags end
 methods.SetJustifyH,methods.SetJustifyV=noop,noop
 function methods:SetTextColor(r,g,b) self.r,self.g,self.b=r,g,b end
 function methods:SetTexture(path)
@@ -114,6 +115,10 @@ LOOT_ROLL_ROLLED_GREED_SELF="你掷出了%d点（贪婪）：%s|Hitem:%d:%d:%d:%
 LOOT_ROLL_YOU_WON_NO_SPAM_GREED="You won: %2$s|Hitem:%3$d:%4$d:%5$d:%6$d|h[%7$s]|h%8$s |cff818181(Greed - %1$d)|r"
 ComboFrame=CreateFrame()
 MainMenuBarBackpackButton=CreateFrame()
+function DFUI:GetEnv() return _G end
+DFUI_FONT_PATHS={BigNoodleTitling="test-face"}
+DFUI.tools={TrackFont=function(fs) return fs end}
+dofile("core/typography.lua")
 dofile("data/motion.lua")
 local driverIndex=table.getn(frames)+1
 dofile("core/motion.lua")
@@ -122,6 +127,20 @@ dofile("modules/ui/combopoints.lua")
 dofile("modules/loot/motion.lua")
 dofile("modules/bars/motion.lua")
 local M,driver=DFUI.Motion,frames[driverIndex]
+do
+    local host=CreateFrame()
+    M.tip(host,0,100,16)
+    assert(not host.dfValueTip)
+    for _,amount in ipairs({.8,.15,.65,.01,.995}) do
+        M.tip(host,amount,100,16)
+        local t=assert(host.dfValueTip)
+        assert(t:IsShown() and t.path==M.edges.."tip.tga")
+        assert(t.x==amount*100 and t.w==math.min(t.x,8) and t.h==16)
+        assert(t.x-t.w>=0 and t.alpha==math.min(1,t.x/3,(100-t.x)/2))
+    end
+    M.tip(host,1,100,16)
+    assert(not host.dfValueTip:IsShown())
+end
 local function active(f,key) return f.dfEffects and f.dfEffects[key] and f.dfEffects[key].draw end
 local function layer(f,key,n) return f.dfEffects[key].layers[n or 1] end
 
@@ -317,6 +336,8 @@ do
     local banner=assert(M.level(40))
     local started=banner.dfEffects.level.start
     assert(banner.w==418 and banner.h==72 and banner.y==-190)
+    assert(banner.number.face==DFUI.Typography.face and banner.number.g==.82 and banner.reached.g==1)
+    assert(banner.number.size==(({zhCN=38,zhTW=41,koKR=36})[GetLocale()] or 32))
     advance(1.49)
     assert(banner.number.alpha==0 and banner.reached.alpha==0 and layer(banner,"level",2).alpha==0)
     advance(.26)
@@ -360,7 +381,6 @@ do
     function label:GetFont() return "font",20,"OUTLINE" end
     function label:GetTextColor() return 1,1,1 end
     function label:GetStringWidth() return 100 end
-    methods.SetFont=noop
     local function zone(name)
         map.areaName=name
         label:SetText(name)

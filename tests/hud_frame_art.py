@@ -59,6 +59,13 @@ def verify(addon=ADDON, project=PROJECT, write=False):
         rim[start:start+len(row)] = row
     tga("minimap/MinimapRound", 512, 512, rim)
 
+    # TargetFrame.ReputationColor, unchanged BGRA. Player uses reversed U in Lua.
+    name_bar = bytearray(256*32*4)
+    for y, row in enumerate(rows(16713, 4631591, 813, 160, 135, 18), 1):
+        start = (y*256+1)*4
+        name_bar[start:start+len(row)] = row
+    tga("unitframes/UI-HUD-UnitFrame-Target-PortraitOn-Type", 256, 32, name_bar)
+
     # Separate only the contiguous dark wells inside both gold dividers.
     # Each source pixel belongs to exactly one layer. No resampling or mirroring.
     for name, src, width, dx, dy, hp, mp in (
@@ -86,12 +93,25 @@ def verify(addon=ADDON, project=PROJECT, write=False):
             assert bytes(a | b for a, b in zip(front[start:start+len(row)], back[start:start+len(row)])) == row
         tga("unitframes/"+name+"Portrait", width, height, front)
         tga("unitframes/"+name+"Inset", width, height, back)
+        if name in ("Player", "Target"):
+            # Walk from the rounded outer edge towards the portrait on both frames.
+            x, step = (226, -1) if name == "Player" else (28, 1)
+            for j in range(18):
+                start = 4*((j+1)*256+1)+3
+                alpha = name_bar[start:start+135*4:4]
+                edge = 4*((19+j)*width+x)+3
+                if j < 3:
+                    corner = next(k for k, a in enumerate(alpha) if a)
+                    assert corner == 2-j and front[edge+4*step*corner] == (94, 99, 95)[j], (name, j)
+                for k, a in enumerate(alpha):
+                    i = edge+4*step*k
+                    assert not a or front[i] or back[i], (name, x+step*k, 19+j)
 
     # The unmodified 2x backpack atlas is already shipped with the addon.
     assert struct.unpack_from("<II", sheets[4691255], 12) == (512, 128)
     for member, x in ((16752, 1), (16949, 99)):
         assert len(b"".join(rows(member, 4691255, x, 1, 96, 96))) == 96*96*4
-    print("PASS: 10.1 minimap, player, target, target of target, backpack and highlight")
+    print("PASS: 10.1 minimap, player, target, mirrored name background, target of target, backpack and highlight")
 
 
 if __name__ == "__main__":

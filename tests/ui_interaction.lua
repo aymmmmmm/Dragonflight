@@ -244,13 +244,21 @@ do
     DFUI.tempDB.Loot.scale=1.5
     DFUI.tempDB.Loot.autoloot=true
     local newFrame=CreateFrame
+    -- The native.lua stub otherwise returns nil for both SetTexture and
+    -- GetTexture. The missing-file path has its own texture_fallback tests.
+    local ready=DFUI.HUDTextureReady
+    function DFUI.HUDTextureReady(path)
+        if string.find(path,"\\edges\\loot-card.tga",1,true) then return true end
+        return ready(path)
+    end
     function CreateFrame(kind,name,parent)
         local f=newFrame(kind,name,parent)
         function f:SetAlpha(value) self.opacity=value end
         function f:CreateTexture(_,layer)
             local t=newFrame("Texture",nil,self)
             t.layer=layer
-            function t:SetTexture(path) self.path=path end
+            function t:SetTexture(path) self.path=path return true end
+            function t:SetVertexColor(...) self.rgb=arg end
             function t:SetTexCoord(...) self.uv=arg end
             function t:SetAlpha(value) self.opacity=value end
             return t
@@ -281,13 +289,13 @@ do
         assert(b:IsShown() and b:GetID()==2 and reads==4 and not loot:GetScript("OnUpdate"))
         DFUI:SetTempDB("Loot","quality_border",false)
         DFUI:SetTempDB("Loot","quality_glow",false)
-        assert(not b.rarity:IsShown() and string.find(b.iconBorder.path,"slot_neutral.tga",1,true))
+        assert(b.bg.rgb[1]==1 and string.find(b.iconBorder.path,"slot_neutral.tga",1,true))
         DFUI:SetTempDB("Loot","quality_border",true)
         DFUI:SetTempDB("Loot","quality_glow",true)
         DFUI:SetTempDB("Loot","glow_threshold",4)
-        assert(not b.rarity:IsShown() and string.find(b.iconBorder.path,"slot_blue.tga",1,true))
+        assert(b.bg.rgb[1]==1 and string.find(b.iconBorder.path,"slot_blue.tga",1,true))
         DFUI:SetTempDB("Loot","glow_threshold",2)
-        assert(b.rarity:IsShown() and reads==4 and taken==0)
+        assert(b.bg.rgb[1]==0 and b.bg.rgb[2]==.44 and reads==4 and taken==0)
         valid=false
         fire("LOOT_OPENED",1)
         fire("LOOT_SLOT_CLEARED",2)
@@ -308,6 +316,7 @@ do
     assert(loot.title.color[1]==0 and loot.title.color[2]==.44 and loot.title.color[3]==1)
     assert(taken==0 and loot.height*1.5<=768 and loot.y>=loot.height)
     CreateFrame=newFrame
+    DFUI.HUDTextureReady=ready
     assert(DFUILootSlot1:IsShown() and DFUILootSlot9.hidden)
     local second=DFUILootSlot2
     assert(second.iconFrame.width==36 and second.icon.uv[1]==4/64 and second.icon.uv[2]==60/64)
@@ -315,7 +324,13 @@ do
     assert(second.iconBorder.width==40 and second.iconBorder.height==40 and string.find(second.iconBorder.path,"slot_blue.tga",1,true))
     assert(second.iconBorder.x==.5 and second.iconBorder.y==-.5)
     assert(second.iconBorder.uv[1]==12/64 and second.iconBorder.uv[2]==52/64)
-    assert(second.rarity:IsShown() and second.rarity.opacity==.12 and not DFUILootSlot1.rarity:IsShown())
+    assert(second.bg.rgb[1]==0 and second.bg.rgb[2]==.44 and second.bg.rgb[3]==1)
+    assert(DFUILootSlot1.bg.rgb[1]==1 and DFUILootSlot1.bg.rgb[2]==1 and DFUILootSlot1.bg.rgb[3]==1)
+    for i,t in ipairs({second.bg,second.stroke,second.hover}) do
+        assert(string.find(t.path,"loot-card.tga",1,true) and t.uv[1]==1/512 and t.uv[2]==299/512)
+        assert(t.uv[3]==(1+(i-1)*78)/256 and t.uv[4]==(77+(i-1)*78)/256)
+    end
+    assert(second.hover.opacity==.7 and not second.iconGloss)
     call(DFUILootSlot1,"OnClick")
     assert(taken==0 and ChatFrameEditBox.content=="item:1")
     ChatFrameEditBox:Hide()
@@ -373,7 +388,7 @@ do
     n=2 fire("LOOT_OPENED")
     assert(loot.title.color[1]==1 and loot.title.color[2]==.82 and loot.title.color[3]==0)
     assert(taken==3)
-    assert(not second.rarity:IsShown() and second.iconBorder.opacity==.65)
+    assert(second.bg.rgb[1]==1 and second.bg.rgb[2]==1 and second.bg.rgb[3]==1 and second.iconBorder.opacity==.65)
     assert(string.find(second.iconBorder.path,"slot_neutral.tga",1,true))
     -- Auto-loot can stall on a full bag or a bind confirmation. A slot already
     -- cleared by the server may still be on the receipt but must not be lootable.

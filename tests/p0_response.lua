@@ -263,6 +263,42 @@ return function(sw,log,emit,tick,units,hero,select,verify)
     tick()
     verify(R.active and R:Valid(R.units.raid40),"response roster not active")
     do
+        local N,labels=DFUI.Tweaks,{}
+        local mode,paint=DFUI:GetTempDB("Colors","statusTextMode"),N.TextColors
+        function N:TextColors(unit,t,h,m)
+            labels[unit]=t
+            return paint(self,unit,t,h,m)
+        end
+        DFUI:SetTempDB("Colors","statusTextMode","生命渐变与资源色")
+        emit("UNIT_HEALTH","player")
+        emit("UNIT_HEALTH","target")
+        N.TextColors=paint
+        for _,unit in ipairs({"player","target"}) do
+            local saved,colors={},{}
+            for _,key in ipairs({"healthValue","healthPercent","manaValue","manaPercent"}) do
+                local t=labels[unit][key]
+                saved[t]=t.SetTextColor
+                t.SetTextColor=function(self,r,g,b)
+                    table.insert(colors,{self,r,g,b})
+                    saved[self](self,r,g,b)
+                end
+            end
+            emit("UNIT_HEALTH",unit)
+            for t,write in pairs(saved) do t.SetTextColor=write end
+            verify(table.getn(colors)==4,unit.." text color writes: "..table.getn(colors))
+            local r,g,b,mr,mg,mb=N:StatusColors(UnitHealth(unit)/math.max(1,UnitHealthMax(unit)),DFUI.powerColors[UnitPowerType(unit)])
+            for _,v in ipairs(colors) do
+                local t=labels[unit]
+                if v[1]==t.healthValue or v[1]==t.healthPercent then
+                    verify(v[2]==r and v[3]==g and v[4]==b,unit.." raw health gradient")
+                elseif mr then
+                    verify(v[2]==mr and v[3]==mg and v[4]==mb,unit.." power color")
+                end
+            end
+        end
+        DFUI:SetTempDB("Colors","statusTextMode",mode)
+    end
+    do
         -- A bar hook can deliver a newer event before the original paint returns.
         local player,target=DFUI.predictBars.player,DFUI.predictBars.target
         local paint,draw=player.SetValue,DFUI.Typography.Bar

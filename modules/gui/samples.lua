@@ -1043,7 +1043,12 @@ function P:Unit(mode)
     if DFUI.Tweaks:On(8) then
         local _,class=UnitClass("player")
         local c=DFUI:GetClassColor(self.static and (player and self.actorClass or "MAGE") or class)
-        if c then box(nx-7,30,112,16,c.r,c.g,c.b,.48,"BORDER") end
+        local a=c and DFUI.Tweaks:NameBackground(prefix)
+        if a then
+            local bg=tile(x+a.x,y-a.y,a.w,a.h,a.path,"BORDER")
+            bg:SetTexCoord(unpack(a.uv))
+            bg:SetVertexColor(c.r,c.g,c.b,1)
+        end
     end
     text(player and "玩家" or "目标",nx,31,97,18,d.nameSize,font,nil,""):SetTextColor(unpack(Type.gold))
     text("60",player and bx+102 or bx+3,31,23,18,d.levelSize,font,nil,Type.LevelStyle()):SetTextColor(unpack(Type.gold))
@@ -1283,6 +1288,8 @@ function P:Bars(mode)
     local step=size+spacing
     local width,height=grid.cols*step-spacing,grid.rows*step-spacing
     local media=root.."actionbars\\"
+    local art=DFUI.ActionButtonArt
+    local hasFrame=art and DFUI.HUDTextureReady(art.path)
     local font=DFUI.env.GetFontPath(d.hotkeyFont)
     local detail=self.detailView=="sideBar" and (mode==4 or mode==5)
     local focus=self.focusButton or 6
@@ -1300,9 +1307,13 @@ function P:Bars(mode)
         local keyLabel=detail and sampleKeys[i] or tostring(i)
         local image=tile(x,y,size,size,i==4 and not d.macroIcons and "Interface\\Icons\\INV_Misc_QuestionMark" or icon(self.static and math.mod(i-1+(mode-1)*5,12)+1 or i),"BORDER")
         if i~=4 then DFUI.ItemArt.Icon(image) end
-        tint(tile(x-2,y+2,size+4,size+4,media.."border.blp"),d.barsColor,d.barsDarkMode)
+        local rim=hasFrame and tile(x,y,size*46/45,size,art.path) or tile(x-2,y+2,size+4,size+4,media.."border.blp")
+        if hasFrame then rim:SetTexCoord(unpack(art.normal)) end
+        tint(rim,d.barsColor,d.barsDarkMode)
         if i==(detail and focus or 1) then
-            tile(x,y,size,size,media.."uiactionbariconframehighlight.tga"):SetVertexColor(unpack(d.highlightColor))
+            local hover=hasFrame and tile(x,y,size*46/45,size,art.path) or tile(x,y,size,size,media.."uiactionbariconframehighlight.tga")
+            if hasFrame then hover:SetTexCoord(unpack(art.hover)) end
+            hover:SetVertexColor(unpack(d.highlightColor))
         end
         local cd=db.Cooldowns
         local countdown=(i==2 or i==6) and cd.enabled and cd.showText

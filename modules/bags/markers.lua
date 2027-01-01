@@ -1,6 +1,10 @@
 local I=DFUI.Inventory
 I.glowing={}
-local colors={[2]="green",[3]="blue",[4]="purple",[5]="orange",[6]="artifact",[7]="heirloom"}
+-- Dragonflight 10.1, UiTextureAtlas 202. Spellbook already ships this whole sheet.
+local sheet=DFUI:GetInfoOrCons("tex").."panels\\spellbook_retail_bags.tga"
+local function glow(x,y) return {x/512,(x+39)/512,y/256,(y+39)/256} end
+local glows={glow(209,133),glow(399,1),glow(358,1),glow(209,92),
+             glow(93,214),glow(317,1),glow(440,1)}
 
 -- Read indexed objectives without changing the player's selected quest.
 local function objectives()
@@ -25,7 +29,7 @@ local function objectives()
 end
 
 function I:NewItemGlow(quality)
-    return self.art.."glow-"..(colors[quality] or "white")..".tga"
+    return sheet,glows[quality] or glows[1]
 end
 
 local function overlay(btn,file,width,height,anchor,x,y)
@@ -42,7 +46,9 @@ function I:CreateMarkers(w,btn)
     if w==self.pack then
         btn.newGlow=overlay(btn,nil,39,39,"CENTER",0,0)
         btn.newGlow:SetBlendMode("ADD")
-        btn.flash=overlay(btn,"glow-flash",70,70,"CENTER",0,0)
+        btn.flash=overlay(btn,nil,90,90,"CENTER",0,0)
+        btn.flash:SetTexture(sheet)
+        btn.flash:SetTexCoord(1/512,91/512,1/256,91/256)
         btn.flash:SetBlendMode("ADD")
         btn.junk=overlay(btn,"junkcoin",20,18,"TOPLEFT",1,0)
     end
@@ -123,10 +129,11 @@ function I:PaintMarkers(w,btn,s)
     local marks=self:Option("markNew") and self.fresh[s.id]
     local mark=marks and marks[s.bag..":"..s.slot]
     if mark and mark.item==s.item then
-        local path=self:NewItemGlow(s.quality)
-        if path~=btn.newGlowPath then
-            btn.newGlowPath=path
-            btn.newGlow:SetTexture(path)
+        local path,uv=self:NewItemGlow(s.quality)
+        if not btn.newGlowUV then btn.newGlow:SetTexture(path) end
+        if uv~=btn.newGlowUV then
+            btn.newGlowUV=uv
+            btn.newGlow:SetTexCoord(unpack(uv))
         end
         self.glowing[btn]=mark
         btn.newGlow:Show()

@@ -411,6 +411,57 @@ do
     UIParent.CreateTexture=createProbe
     CreateFrame=create
     do
+        local p,t,edge,cls,human=PlayerFrame,TargetFrame,TargetFrameTexture,UnitClass,UnitIsPlayer
+        local function unitFrame()
+            local parent={name=CreateFrame()}
+            function parent:CreateTexture(_,layer)
+                assert(layer=="BORDER" and not self.bg)
+                self.bg=track(CreateFrame())
+                function self.bg:SetTexCoord(...) self.uv=arg end
+                return self.bg
+            end
+            return parent
+        end
+        PlayerFrame,TargetFrame,TargetFrameTexture=unitFrame(),unitFrame(),CreateFrame()
+        local target="MAGE"
+        UnitIsPlayer=function(unit) return unit=="player" or (unit=="target" and target~=nil) end
+        UnitClass=function(unit) return unit,unit=="player" and "ROGUE" or target end
+        set("Colors","unitNameClass",true)
+        local a,b=PlayerFrame.bg,TargetFrame.bg
+        local file="UI-HUD-UnitFrame-Target-PortraitOn-Type.tga"
+        local function check(bg,art,x,left,right)
+            assert(bg:IsShown() and bg.point[1]=="TOPLEFT" and bg.point[2]==art and bg.point[3]=="TOPLEFT")
+            assert(bg.point[4]==x and bg.point[5]==-19 and bg.w==135 and bg.h==18 and bg.tint[4]==1)
+            assert(strfind(bg.tex[1],file,1,true))
+            assert(bg.uv[1]==left/256 and bg.uv[2]==right/256 and bg.uv[3]==1/32 and bg.uv[4]==19/32)
+        end
+        if missingHUD[file] then
+            assert(not a and not b)
+        else
+            check(a,PlayerFrameTexture,92,136,1)
+            check(b,TargetFrameTexture,28,1,136)
+            assert(a.tex[1]==b.tex[1])
+            assert(a.tint[1]==DFUI:GetClassColor("ROGUE").r and b.tint[1]==DFUI:GetClassColor("MAGE").r)
+            local watcher=find("modules/ui/nativecolors.lua","PLAYER_TARGET_CHANGED")
+            target=nil
+            fire(watcher,"PLAYER_TARGET_CHANGED")
+            assert(a:IsShown() and not b:IsShown())
+            target="SHAMAN"
+            fire(watcher,"PLAYER_TARGET_CHANGED")
+            assert(b:IsShown() and b.tint[1]==.11)
+            set("Colors","unitNameClass",false)
+            assert(not a:IsShown() and not b:IsShown())
+            local enabled=db.Target.enabled
+            TargetFrame,db.Target.enabled=unitFrame(),false
+            set("Colors","unitNameClass",true)
+            assert(TargetFrame.bg.point[1]=="CENTER" and TargetFrame.bg.point[2]==TargetFrame.name)
+            db.Target.enabled=enabled
+        end
+        set("Colors","unitNameClass",false)
+        PlayerFrame,TargetFrame,TargetFrameTexture,UnitClass,UnitIsPlayer=p,t,edge,cls,human
+        log("PASS: player and target name tint bounds, class, NPC, reuse and disable")
+    end
+    do
         local glow,corner,sword,zzz
         for _,t in ipairs(effects) do
             if t.tex and type(t.tex[1])=="string" and string.find(t.tex[1],"PlayerStates.tga",1,true) then
@@ -1796,7 +1847,11 @@ do
         f.GetPushedTexture=f.GetNormalTexture
         f.GetHighlightTexture=f.GetNormalTexture
         f.GetCheckedTexture=f.GetNormalTexture
-        function f:CreateTexture(key) return track(base(nil,key)) end
+        function f:CreateTexture(key)
+            local t=track(base(nil,key))
+            function t:SetTexCoord(...) self.uv=arg end
+            return t
+        end
         function f:SetScale(v) self.scale=v end
         return f
     end
@@ -1830,6 +1885,16 @@ do
         function t:GetTexture() return self.art end
         function t:SetTexCoord(...) self.uv=arg end
     end
+    local probe=DFUI.HUDTextureReady
+    local available=GetLocale()=="zhCN"
+    function DFUI.HUDTextureReady(path)
+        if path==DFUI.ActionButtonArt.path then return available end
+        return probe(path)
+    end
+    local hover,down=ActionButton1:CreateTexture(),ActionButton1:CreateTexture()
+    function ActionButton1:GetHighlightTexture() return hover end
+    function ActionButton1:GetPushedTexture() return down end
+    local width=ActionButton1:GetWidth()
     runModule("Bars")
     do
         local values={hotkeyX=5,hotkeyY=-4,macroX=-3,macroY=6,hotkeyShow=false,macroShow=false,
@@ -1850,6 +1915,12 @@ do
         end
         local macro=observe(ActionButton2Name)
         fire(find("Bars","PLAYER_ENTERING_WORLD"),"PLAYER_ENTERING_WORLD")
+        DFUI.HUDTextureReady=probe
+        assert(width==ActionButton1:GetWidth())
+        if available then
+            assert(hover.uv[3]==48/128 and hover.uv[4]==93/128)
+            assert(down.tex[1]==DFUI.ActionButtonArt.path and down.uv[1]==49/128 and down.uv[2]==95/128)
+        end
         b.CreateFontString,b.SetPoint=create,point
         local hot=b.DFUI_KeybindText
         local function check(t,key,anchor,size)
@@ -1926,7 +1997,11 @@ do
         assert(strfind(DFUI_ActionButtonBg1.tex[1],"HDActionBarBtn.tga",1,true))
         for _,rim in ipairs({a.DFUI_BorderOverlay,b.DFUI_BorderOverlay,MultiBarBottomLeftButton1.DFUI_BorderOverlay,
             PetActionButton1.DFUI_BorderOverlay,ShapeshiftButton1.DFUI_BorderOverlay,ctl.buttons[MultiBarBottomLeftButton1].rim}) do
-            assert(strfind(rim.tex[1],"border.blp",1,true))
+            if available then
+                assert(rim.tex[1]==DFUI.ActionButtonArt.path and rim.uv[1]==1/128 and rim.uv[2]==47/128)
+            else
+                assert(strfind(rim.tex[1],"border.blp",1,true))
+            end
         end
         assert(not DFUI_PetBar:IsShown() and not DFUI_ShapeshiftBar:IsShown() and MultiBarBottomLeft:IsShown())
         assert(a.opacity==0 and b.opacity==0 and not a.mouse and not b.mouse and not DFUI_GryphonContainer:IsShown())

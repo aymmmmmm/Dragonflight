@@ -534,8 +534,7 @@ local function refresh()
     f.manager.tip=L.manager.."  ("..status..")"
     show(f.manager.tick,A.db.enabled)
     W.set(f.manager.label,status)
-    if A.db.enabled then f.manager.label:SetTextColor(.4,1,.4)
-    else f.manager.label:SetTextColor(1,.42,.33) end
+    f.manager.label:SetTextColor(unpack(A.db.enabled and DFUI.Typography.green or DFUI.Typography.red))
     W.set(f.layout.label,(A.db.layout and A.db.layout~="") and A.db.layout or class)
     filter()
 end

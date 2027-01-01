@@ -23,9 +23,35 @@ function M.bindPip(t)
         t:SetBlendMode("ADD")
     end
 end
+-- LootFrame.xml uses one quality-tinted NameFrame under a neutral stroke.
+local cardPath=M.edges.."loot-card.tga"
 function M.rowPath()
-    local path=M.edges.."row.tga"
-    return DFUI.HUDTextureReady(path) and path or "Interface\\Buttons\\WHITE8X8"
+    return DFUI.HUDTextureReady(cardPath) and cardPath or "Interface\\Buttons\\WHITE8X8"
+end
+-- Three 298x76 members, each with a one-pixel gutter. Shared by the real
+-- window, HUD and settings samples. On a warm reload avoid a solid white stroke.
+function M.lootCard(t,path,part)
+    if path==cardPath then
+        local y=1+78*part
+        t:SetTexCoord(1/512,299/512,y/256,(y+76)/256)
+    elseif part==1 then
+        t:Hide()
+    elseif part==2 then
+        t:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+    end
+    if part==2 then
+        t:SetBlendMode("ADD")
+        t:SetAlpha(path==cardPath and .7 or .15)
+    end
+end
+function M.lootTint(t,path,r,g,b)
+    if path==cardPath then
+        t:SetVertexColor(r or 1,g or 1,b or 1)
+    elseif r then
+        t:SetVertexColor(r,g,b,.12)
+    else
+        t:SetVertexColor(.06,.06,.06,.35)
+    end
 end
 local driver=CreateFrame("Frame")
 local playing={}

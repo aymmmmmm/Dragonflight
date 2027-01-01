@@ -17,7 +17,8 @@ pages = set()
 base = repo.parents[2]
 manifest = (base / "_tools/wow.tools.local/manifests/10.1.0.50000.wtlm").read_bytes()
 keys = {i:k for i,k in struct.iter_unpack("<I16s", memoryview(manifest)[24:])
-        if i in (4505182, 4549775, 4550035, 4550359, 4549874, 4550462)}
+        if i in (4505182, 4549775, 4550035, 4550359, 4549874, 4550462,
+                 898248, 4700716, 4567914)}
 
 
 def original(number, name):
@@ -30,13 +31,17 @@ def original(number, name):
     if raw[8] == 3:
         w,h,start = struct.unpack_from("<III",raw,12)
         return Image.frombytes("RGBA",(w,h),raw[start:start+w*h*4],"raw","BGRA")
+    if number in (898248,4567914):
+        assert raw[8:11]==bytes((2,8,7))
+        w,h,start = struct.unpack_from("<III",raw,12)
+        return Image.frombytes("RGBA",(w,h),raw[start:],"bcn",(3,))
     return Image.open(path).convert("RGBA")
 
 
 def emit(key,image):
     path = out / (key+".tga")
     assert max(image.size)<=512 and all(n & (n-1)==0 for n in image.size)
-    if write:
+    if write or ("--write-stock" in sys.argv and key in ("tip", "loot-card")):
         image.save(path)
     with Image.open(path) as check:
         assert check.mode=="RGBA" and check.size==image.size and check.tobytes()==image.tobytes(), key
@@ -192,18 +197,13 @@ for it,src in enumerate(sources):
         ring.append(cell)
 sheet("aura",ring,8,8)
 
-# Inset bevel for a moving value edge. Entirely inside the filled interval.
-tip=Image.new("RGBA",(32,64))
-for y in range(64):
-    v=abs(y/31.5-1)
-    for x in range(32):
-        d=31-x-3*v**4
-        shade=smooth((3-d)/7)
-        rim=math.exp(-((d-4)/3.4)**2)
-        if shade>.05:
-            tip.putpixel((x,y),(15,14,18,round(106*shade)))
-        else:
-            tip.putpixel((x,y),(255,247,201,round(38*rim*(1-.6*v))))
+# UnitFrame.xml HealAbsorbBarRightShadowTemplate mirrors the 8x32 strip.
+# The shared region is h/2 wide. Pad on the left to retain native aspect
+# and keep the rightmost sample exactly at the measured fill boundary.
+shadow=original(898248,"raidframe/absorb-edge")
+assert shadow.size==(8,32)
+tip=Image.new("RGBA",(16,32))
+tip.paste(shadow.transpose(Image.Transpose.FLIP_LEFT_RIGHT),(8,0))
 emit("tip",tip)
 
 # Preserve both XP colours. Sample the two real fills at the same horizontal
@@ -228,9 +228,25 @@ for i in range(32):
     joins.append(cell)
 sheet("xp",joins,8,4)
 # Small row corners and skill bar flare caps stay soft at subpixel UI scales.
-row=Image.new("RGBA",(256,64),"white")
-emit("row",masked(row,coverage(row.size,lambda x,y:
-    smooth((4-math.hypot(max(0,abs(x-127.5)-123.5),max(0,abs(y-31.5)-27.5)))/1.5))))
+# LootFrame.xml: keep the original gutters on all sides when packing.
+# 16755 looting_itemcard_bg, 16758 stroke_normal, 16757 stroke_clickstate.
+loot=original(4700716,"lootframe/lootframe")
+assert loot.size==(512,1024)
+card=Image.new("RGBA",(512,256))
+for index,top in enumerate((457,691,613)):
+    card.paste(loot.crop((0,top-1,300,top+77)),(0,index*78))
+emit("loot-card",card)
+
+# The addon already ships both MinimalSliderWithSteppersTemplate glyphs.
+# Compare the visible pixels after 1.12 power-of-two packing, not hidden RGB.
+slider=original(4567914,"buttons/minimalsliderbar")
+for key,rect in (("less",(1,41,12,60)),("more",(1,81,10,99))):
+    with Image.open(media/"gui/settings"/(key+".tga")) as icon:
+        assert icon.size==(16,32)
+        expected=slider.crop(rect).resize(icon.size,Image.Resampling.BOX)
+        delta=ImageChops.difference(icon.convert("RGBa"),expected.convert("RGBa"))
+        # The original converter rounds RGB565 differently. Alpha must match exactly.
+        assert delta.getextrema()[3]==(0,0) and max(hi for lo,hi in delta.getextrema())<=2, key
 rank=[]
 for kit in ("alchemy","blacksmithing","cooking","enchanting","engineering","fishing",
             "herbalism","inscription","jewelcrafting","leatherworking","mining","skinning","tailoring"):

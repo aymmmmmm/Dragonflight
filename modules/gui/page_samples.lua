@@ -198,7 +198,9 @@ function P:Bags(mode)
         if v then
             item(v[1],left+k,top-k,35*k,34,q,"BORDER")
             if d.markNew and not bank and (i==3 or i==19) then
-                local glow=tile(left-k,top+k,39*k,39*k,DFUI.Inventory:NewItemGlow(v[3]),"ARTWORK")
+                local path,uv=DFUI.Inventory:NewItemGlow(v[3])
+                local glow=tile(left-k,top+k,39*k,39*k,path,"ARTWORK")
+                glow:SetTexCoord(unpack(uv))
                 glow:SetBlendMode("ADD")
             end
             if not bank and v[4]=="任务" then
@@ -271,13 +273,18 @@ function P:Loot(mode)
     frame(0,0,258,254)
     label("战利品",0,-8,258,gold,"CENTER",16)
     if d.mousecursor then tile(-17,-254,28,28,"Interface\\Cursor\\Point") end
+    local motion=DFUI.Motion
+    local path=motion.rowPath()
     for i=1,4 do
         local v=stock[i]
         local c={DFUI.ItemInfo:Color(v[3])}
         local y=-36-(i-1)*53
+        local bg=tile(8,y,242,49,path,"BORDER")
+        motion.lootCard(bg,path,0)
+        motion.lootCard(tile(8,y,242,49,path,"BORDER"),path,1)
         if d.quality_glow and v[3]>=d.glow_threshold then
-            tile(8,y,242,49,DFUI.Motion.rowPath(),"BORDER"):SetVertexColor(c[1],c[2],c[3],art.lootAlpha)
-        end
+            motion.lootTint(bg,path,c[1],c[2],c[3])
+        else motion.lootTint(bg,path) end
         item(v[1],14,y-5,36,nil,d.quality_border and v[3] or nil)
         label(v[2],65,y-(d.show_item_type and 5 or 15),146,c)
         if d.show_item_type then label(v[4],65,y-25,146,muted,nil,12) end

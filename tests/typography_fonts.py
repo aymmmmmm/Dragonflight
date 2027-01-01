@@ -85,7 +85,7 @@ assert(left+v:GetStringWidth()<=54 and v.size>=6)
 print(string.format("mini %s %s  %d  %.1f / 54",p.text,v.text,v.size,left+v:GetStringWidth()))
 v:SetFont(T.face,11)
 T.RaidName(v,"星辰法师","离线",60)
-assert(string.find(v.text,"^|cffb3b3b3离线|r .+") and v:GetStringWidth()<=60)
+assert(string.find(v.text,"^|cff999999离线|r .+") and v:GetStringWidth()<=60)
 print(string.format("%s  %.1f / 60",v.text,v:GetStringWidth()))
 local s="PT-Sans-Narrow-Regular"
 local n=T.Fit(s,206,T.face,20,"OUTLINE",9)
@@ -137,7 +137,7 @@ for name, data in sorted(faces.items()):
         rows = result.stdout.decode("utf8").splitlines()
         for lang in ("zhTW", "koKR", "ruRU"):
             labels = [r.split("\t", 2)[2] for r in rows if r.startswith(lang + "\t")]
-            assert len(labels) == 120, (lang, len(labels))
+            assert len(labels) == 121, (lang, len(labels))
             text = re.sub(r"\|c[a-fA-F0-9]{8}|\|r", "", "".join(labels))
             missing = sorted(c for c in set(text + "...") if ord(c) not in cmap)
             assert not missing, (lang, missing)

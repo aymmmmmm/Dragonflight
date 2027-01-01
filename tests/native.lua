@@ -1960,22 +1960,26 @@ do
     local oldNum,oldLine,skin=GetNumSkillLines,GetSkillLineInfo,UNIT_SKINNABLE
     function GetMouseFocus() return WorldFrame end
     function GetNumSkillLines() return 1 end
+    local requirement=assert(DFUI.UIStrings["采集需求"])
+    if GetLocale()~="zhCN" then assert(requirement~="采集需求") end
     local skill="采矿"
     function GetSkillLineInfo() return skill,nil,nil,80 end
     tip:AddDoubleLine("富瑟银矿","")
     T:Gather(tip)
-    assert(rows["采集需求"]=="采矿 80 / 275")
+    assert(rows[requirement]=="采矿 80 / 275")
+    T:Gather(tip)
+    assert(tip.lines==2,"duplicate gathering requirement")
     tip.lines=0
     skill="草药学"
     tip:AddDoubleLine("宁神花","")
     T:Gather(tip)
-    assert(rows["采集需求"]=="草药学 80 / 1")
+    assert(rows[requirement]=="草药学 80 / 1")
     tip.lines=0
     skill=GetLocale()=="enUS" and "Skinning" or "剥皮"
     UNIT_SKINNABLE="可剥皮"
     tip:AddDoubleLine(UNIT_SKINNABLE,"")
     T:Gather(tip)
-    assert(rows["采集需求"]==skill.." 80 / 300")
+    assert(rows[requirement]==skill.." 80 / 300")
     GetMouseFocus,GetNumSkillLines,GetSkillLineInfo,UNIT_SKINNABLE=old,oldNum,oldLine,skin
     GetItemInfo=oldInfo
     DFUI_InventoryDB=db

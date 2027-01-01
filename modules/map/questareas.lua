@@ -300,8 +300,7 @@ function N:MapQuestAreas(button,side)
         end
     end
 
-    -- 相同的直边沿其不变轴合并。四个孤角在普通图块完全透明，
-    -- 高亮也仅有一个采样点的 alpha 为 6/255，不为它们单独占用纹理。
+    -- 相同的直边沿其不变轴合并。四个孤角在两种状态下都完全透明。
     local horizontal={[7]=true,[56]=true,[63]=true,[448]=true,[504]=true,[511]=true}
     local vertical={[73]=true,[146]=true,[219]=true,[292]=true,[438]=true}
     local fringe={[1]=true,[4]=true,[64]=true,[256]=true}
