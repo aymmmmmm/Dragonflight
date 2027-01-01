@@ -511,14 +511,10 @@ DFUI:NewMod("TradeSkill", 5, function()
         end,
     })
 
-    -- Layer C 图标常驻池: 每个唯一图标路径各建一个持久隐藏 1×1 纹理, **持有引用**防纹理缓存逐出。
-    -- 根因(上滚卡/下滚不卡)：旧方案单一 warmTex 轮流 SetTexture 只持有最后一张引用，其余预热后变无引用→
-    -- 进时间缓存。下滚(刚预热,时间缓存命中)顺；回头上滚时顶部图标的时间缓存已过期被逐出→需重新解码 BLP→卡。
-    -- 实证：旧 warmTex 也是隐藏纹理而下滚不卡，证明隐藏 SetTexture 确实触发加载，问题仅在"没保住引用"。
-    -- 持久池为每张图标常驻一个 Texture 引用→引用计数>0→永不逐出→双向滚动都命中常驻。可整层回退，零视觉/零每帧开销。
-    local iconKeep = {}    -- [图标路径] = 持久隐藏 Texture (常驻引用，跨专业累积，面板生命周期内保留)
-    local warmQueue = {}   -- 待建常驻纹理的图标路径 (分帧处理，避免打开瞬间集中解码造成单帧卡)
-    local warmDone = {}    -- 去重: 已入队/已建池的路径
+    -- 只给当前专业预热。隐藏纹理槽按顺序轮换，可见行独立持有自己的贴图。
+    local warmSlots = {limit=128, cursor=1}
+    local warmQueue = {}
+    local warmDone = {}  -- 包含排队和已预热的路径
 
     -- 折叠全部按钮（模拟原版 "全部" header 行）
     local collapseAllBtn = CreateFrame("Button", nil, listFrame)
@@ -1050,8 +1046,38 @@ DFUI:NewMod("TradeSkill", 5, function()
         end)
     end
 
-    -- Resolve visible, selected and tracked recipes first. Other icons are
-    -- fetched by the existing texture warmup, never by index across rebuilds.
+    function recipes:ReleaseIcons()
+        while table.getn(warmQueue)>0 do warmDone[table.remove(warmQueue)]=nil end
+        for _,slot in ipairs(warmSlots) do
+            if slot.path then
+                slot.texture:SetTexture(nil)
+                warmDone[slot.path]=nil
+                slot.path=nil
+            end
+        end
+        warmSlots.cursor=1
+    end
+
+    -- 只在空闲帧预热，换专业和关窗时释放路径及纹理内容，保留空槽供下次复用。
+    function recipes:WarmIcon(path)
+        local i=warmSlots.cursor
+        local slot=warmSlots[i]
+        if not slot then
+            local t=listFrame:CreateTexture(nil,"BACKGROUND")
+            t:SetWidth(1); t:SetHeight(1)
+            t:SetPoint("BOTTOMLEFT",listFrame,"BOTTOMLEFT",0,0)
+            t:Hide()
+            slot={texture=t}
+            warmSlots[i]=slot
+        elseif slot.path then
+            warmDone[slot.path]=nil
+        end
+        slot.texture:SetTexture(path)
+        slot.path=path
+        warmSlots.cursor=math.mod(i,warmSlots.limit)+1
+    end
+
+    -- 可见、选中和追踪的配方仍同步读取，不受后台预热预算影响。
     function recipes:Icon(item)
         if not item.icon and not item.isHeader then
             local iconFn = GetCraftIcon
@@ -1059,7 +1085,7 @@ DFUI:NewMod("TradeSkill", 5, function()
             local ok, tex = pcall(iconFn, item.index)
             if ok and tex then
                 item.icon = tex
-                if not warmDone[tex] then
+                if not warmDone[tex] and table.getn(warmQueue)<warmSlots.limit then
                     table.insert(warmQueue, tex)
                     warmDone[tex] = true
                 end
@@ -3931,6 +3957,7 @@ DFUI:NewMod("TradeSkill", 5, function()
         recipes.bagsOnly = nil
         recipes:ClearCast()
         recipes.attempt = nil
+        recipes:ReleaseIcons()
         currentMode = mode
         selectedIndex = nil
         scrollOffset = 0
@@ -3998,8 +4025,9 @@ DFUI:NewMod("TradeSkill", 5, function()
         -- 释放背景画显存引用
         detailBg:SetTexture("")
         rankBar:Reset()
-        -- B 缓存失效: 重开绝不脏值 (Layer C 的 iconKeep/warmDone/warmQueue 跨开关持久保留，使图标常驻不重复解码)
+        recipes:ReleaseIcons()
         for _,b in ipairs(recipeButtons) do
+            b.recipeIcon:SetTexture(nil)
             b._lastIcon = nil; b._lastSkillKey = nil; b._lastFontSize = nil; b._lastLayoutMode = nil
         end
         isClosing = false
@@ -4045,21 +4073,9 @@ DFUI:NewMod("TradeSkill", 5, function()
                 end
             end
         end
-        -- Layer C: 分帧为图标建持久常驻纹理 (每帧最多 6 张)，各保留一个引用防逐出 → 上滚回看也命中常驻
-        if table.getn(warmQueue) > 0 then
-            local budget = 6
-            while budget > 0 and table.getn(warmQueue) > 0 do
-                local ic = table.remove(warmQueue)
-                if not iconKeep[ic] then
-                    local t = listFrame:CreateTexture(nil, "BACKGROUND")
-                    t:SetWidth(1); t:SetHeight(1)
-                    t:SetPoint("BOTTOMLEFT", listFrame, "BOTTOMLEFT", 0, 0)
-                    t:SetTexture(ic)   -- 触发解码+载入；隐藏但持有引用 → 常驻
-                    t:Hide()
-                    iconKeep[ic] = t
-                end
-                budget = budget - 1
-            end
+        for step=1,6 do
+            if not warmQueue[1] then break end
+            recipes:WarmIcon(table.remove(warmQueue))
         end
     end)
 

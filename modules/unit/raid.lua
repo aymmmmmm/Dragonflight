@@ -734,7 +734,7 @@ local function sameFields(a,b)
 end
 -- 找出绑定、位置和显示状态都没有变的格子。点错人比丢一次点击严重，
 -- 所以无法确认是同一个人时一律不保留。
-local function steadyCells(self,p)
+local function steadyCells(self,p,entering)
     local keep,names={},{}
     for _,c in ipairs(p.cells) do
         local name=c.member.name
@@ -750,7 +750,7 @@ local function steadyCells(self,p)
             -- 没有 GUID 时，重名成员、宠物和名字尚未载入的成员可能已经换了人。
             local certain=guid or c.group~=9 and names[m.name]==1 and self.membersByName[m.name]==b
                 and not b.sameName and m.name~=UNKNOWN and m.name~=UNKNOWNOBJECT
-            if certain and b.guid==guid then keep[b]=true end
+            if not entering and certain and b.guid==guid then keep[b]=true end
         end
     end
     return keep
@@ -770,9 +770,9 @@ local function sameBindings(self,p)
     return true
 end
 
--- roster 为真表示只收到名单通知，此时未变的格子保留按压、悬停和战斗反馈。
--- 其他原因（设置、预览、编辑、进入世界）引起的重排整组清理后重新绑定。
-function R:Layout(roster)
+-- 名单通知可以保留同一成员的交互。过图只复用完整核验过的几何布局，
+-- 即使所有身份一致也要撤销按压、悬停、计时器和上一张地图的战斗反馈。
+function R:Layout(roster,entering)
     if not self.root then return end
     self.layoutPending=false
     local db=DFUI.tempDB.Raid
@@ -823,11 +823,11 @@ function R:Layout(roster)
         return fresh,layoutStyle(fresh,db,root,party,compact,head)
     end
     local keep={}
-    if roster and previous and self.active and not self.preview and not self.editorMuted then
+    if (roster or entering) and previous and self.active and not self.preview and not self.editorMuted then
         local ok,newPlan,newStyle,stable=pcall(plan,true)
         if ok then
             p,style,reuse=newPlan,newStyle,stable
-            if not reuse and style==previous then keep=steadyCells(self,p) end
+            if not reuse and style==previous then keep=steadyCells(self,p,entering) end
         end
     end
     closeMenu(self)
@@ -881,7 +881,16 @@ function R:Layout(roster)
     self.titles=p.titles
     for i,c in ipairs(p.cells) do
         local b,m=self.cells[i],c.member
-        if reuse or keep[b] then b.layout,b.auraCache=p,nil
+        if reuse or keep[b] then
+            b.layout,b.auraCache=p,nil
+            if entering then
+                b.cancelPress()
+                clearHover(b)
+                self:Clear(b,true)
+                b.rangeState,b.auraRetry,b.targeted=nil,nil,nil
+                b:SetAlpha(1)
+                self:ArrangeIndicators(b,0,0)
+            end
         else
             local suffix=db.clickOnDown and "Down" or "Up"
             if hasClique() then
@@ -1065,7 +1074,11 @@ DFUI:NewMod("Raid",1,function()
             end
         end
         driver:SetScript("OnEvent",function()
-            if event=="PLAYER_LEAVING_WORLD" then R:ResetHots() return end
+            if event=="PLAYER_LEAVING_WORLD" then
+                for _,b in pairs(R.units) do b.cancelPress() end
+                R:ResetHots()
+                return
+            end
             -- 直接命中的高频通知不必遍历其他事件类型。Update 仍逐次核验身份；
             -- 别名、整团刷新和名单范围外的单位继续走下方完整分派。
             if (event=="UNIT_HEALTH" or event=="UNIT_AURA") and R.active and not R.preview then
@@ -1090,7 +1103,10 @@ DFUI:NewMod("Raid",1,function()
             if event=="PARTY_LEADER_CHANGED" or event=="PARTY_LOOT_METHOD_CHANGED" or event=="UNIT_PET"
                 or event=="RAID_ROSTER_UPDATE" or event=="PARTY_MEMBERS_CHANGED" or event=="PLAYER_ENTERING_WORLD"
                 or (event=="UNIT_NAME_UPDATE" and arg1 and (arg1=="pet" or string.find(arg1,"^raid") or string.find(arg1,"^party"))) then
-                if event=="PLAYER_ENTERING_WORLD" then request() else rosterChanged() end
+                if event=="PLAYER_ENTERING_WORLD" then
+                    -- 已排队的设置变更仍须整组重绑。普通名单事件不能降级过图清理。
+                    if R.layoutPending~=true then R.layoutPending="world" end
+                else rosterChanged() end
                 return
             end
             if R.preview then return end
@@ -1189,7 +1205,7 @@ DFUI:NewMod("Raid",1,function()
                 end
             end
             if rebuilt then
-                R:Layout(rebuilt=="roster")
+                R:Layout(rebuilt=="roster",rebuilt=="world")
                 local i=DFUI.Interaction
                 if i and i.editor and i.mode==i.editor and i.editor.items and i.editor.RosterChanged then i.editor:RosterChanged() end
             end

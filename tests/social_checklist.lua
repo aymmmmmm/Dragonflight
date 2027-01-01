@@ -266,6 +266,23 @@ return function(h)
         h.setRaid(40)
         fire("RAID_ROSTER_UPDATE");tick();tick()
         assert(table.getn(db.recent)==40 and db.recent[40].name=="Player40")
+        local first,last=db.recent[1],db.recent[40]
+        local info,day=GetRaidRosterInfo,date
+        function date(fmt)
+            if fmt=="%m-%d %H:%M" then return "01-02 03:04" end
+            return day and day(fmt) or ""
+        end
+        function GetRaidRosterInfo(i)
+            if i==1 then return last.name,0,1,42,"Mage","MAGE","NewZone" end
+            if i==40 then return info(1) end
+            return info(i)
+        end
+        fire("RAID_ROSTER_UPDATE");tick();tick()
+        assert(db.recent[1]==last and db.recent[40]==first and last.level==42 and last.zone=="NewZone")
+        assert(last.date=="01-02 03:04" and last.name=="Player40")
+        GetRaidRosterInfo,date=info,day
+        fire("RAID_ROSTER_UPDATE");tick();tick()
+        assert(db.recent[1]==first and db.recent[40]==last and last.zone=="City" and last.level==60)
         h.setRaid(0)
         click(DFUI_FriendSub2);tick()
         assert(not a.dot:IsShown() and not a.star:IsShown() and a.hint==DFUI.L("历史记录，在线状态未知"))

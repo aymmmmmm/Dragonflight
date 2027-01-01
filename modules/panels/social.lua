@@ -1420,48 +1420,68 @@ DFUI:NewMod("Social", 5, function()
         if IgnoreListFrame then HookScript(IgnoreListFrame,"OnShow",queue) end
 
         -- Store only actual named party/raid companions, at most 40 per character.
+        -- 已显示的行仍可能持有旧引用。按姓名复用记录，不能按新位置改写姓名。
+        local recentByName,nextRecent,recentCount={},{},0
+        local function addRecent(name,level,class,zone,player,stamp)
+            if not name or name=="" or name==UNKNOWN or name==player then return end
+            local entry=recentByName[name]
+            if entry==true or recentCount>=40 then return end
+            if not entry then entry={name=name,recent=true} end
+            entry.level,entry.class,entry.zone,entry.date=tonumber(level),class,zone,stamp
+            recentByName[name]=true
+            recentCount=recentCount+1
+            nextRecent[recentCount]=entry
+        end
         local function remember()
             local nr=GetNumRaidMembers and GetNumRaidMembers() or 0
             local np=GetNumPartyMembers and GetNumPartyMembers() or 0
-            local seen,new={},{}
-            local function addRecent(name,level,class,zone)
-                if not name or name=="" or name==UNKNOWN or name==UnitName("player") or seen[name] then return end
-                seen[name]=true
-                table.insert(new,{name=name,level=tonumber(level),class=class,zone=zone,recent=true,date=date and date("%m-%d %H:%M") or ""})
+            local player=UnitName("player")
+            local stamp=(nr>0 or np>0) and date and date("%m-%d %H:%M") or ""
+            for name in pairs(recentByName) do recentByName[name]=nil end
+            for key in pairs(nextRecent) do nextRecent[key]=nil end
+            recentCount=0
+            for _,old in ipairs(db.recent) do
+                if type(old)=="table" and type(old.name)=="string" and old.recent==true then
+                    recentByName[old.name]=old
+                end
             end
             if nr>0 and GetRaidRosterInfo then
                 for i=1,nr do
                     local name,_,_,lvl,c,_,z=GetRaidRosterInfo(i)
-                    addRecent(name,lvl,c,z)
+                    addRecent(name,lvl,c,z,player,stamp)
                 end
             else
                 for i=1,np do
                     local u="party"..i
-                    addRecent(UnitName(u),UnitLevel(u),UnitClass(u),nil)
+                    addRecent(UnitName(u),UnitLevel(u),UnitClass(u),nil,player,stamp)
                 end
             end
             for _,old in ipairs(db.recent) do
-                if table.getn(new)>=40 then break end
+                if recentCount>=40 then break end
                 local name=type(old)=="table" and old.name
-                if type(name)=="string" and name~="" and name~=UNKNOWN and not seen[name] and name~=UnitName("player") then
-                    seen[name]=true
+                if type(name)=="string" and name~="" and name~=UNKNOWN and recentByName[name]~=true and name~=player then
+                    recentByName[name]=true
                     old.recent=true
                     if type(old.class)~="string" then old.class=nil end
                     if type(old.zone)~="string" then old.zone=nil end
                     if type(old.date)~="string" then old.date=nil end
-                    table.insert(new,old)
+                    recentCount=recentCount+1
+                    nextRecent[recentCount]=old
                 end
             end
-            db.recent=new
+            db.recent,nextRecent=nextRecent,db.recent
+            for name in pairs(recentByName) do recentByName[name]=nil end
+            for key in pairs(nextRecent) do nextRecent[key]=nil end
             if recent then queue() end
         end
         local roster=CreateFrame("Frame")
         roster:RegisterEvent("PARTY_MEMBERS_CHANGED")
         roster:RegisterEvent("RAID_ROSTER_UPDATE")
         roster:RegisterEvent("PLAYER_ENTERING_WORLD")
-        roster:SetScript("OnEvent",function() roster:SetScript("OnUpdate",function()
+        local function rememberOnUpdate()
             roster:SetScript("OnUpdate",nil); remember()
-        end) end)
+        end
+        roster:SetScript("OnEvent",function() roster:SetScript("OnUpdate",rememberOnUpdate) end)
         remember()
     end
 

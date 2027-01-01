@@ -364,6 +364,12 @@ DFUI:NewMod("SpellBook", 5, function()
     -- from the current UI even when the spell book was prepared while hidden.
     local actions, passives = {}, {}
     local ready, filling, prepareBook, refreshBindings, preparePage
+    local bookDirty, sameTabLayout
+    local function syncTabs()
+        if not spellbook.selectedTabIndex or not sameTabLayout() then
+            spellbook:CreateDynamicTabs(true)
+        end
+    end
     local function finishOpen()
         local visiblePage = filling=="bindings"
         ready,filling=true,nil
@@ -404,13 +410,14 @@ DFUI:NewMod("SpellBook", 5, function()
     spellbook:SetScript("OnShow", function()
         PlaySound("igSpellBookOpen")
         spellbook.filtered = nil
-        if not spellbook.selectedTabIndex then spellbook:CreateDynamicTabs() end
+        bookDirty=nil
+        syncTabs()
         if DFUI.InvalidateUnlearnedCache then DFUI:InvalidateUnlearnedCache() end
         if not stageBook() then finishOpen() end
     end)
     spellbook:SetScript("OnHide", function()
         if DFUI.Raid then DFUI.Raid.bindUntil=nil end
-        filling=nil
+        filling,bookDirty=nil,nil
         spellbook:LeaveProfessionPage()
         if spellbook.filterMenu then spellbook.filterMenu:Hide() end
         if spellbook.hovered then spellbook.hovered:LeaveSpell() end
@@ -856,6 +863,14 @@ DFUI:NewMod("SpellBook", 5, function()
         if spellbook.refreshAllBindings then changed = nil end
         spellbook.dirtySlots, spellbook.refreshAllBindings = nil, nil
         if not spellbook:IsShown() then return end
+        -- A new book snapshot also rebuilds the complete binding map.
+        -- Consume both jobs together without touching the description worker.
+        if bookDirty then
+            bookDirty=nil
+            syncTabs()
+            if not stageBook() then finishOpen() end
+            return
+        end
         spellbook:RebuildActionBindMap(changed)
         refreshBindings()
     end
@@ -1337,6 +1352,14 @@ DFUI:NewMod("SpellBook", 5, function()
         end
 
         function container:IsCurrentEntry(locate)
+            -- Never click through to a different spell between invalidation
+            -- and paint. The player can act on the next, verified entry.
+            if bookDirty then
+                local name,rank,slot,kind=self.rawName,self.spellRank,self.spellIndex,self.bookType
+                FlushBindings()
+                if not self:IsShown() or not slot or name~=self.rawName or rank~=self.spellRank
+                    or slot~=self.spellIndex or kind~=self.bookType then return false end
+            end
             if locate and self.isUnlearned then return self.sourceSpell ~= nil end
             if self.isPassive or self.isUnlearned or not self.spellIndex then return false end
             local ok, name, rank = pcall(GetSpellName, self.spellIndex, self.bookType)
@@ -1866,7 +1889,7 @@ DFUI:NewMod("SpellBook", 5, function()
     end
 
     local tabLayout={}
-    local function sameTabLayout()
+    sameTabLayout=function()
         local count=GetNumSpellTabs() or 0
         local pet,token=HasPetSpells()
         if count~=tabLayout.count or pet~=tabLayout.pet or token~=tabLayout.token
@@ -2409,6 +2432,11 @@ DFUI:NewMod("SpellBook", 5, function()
         end)
         tab:SetScript("OnClick", function()
             if not this.bookIndex then return end
+            if bookDirty then
+                local index,name=this.bookIndex,this.tooltip
+                FlushBindings()
+                if not this:IsShown() or this.bookIndex~=index or this.tooltip~=name then return end
+            end
             PlaySound("igCharacterInfoTab")
             spellbook:SelectBookPage(this.bookIndex)
             spellbook:UpdateSpellDisplay()
@@ -2439,6 +2467,7 @@ DFUI:NewMod("SpellBook", 5, function()
     spellbook:RegisterEvent("PET_BAR_UPDATE")
     spellbook:RegisterEvent("UNIT_PET")
     spellbook:RegisterEvent("SPELLS_CHANGED")
+    spellbook:RegisterEvent("PLAYER_REGEN_DISABLED")
     spellbook:RegisterEvent("LEARNED_SPELL_IN_TAB")
     spellbook:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
     spellbook:RegisterEvent("UPDATE_BINDINGS")
@@ -2446,6 +2475,10 @@ DFUI:NewMod("SpellBook", 5, function()
     spellbook:RegisterEvent("UPDATE_BONUS_ACTIONBAR")
     spellbook:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
     spellbook:SetScript("OnEvent", function()
+        if event=="PLAYER_REGEN_DISABLED" then
+            if bookDirty then FlushBindings() end
+            return
+        end
         -- Invalidate even while hidden, including changes queued just before closing.
         if event == "PLAYER_ENTERING_WORLD" or event == "SPELLS_CHANGED" then
             actions, passives = {}, {}
@@ -2455,7 +2488,8 @@ DFUI:NewMod("SpellBook", 5, function()
                 RefreshBookIcon()
                 if spellbook:IsShown() then
                     spellbook.filtered=nil
-                    if not stageBook() then finishOpen() end
+                    bookDirty=true
+                    FlushBindings()
                 end
                 return
             end
@@ -2504,8 +2538,19 @@ DFUI:NewMod("SpellBook", 5, function()
                 end
             end
             watchLearning(lastSet,false)
-            if spellbook:IsShown() or not sameTabLayout() then spellbook:CreateDynamicTabs(true) end
-            if spellbook:IsShown() and not stageBook() then finishOpen() end
+            -- The learned/rank diff and cache invalidation above are synchronous.
+            -- Hidden books reconcile the live tabs on show, before restoring the page.
+            if not spellbook:IsShown() then return end
+            if not bookDirty then
+                filling=nil
+                spellbook.descriptionWorker:Reset()
+                bookDirty=true
+            end
+            if UnitAffectingCombat and UnitAffectingCombat("player") then
+                FlushBindings()
+            else
+                spellbook:SetScript("OnUpdate",FlushBindings)
+            end
         elseif event == "PET_BAR_UPDATE" or event == "UNIT_PET" then
             if event == "UNIT_PET" and arg1 ~= "player" then return end
             local wasPet = spellbook.bookType == BOOKTYPE_PET

@@ -548,7 +548,7 @@ check("引导忽略无关失败，打断即时显示，确认仍在引导时恢�
     function setup.barTexture:SetVertexColor(r,g,b) tint=r..","..g..","..b end
     local fill
     local visual=setup.UpdateBarVisual
-    function setup:UpdateBarVisual(p) fill=p visual(self,p) end
+    function setup:UpdateBarVisual(p,mode) fill=p visual(self,p,mode) end
     -- 模拟框体默认不保存透明度，淡出需要它
     local alpha=1
     function bar:SetAlpha(v) alpha=v end

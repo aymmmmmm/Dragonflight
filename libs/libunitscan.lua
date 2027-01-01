@@ -3,6 +3,8 @@ local U={players={},npcs={},names={},platesByName={},facts={},targetGeneration=0
 DFUI_Libs.libunitscan=U
 local refresh,dirty
 local nextSweep=0
+-- 只在本次重建中借用同名记录。旧名单不参与颜色、重名或 NPC 判断。
+local previousPlayers={}
 
 -- Partial extensions can report a unit with no usable identity. Never
 -- put different units under the same empty or null GUID.
@@ -93,7 +95,9 @@ function U:Remember(name,class)
     if now>=nextSweep then expire(self,now) end
     local old=self.players[name]
     if self.npcs[name] or (old and old.class~=token) then self.npcs[name]=true end
-    self.players[name]={class=token,time=now}
+    local record=old or previousPlayers[name] or {}
+    record.class,record.time=token,now
+    self.players[name]=record
 end
 
 function U:Observe(unit)
@@ -107,8 +111,10 @@ function U:Observe(unit)
     if level then
         local kind=UnitClassification and UnitClassification(unit)
         if kind=="worldboss" then kind="boss" end
-        self.facts[name]={level=level,player=not not player,elite=kind,
-            guild=player and GetGuildInfo and GetGuildInfo(unit),time=now}
+        local guild=player and GetGuildInfo and GetGuildInfo(unit)
+        local fact=self.facts[name] or {}
+        fact.level,fact.player,fact.elite,fact.guild,fact.time=level,not not player,kind,guild,now
+        self.facts[name]=fact
     end
     if player then
         if self.npcs[name] then self.npcs[name]=true end
@@ -161,7 +167,9 @@ refresh=function(saveFriends)
         dirty=nil
         f:SetScript("OnUpdate",nil)
     end
-    U.players={}
+    -- 上一轮若被异常打断，也不允许把半成品当成这次的名单。
+    for name in pairs(previousPlayers) do previousPlayers[name]=nil end
+    U.players,previousPlayers=previousPlayers,U.players
     U:Observe("target")
     U:Observe("player")
     for i=1,GetNumRaidMembers() do U:Observe("raid"..i) end
@@ -179,6 +187,7 @@ refresh=function(saveFriends)
             if online then U:Remember(n,c) end
         end
     end
+    for name in pairs(previousPlayers) do previousPlayers[name]=nil end
 end
 
 -- Group changes often arrive together. Flush early if a consumer needs the
@@ -202,7 +211,7 @@ function U:Stop(owner)
     f:UnregisterAllEvents()
     f:SetScript("OnUpdate",nil)
     dirty,self.started=nil,nil
-    self.players,self.npcs,self.facts={},{},{}
+    self.players,self.npcs,self.facts,previousPlayers={},{},{},{}
 end
 f:SetScript("OnEvent",function()
     if event=="RAID_ROSTER_UPDATE" or event=="PARTY_MEMBERS_CHANGED" or event=="GUILD_ROSTER_UPDATE" then
@@ -211,7 +220,9 @@ f:SetScript("OnEvent",function()
         dirty=nil
         f:SetScript("OnUpdate",nil)
     elseif event=="PLAYER_ENTERING_WORLD" or event=="FRIENDLIST_UPDATE" then
-        if event=="PLAYER_ENTERING_WORLD" then U.npcs={} U.facts={} end
+        if event=="PLAYER_ENTERING_WORLD" then
+            U.npcs,U.facts,U.players,previousPlayers={},{},{},{}
+        end
         refresh(true)
     else
         if dirty then refresh() end

@@ -78,6 +78,38 @@ local function recovery(sw,log,emit,tick,units,verify)
     tick(.25)
     verify(count()==40 and layouts==2,"delayed roster recovery")
     R.Layout=layout
+    do
+        local cell=R.units[token]
+        local geometry,oldHP=cell.layout,member.hp
+        local targeting,cast,aimed=SpellIsTargeting,SpellTargetUnit
+        function SpellIsTargeting() return true end
+        function SpellTargetUnit(u) aimed=u end
+        this,arg1=cell,"LeftButton"
+        cell:GetScript("OnMouseDown")()
+        cell.flash:SetText("stale")
+        cell.auraRetry=GetTime()+10
+        emit("PLAYER_LEAVING_WORLD")
+        member.hp=137
+        emit("PLAYER_ENTERING_WORLD")
+        emit("RAID_ROSTER_UPDATE")
+        tick(.016)
+        verify(cell.layout==geometry and R:Valid(cell) and cell.hp.val==137,"zone geometry or health")
+        verify(cell.flash:GetText()=="" and not cell.auraRetry and not R.dirty[cell],"stale zone feedback")
+        this,arg1=cell,"LeftButton"
+        cell:GetScript("OnClick")()
+        verify(not aimed,"pre-zone press survived")
+        SpellIsTargeting,SpellTargetUnit=targeting,cast
+        member.hp=oldHP
+        emit("PLAYER_LEAVING_WORLD")
+        units.raid12,units.raid13=units.raid13,units.raid12
+        emit("RAID_ROSTER_UPDATE")
+        emit("PLAYER_ENTERING_WORLD")
+        tick(.016)
+        verify(R.units.raid12.layout~=geometry and R:Valid(R.units.raid12)
+            and R.units.raid12.member==units.raid12.name,"reordered zone kept old unit")
+        units.raid12,units.raid13=units.raid13,units.raid12
+        roster()
+    end
     if sw then
         local cell=R.units[token]
         local oldHP=member.hp

@@ -352,12 +352,15 @@ function DFUI:RunMods()
                 collectgarbage()
                 local threshold
                 mem,threshold = gcinfo()
-                -- 只有连续两次回收不足 1/32 且离客户端自动回收阈值足够远，
-                -- 才允许多增长 8 MiB。保留最后的全量回收，不改客户端阈值。
-                -- 大型任务库常驻时，首轮照常回收编译和加载产生的临时对象。
-                -- 后续仅在自动阈值还有 64 MiB 以上余量时合并中间回收。
+                -- 首轮照常释放编译临时对象。大堆已收回至少 8 MiB 且还有
+                -- 80 MiB 余量时，将下一次扫描推迟到增长 40 MiB 或初始化结束。
+                -- 不改客户端自动阈值；小堆、低余量和回收无效时沿用原步长。
                 if mem >= 98304 and type(threshold)=="number" and threshold-mem >= 65536 then
-                    nextStep = startupGCStepKiB*3
+                    if before-mem >= startupGCStepKiB and threshold-mem >= startupGCStepKiB*10 then
+                        nextStep = startupGCStepKiB*5
+                    else
+                        nextStep = startupGCStepKiB*3
+                    end
                 elseif before-mem >= before/32 then
                     nextStep = startupGCStepKiB
                 elseif nextStep > startupGCStepKiB and type(threshold)=="number"

@@ -1209,4 +1209,29 @@ do
         combat=nil eventAt("PLAYER_REGEN_ENABLED")
     end
 end
+-- A partially populated book must only be scanned once per catalog, then retried.
+do
+    local reads,missing=0,true
+    dofile("libs/libspell.lua") -- isolated from the synthetic action slots above
+    GetNumSpellTabs=function() return 2 end
+    GetSpellTabInfo=function(i) return "tab",nil,(i-1)*40,40 end
+    GetSpellName=function(i)
+        reads=reads+1
+        if i==80 and missing then return end
+        if i==1 or i==80 then return "Blink",i==1 and "Rank 1" or "Rank 10" end
+        return "Ability"..i,""
+    end
+    GetSpellTexture=function(i) return "icon"..i end
+    IsSpellPassive=function(i) return i==2 and 1 or 0 end
+    local list=A:Sources("spell")
+    assert(reads==80,"partial catalog slot reads: "..reads)
+    assert(table.getn(list)==78 and list[1].icon=="icon1" and list[1].general)
+    assert(list[2].name=="Ability3" and not list[40].general)
+    missing=false
+    assert(DFUI_Libs.libspell:GetSpellIndex("Blink")==80 and reads==160)
+    reads=0
+    list=A:Sources("spell")
+    assert(reads==80 and list[1].icon=="icon80" and table.getn(list)==78)
+    assert(DFUI_Libs.libspell:GetSpellIndex("Blink","Rank 1")==1 and reads==80)
+end
 log("PASS skill alerts",GetLocale(),arg[2],arg[4],"4 sizes, 2 UI scales")

@@ -641,16 +641,23 @@ function R:TickHots(now)
     end
 end
 
-function R:Clear(b)
+function R:Clear(b,keepGeometry)
+    -- 仅跨图且同一成员、同一样式时复用空指示器布局。含图标、状态、
+    -- 倒计时或标记的布局照常丢弃，避免命中缓存后仍隐藏当前图标。
+    local old=keepGeometry and b.indicatorPlan
+    local keep=old and old.shown==0 and old.n==0 and (old.harmful or 0)==0
+        and not old.marked and not old.digits and not old.status
     if b.skillPresent then DFUI.SkillAlerts:ClearTeam(b) end
     forget(b)
     b.hp.raidTinted,b.mp.raidTinted=nil,nil
     showRules(b)
     b.auraSlots,b.readyStatus=nil,nil
-    b.indicatorPlan,b.lastLabel,b.digits=nil,nil,nil
+    if not keep then b.indicatorPlan=nil end
+    b.lastLabel,b.digits=nil,nil
     b.status=nil
     if b.back then
-        b.state:Hide() b.rez:Hide() b.ready:Hide() b.roleIcon:Hide() b.selected:Hide()
+        b.state:Hide() b.rez:Hide() b.ready:Hide() b.selected:Hide()
+        if not keep then b.roleIcon:Hide() end
         for _,icon in ipairs(b.harm) do
             icon.raidPath,icon.raidStacks=nil,nil
             icon.edge.raidEdge,icon.edge.raidR=nil,nil

@@ -11,7 +11,7 @@ local libspell = {}
 local spells
 local spellinfo = {}
 
-local function indexBook()
+local function indexBook(visit)
     local tabs = GetNumSpellTabs()
     if not tabs or tabs < 1 then return end
     local names, previous, ranks = {}, {}, {}
@@ -25,6 +25,7 @@ local function indexBook()
         else
             for id = offset + 1, offset + count do
                 local label, rank = GetSpellName(id, BOOKTYPE_SPELL)
+                if visit and label and label ~= "" then visit(id, label, i, tabs) end
                 if not label or label == "" or ranks[id] ~= nil then
                     complete = false
                 else
@@ -50,10 +51,10 @@ local function watchBook()
     resetcache:RegisterEvent('SPELLS_CHANGED')
 end
 
-local function lookup(name)
+local function lookup(name, book)
     watchBook()
     if not name then return end
-    local book = spells or indexBook()
+    book = book or spells or indexBook()
     if not book then return end
     local key = string.lower(name)
     local id = book.names[key]
@@ -77,6 +78,25 @@ local function lookup(name)
     end
     book.names[key] = entry
     return entry
+end
+
+-- Resolve every active name against the same scan, even when login has
+-- left holes in the book. Only indexBook can publish a complete index.
+function libspell:ActiveSpells()
+    watchBook()
+    local list, seen = {}, {}
+    local book = indexBook(function(id, name, tab, tabs)
+        if seen[name] then return end
+        local passive = IsSpellPassive and IsSpellPassive(id, BOOKTYPE_SPELL)
+        if passive and passive ~= 0 then return end
+        seen[name] = true
+        table.insert(list, {name=name, slot=id, general=tab==1 and tabs>1})
+    end)
+    for _, spell in ipairs(list) do
+        local best = lookup(spell.name, book)
+        if best then spell.slot = best[1] end
+    end
+    return list
 end
 
 function libspell:GetSpellMaxRank(name)

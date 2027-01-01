@@ -121,6 +121,14 @@ target=nil send("PLAYER_TARGET_CHANGED") eq(2,nil) eq(4,nil)
 start("PRIEST")
 positive.target={DFUI_Libs.raidBuffs.PRIEST[1],"Spell_Holy_PowerWordShield","Spell_Holy_Renew"}
 friendly=true send("UNIT_FACTION","target") eq(1,1) eq(2,1) eq(3,1)
+do
+    local buff,reads=UnitBuff,0
+    UnitBuff=function(u,i) reads=reads+1 return buff(u,i) end
+    send("UNIT_AURA","target")
+    UnitBuff=buff
+    eq(1,1) eq(2,1) eq(3,1)
+    assert(reads==4,"priest buff reads: "..reads)
+end
 dead.target=true send("UNIT_HEALTH","target") eq(2,0)
 start("SHAMAN")
 local _,totem=next(DFUI_Libs.plateData.totems)

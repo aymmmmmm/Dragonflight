@@ -541,6 +541,95 @@ local function showBook()
     end
 end
 showBook()
+sb:Hide()
+-- Normal scenarios below inspect the page after the frame. Keep raw events
+-- separate here to exercise notifications arriving before a single update.
+do
+    local build,paint=sb.CreateDynamicTabs,sb.UpdateSpellDisplay
+    local rebuilds,paints=0,0
+    function sb:CreateDynamicTabs(restore)
+        rebuilds=rebuilds+1
+        return build(self,restore)
+    end
+    function sb:UpdateSpellDisplay()
+        paints=paints+1
+        return paint(self)
+    end
+    tabs=2
+    for i=1,20 do send(sb,"SPELLS_CHANGED") end
+    assert(rebuilds==0 and paints==0,"hidden tab change must wait for open")
+    showBook()
+    assert(rebuilds==1 and paints==1 and sb.sideByIndex[2])
+    local previous=sb.sideByIndex[2]
+    tabs=1
+    send(sb,"SPELLS_CHANGED")
+    local current=this
+    this=previous
+    previous:GetScript("OnClick")()
+    this=current
+    assert(not sb.sideByIndex[2] and sb.selectedTabIndex~=2 and not sb:GetScript("OnUpdate"))
+    tabs=2
+    send(sb,"SPELLS_CHANGED")
+    tick(sb,.016)
+    rebuilds,paints=0,0
+    for i=1,20 do
+        tabs=1+math.mod(i,2)
+        send(sb,"SPELLS_CHANGED")
+        send(sb,"ACTIONBAR_SLOT_CHANGED",61)
+    end
+    tick(sb,.016)
+    assert(rebuilds==1 and paints==1 and not sb.sideByIndex[2] and not sb:GetScript("OnUpdate"))
+    rebuilds,paints=0,0
+    for i=1,20 do send(sb,"SPELLS_CHANGED") end
+    tick(sb,.016)
+    assert(rebuilds==0 and paints==1,"same layout only refreshes the list once")
+    local oldCast=IsCurrentCast
+    IsCurrentCast=function(i) return i==1 end
+    send(sb,"SPELLS_CHANGED")
+    local before=cools
+    send(sb,"SPELL_UPDATE_COOLDOWN")
+    send(sb,"CURRENT_SPELL_CAST_CHANGED")
+    assert(cools>before and sb.spellButtons[1].casting:IsShown())
+    IsCurrentCast=noop
+    send(sb,"CURRENT_SPELL_CAST_CHANGED")
+    assert(not sb.spellButtons[1].casting:IsShown())
+    send(sb,"PLAYER_REGEN_DISABLED")
+    assert(paints==2 and not sb:GetScript("OnUpdate"))
+    IsCurrentCast=oldCast
+    tabs=2
+    send(sb,"SPELLS_CHANGED")
+    sb:Hide()
+    tick(sb,.016)
+    assert(rebuilds==0 and not sb:GetScript("OnUpdate"))
+    showBook()
+    assert(rebuilds==1 and sb.sideByIndex[2])
+    local combat=UnitAffectingCombat
+    UnitAffectingCombat=function() return true end
+    tabs=1
+    send(sb,"SPELLS_CHANGED")
+    assert(rebuilds==2 and not sb.sideByIndex[2] and not sb:GetScript("OnUpdate"))
+    UnitAffectingCombat=combat
+    local previous,cast,wrong=GetSpellName,CastSpell,0
+    GetSpellName=function(i,b)
+        if i==1 then return "Replacement","Rank 3" end
+        return previous(i,b)
+    end
+    CastSpell=function() wrong=wrong+1 end
+    send(sb,"SPELLS_CHANGED")
+    assert(DFUI_CUR_PROFILE.__spellBook.knownSpells.Replacement==3)
+    call(sb.spellButtons[1].iconBtn,"OnClick","LeftButton")
+    assert(wrong==0 and sb.spellButtons[1].rawName=="Replacement")
+    GetSpellName,CastSpell=previous,cast
+    send(sb,"SPELLS_CHANGED")
+    sb:Hide()
+    sb.CreateDynamicTabs,sb.UpdateSpellDisplay=build,paint
+    log("PASS: hidden, reopen, 20 changing and 20 identical spell events, binding merge, close and combat")
+end
+local function spellsChanged()
+    send(sb,"SPELLS_CHANGED")
+    tick(sb,.016)
+end
+showBook()
 do
     local function page(x)
         return find(function(f)
@@ -590,16 +679,16 @@ pet = 0
 send(sb,"PET_BAR_UPDATE")
 assert(first.bookType == "spell" and not sb.petTab:IsShown())
 tabs = 0
-send(sb,"SPELLS_CHANGED")
+spellsChanged()
 assert(not first:IsShown() and not first.spellIndex and not first.bookType)
 tabs = nil
-send(sb,"SPELLS_CHANGED")
+spellsChanged()
 assert(not first:IsShown() and not first.spellIndex)
 tabs, missing = 2, 1
-send(sb,"SPELLS_CHANGED")
+spellsChanged()
 assert(sb.selectedTabIndex == 2 and first.spellIndex == 121)
 missing = nil
-send(sb,"SPELLS_CHANGED")
+spellsChanged()
 call(sb.Tabs[1],"OnClick")
 assert(first.spellName == "Cooking")
 log("PASS: hidden cooldown 0, pet removal by both events, empty and partial spell data")
@@ -616,29 +705,29 @@ do
         return original(i,b)
     end
     send(sb,"PLAYER_ENTERING_WORLD")
-    send(sb,"SPELLS_CHANGED")
+    spellsChanged()
     assert(not added[1])
     current="Learn A"
     send(sb,"LEARNED_SPELL_IN_TAB")
-    send(sb,"SPELLS_CHANGED")
+    spellsChanged()
     assert(added[1][1]==current and added[1][2]=="spell10" and not added[2])
     level="Rank 2"
-    send(sb,"SPELLS_CHANGED")
+    spellsChanged()
     send(sb,"LEARNED_SPELL_IN_TAB")
     assert(not added[2])
     current="Learn B"
-    send(sb,"SPELLS_CHANGED")
+    spellsChanged()
     send(sb,"LEARNED_SPELL_IN_TAB")
     assert(added[2][1]==current and not added[3])
     current="Unconfirmed"
-    send(sb,"SPELLS_CHANGED")
+    spellsChanged()
     assert(not added[3])
     DFUI.Motion.learned,GetSpellName=learn,original
     send(sb,"PLAYER_ENTERING_WORLD")
-    send(sb,"SPELLS_CHANGED")
+    spellsChanged()
 end
 rankMode, rank = true, "等级 1"
-send(sb,"SPELLS_CHANGED")
+spellsChanged()
 call(labeled("显示法术等级"),"OnClick")
 local low, high = sb.spellButtons[3], sb.spellButtons[4]
 assert(low.spellIndex == 3 and high.spellIndex == 4)
@@ -910,7 +999,7 @@ do
     call(rows[6].main,"OnClick")
     assert(clicked==7)
     spells[5]="生存"
-    send(sb,"SPELLS_CHANGED")
+    spellsChanged()
     send(prof,"SPELLS_CHANGED")
     assert(sb.selectedTab==sb.professionTab and page:IsShown())
     call(rows[6].main,"OnClick")
@@ -1668,13 +1757,13 @@ function GetSpellName(i,b)
     return prior(i,b)
 end
 rank = "Apprentice"
-send(sb,"SPELLS_CHANGED")
+spellsChanged()
 send(sb,"ACTIONBAR_SLOT_CHANGED",61)
 tick(sb,0.016)
 assert(low.bindKey:IsShown() and not high.bindKey:IsShown(), "Spell: same name nonnumeric subnames")
 GetSpellName = prior
 sb:Hide()
-send(sb,"SPELLS_CHANGED")
+spellsChanged()
 showBook()
 services = 0
 rescan("rescan")
@@ -1807,7 +1896,7 @@ do
         auto=not auto
     end
     tabs,pet,rankMode = 1,3,false
-    send(sb,"SPELLS_CHANGED")
+    spellsChanged()
     scans=0
     showBook()
     call(sb.Tabs[1],"OnClick")
@@ -1855,13 +1944,13 @@ do
     call(sb.Tabs[1],"OnClick")
     assert(not first.autoBorder:IsShown() and not first.autoGlow:IsShown())
     tabs=2
-    send(sb,"SPELLS_CHANGED")
+    spellsChanged()
     assert(sb.Tabs[2]:GetWidth()==90 and sb.Tabs[2].Left:GetWidth()==45 and sb.petTab:GetWidth()==50)
     local reused=sb.Tabs[2]
     reused:Disable()
     assert(reused.Text.r==.5)
     tabs=8
-    send(sb,"SPELLS_CHANGED")
+    spellsChanged()
     local total=24
     for i,tab in ipairs(sb.Tabs) do total=total+tab:GetWidth()+(i>1 and tab.gap or 0) end
     assert(total<=sb:GetWidth() and first:GetWidth()==216 and sb.sideByIndex[8]:IsShown())
@@ -1869,7 +1958,7 @@ do
     tabs=1
     function IsSpellPassive() error("API unavailable") end
     scans=0
-    send(sb,"SPELLS_CHANGED")
+    spellsChanged()
     assert(scans>0 and sb.Tabs[1]:GetWidth()==90)
     sb:Hide()
     log("PASS: passive API and fallback, Shift pickup, tooltip paging, pet controls, reused and crowded tabs")
@@ -2047,7 +2136,7 @@ do
     end
     local function toggle() call(sb.missingCheckbox,"OnClick","LeftButton") end
     local function refresh(slot) send(sb,"ACTIONBAR_SLOT_CHANGED",slot); tick(sb,0.016) end
-    send(sb,"SPELLS_CHANGED")
+    spellsChanged()
     showBook()
     call(sb.Tabs[1],"OnClick")
     call(sb,"OnMouseWheel",-1)
@@ -2112,7 +2201,7 @@ do
     assert(first.isUnlearned and not first.spellIndex)
     query("ice")
     name="Renew"
-    send(sb,"SPELLS_CHANGED")
+    spellsChanged()
     assert(not first:IsShown())
     query("renew")
     assert(first.spellIndex==17)
@@ -2812,7 +2901,7 @@ do
         if name=="SpellBookDescription" then return tip end
         return scanner
     end
-    send(sb,"SPELLS_CHANGED")
+    spellsChanged()
     showBook()
     call(sb.Tabs[1],"OnClick")
     assert(string.find(first.newGlow.texture,"spellbook_retail_highlight.blp",1,true))
@@ -2825,7 +2914,7 @@ do
     send(sb,"CURRENT_SPELL_CAST_CHANGED")
     assert(brightness==1 and first.casting:IsShown())
     rank="Rank 2"
-    send(sb,"SPELLS_CHANGED")
+    spellsChanged()
     assert(first.newGlow:IsShown())
     live="Different"
     call(first.iconBtn,"OnClick","LeftButton")
@@ -2835,7 +2924,7 @@ do
     assert(submitted==0)
     call(first.iconBtn,"OnMouseDown","LeftButton")
     rank="Rank 3"
-    send(sb,"SPELLS_CHANGED")
+    spellsChanged()
     call(first.iconBtn,"OnDragStart")
     call(first.iconBtn,"OnMouseUp","LeftButton")
     call(first.iconBtn,"OnClick","LeftButton")
@@ -2943,7 +3032,7 @@ do
         assert(added==1,"duplicate spell tooltip: "..text)
         tooltip=text
     end
-    send(sb,"SPELLS_CHANGED")
+    spellsChanged()
     showBook()
     call(sb.Tabs[1],"OnClick")
     if sb.learnedCount==2 then call(labeled("显示法术等级"),"OnClick") end
@@ -3026,7 +3115,7 @@ do
     function scanner:GetLine() return "急救","大师级" end
     binding=nil
     call(low.iconBtn,"OnLeave")
-    send(sb,"SPELLS_CHANGED")
+    spellsChanged()
     send(sb,"ACTIONBAR_SLOT_CHANGED",61)
     tick(sb,.02)
     local checked=0
@@ -3191,6 +3280,42 @@ do
     status("bulk button held across profession SHOW: was=Dish2 submitted="..tostring(submit))
     assert(not submit, "new profession used previous mouse press")
     send(prof,"TRADE_SKILL_CLOSE")
+    do
+        local function up(fn,key)
+            for i=1,60 do
+                local name,v=debug.getupvalue(fn,i)
+                if name==key then return v end
+            end
+            error("missing icon pool "..key)
+        end
+        local update=prof:GetScript("OnUpdate")
+        local recipes=up(update,"recipes")
+        local pool=up(recipes.WarmIcon,"warmSlots")
+        local done=up(recipes.WarmIcon,"warmDone")
+        local queue=up(update,"warmQueue")
+        local oldLine,oldIcon=GetTradeSkillLine,GetTradeSkillIcon
+        local school
+        function GetTradeSkillLine() return school,40,75 end
+        function GetTradeSkillIcon(i) return school..i end
+        local function open(name)
+            school=name
+            send(prof,"TRADE_SKILL_SHOW")
+            for i=1,90 do tick(prof,.016) end
+            assert(table.getn(pool)==128 and not queue[1],"unbounded or unfinished warmup")
+            for _,slot in ipairs(pool) do
+                assert(done[slot.path] and string.sub(slot.path,1,string.len(name))==name)
+            end
+        end
+        open("Cooking")
+        local first=pool[1].texture
+        open("Alchemy")
+        assert(pool[1].texture==first,"warmup allocated a new pool")
+        send(prof,"TRADE_SKILL_CLOSE")
+        assert(not next(done) and not queue[1],"closed profession kept its icon queue")
+        for _,slot in ipairs(pool) do assert(not slot.path and not slot.texture.path) end
+        GetTradeSkillLine,GetTradeSkillIcon=oldLine,oldIcon
+        log("PASS: bounded recipe warmup, switch, texture reuse and release")
+    end
     log("PASS: recipe press ownership across scroll, search and changed profession")
 end
 do
@@ -3793,7 +3918,7 @@ do
         assert(SpellBookFrame:IsShown()==sb:IsShown())
         micro=micro+1
     end
-    send(sb,"SPELLS_CHANGED")
+    spellsChanged()
     ToggleSpellBook("spell")
     assert(grids==1 and micro==1)
     assert(sb:IsShown() and first.spellIndex==1)
@@ -3823,7 +3948,7 @@ do
     for i=1,12 do if sb.descriptionWorker:IsShown() then tick(sb.descriptionWorker,0.01) end end
     assert(first.spellIndex==33 and sb.spellButtons[2].spellIndex==2 and sb.spellButtons[3].spellIndex==1)
     call(sb.sideByIndex[1],"OnMouseDown","LeftButton")
-    reversed=true; send(sb,"SPELLS_CHANGED")
+    reversed=true; spellsChanged()
     call(sb.searchBox,"OnEscapePressed")
     call(sb.sideByIndex[1],"OnClick")
     assert(first.spellIndex==13 and sb.selectedTabIndex==2)
@@ -3852,7 +3977,7 @@ do
     ToggleSpellBook("pet")
     assert(sb:IsShown() and first.spellIndex==73)
     count=4
-    send(sb,"SPELLS_CHANGED")
+    spellsChanged()
     call(sb.sideByIndex[2],"OnClick")
     assert(first.spellIndex==1 and sb.currentPage==1)
     local mount,companion,toy=unpack(sb.rightTabs)
@@ -3866,7 +3991,7 @@ do
         local row=extras[i-1]
         return row[1],row[2],row[3],row[4]
     end
-    send(sb,"SPELLS_CHANGED")
+    spellsChanged()
     assert(table.getn(sb.Tabs)==3 and sb.Tabs[2]==sb.professionTab and sb.Tabs[3]==sb.petTab)
     assert(mount.normalIcon=="horse" and mount.tooltip=="Mounts")
     assert(companion.normalIcon=="cat" and companion.to==mount and companion.edge=="BOTTOMLEFT" and companion.y==-17)
@@ -3882,11 +4007,11 @@ do
     call(companion,"OnEnter")
     extras[3][4]=0
     extras[1][2]="bear"
-    send(sb,"SPELLS_CHANGED")
+    spellsChanged()
     assert(not companion:IsShown() and not GameTooltip:IsShown())
     assert(toy.to==mount and toy.normalIcon=="bear" and toy.checked and sb.selectedRightTab==toy)
     extras[2][4]=0
-    send(sb,"SPELLS_CHANGED")
+    spellsChanged()
     assert(toy.to==sb.sideByIndex[1] and toy.y==-45)
     call(sb.sideByIndex[1],"OnClick")
     assert(first.spellIndex==1 and not toy.checked and sb.selectedRightTab==sb.sideByIndex[1])
@@ -3953,7 +4078,7 @@ do
         assert(cb.areaGlow.width==192 and cb.areaGlow.height==26 and math.abs(cb.label.fontSize-DFUI.Typography.style.check.size/.9)<.01)
         function cb:SetChecked(value) self.checked=value end
     end
-    send(sb,"SPELLS_CHANGED")
+    spellsChanged()
     ToggleSpellBook("spell")
     assert(not cover:IsShown() and not passive:IsVisible() and button:IsVisible())
     call(button,"OnEnter")
@@ -3989,22 +4114,22 @@ do
     end
     local learnedIcon=first.icon
     subtext="等级 2"
-    send(sb,"SPELLS_CHANGED")
+    spellsChanged()
     assert(first.passive.content==DFUI.TruncateToWidth(DFUI.L("被动").." · 等级2",146,first.passive) and not first.rank:IsShown())
     subtext="被动 · 等级 2"
-    send(sb,"SPELLS_CHANGED")
+    spellsChanged()
     assert(first.passive.content=="被动 · 等级2" and first.spellRank==subtext)
     subtext=string.rep("寒冰",14)
-    send(sb,"SPELLS_CHANGED")
+    spellsChanged()
     assert(string.find(first.passive.content,DFUI.L("被动").." · 寒冰",1,true) and string.find(first.passive.content,"…",1,true))
     assert(DFUI.MeasureWidth(first.passive.content,first.passive)<=146)
     for _,value in ipairs({"Passive","被动技能","被动"}) do
         subtext=value
-        send(sb,"SPELLS_CHANGED")
+        spellsChanged()
         assert(first.passive.content==DFUI.L("被动"))
     end
     subtext=nil
-    send(sb,"SPELLS_CHANGED")
+    spellsChanged()
     assert(first.passive.content==DFUI.L("被动"))
     call(passive,"OnClick")
     assert(sb.learnedCount==2 and not DFUI:GetTempDB("SpellBook","showPassive"))

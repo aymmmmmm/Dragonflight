@@ -108,7 +108,14 @@ check("1 清理不影响在场单位的快照",function()
     send(events,"PLAYER_TARGET_CHANGED")
     assert(not target.buffs[1].timerStart,"选中目标时已有的增益不应有计时")
     auras.T1={1,50}
+    local original,reads=GetUnitField,0
+    GetUnitField=function(g,k)
+        if g=="T1" and k=="aura" then reads=reads+1 end
+        return original(g,k)
+    end
     send(events,"UNIT_AURA","target")
+    GetUnitField=original
+    assert(reads==1,"target field reads: "..reads)
     assert(target.buffs[2].timerDuration==5,"新出现的增益应有计时")
     -- 短增益过期后执行一次清理，目标仍被选中
     now=now+100
@@ -124,6 +131,22 @@ check("1 清理不影响在场单位的快照",function()
     now=now+100
     tick(cleaner,.1)
     assert(not snapshots.T1,"离场单位的快照没有释放")
+end)
+
+check("目标绘制中重入，旧映射不能覆盖新光环",function()
+    guid.target,auras.Nested="Nested",{}
+    send(events,"PLAYER_TARGET_CHANGED")
+    local icon=target.buffs[1].icon
+    local draw=icon.SetTexture
+    function icon:SetTexture(tex)
+        self.SetTexture=draw
+        draw(self,tex)
+        auras.Nested={1,50}
+        DFUI.RefreshTargetAuras()
+    end
+    auras.Nested={1}
+    send(events,"UNIT_AURA","target")
+    assert(target.buffs[2]:IsShown() and target.buffs[2].timerSpell==50)
 end)
 
 check("2 换目标清除增益计时",function()
@@ -653,8 +676,13 @@ do
         for i,name in ipairs({"A","B","C"}) do assert(click(i)==name,"第 "..i.." 格取消了 "..tostring(cancelled)) end
         now=now+.09
         assert(click(2)=="B","正常倒计时不能挡住取消")
+        local timer=bar.buttons[1].duration
+        local write,writes=timer.SetText,0
+        timer.SetText=function(self,text) writes=writes+1 write(self,text) end
         local before=scans
         for i=1,50 do redraw() end
+        timer.SetText=write
+        assert(writes>0 and writes<=7,"countdown writes: "..writes)
         assert(scans==before,"倒计时期间不应重复读取提示")
         assert(click(2)=="B")
     end)

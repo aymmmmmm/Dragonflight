@@ -49,6 +49,29 @@ local U=DFUI_Libs.libunitscan
 U:Start()
 fire("PLAYER_ENTERING_WORLD")
 assert(U:Color("one")=="MAGE" and DFUI_CharacterDB.friends.friend.level==50)
+do
+    local player,fact=U.players.raid1,U.facts.raid1
+    local original=UnitClass
+    local guild=GetGuildInfo
+    function GetGuildInfo() return "OldGuild" end
+    clock=clock+1
+    fire("RAID_ROSTER_UPDATE")
+    paint()
+    assert(player==U.players.raid1 and fact==U.facts.raid1 and fact.guild=="OldGuild")
+    assert(player.time==clock and fact.time==clock)
+    function UnitClass(u)
+        if u=="raid1" then return "Priest","PRIEST" end
+        return original(u)
+    end
+    GetGuildInfo=guild
+    fire("RAID_ROSTER_UPDATE")
+    assert(U:Color("raid1")=="PRIEST" and not fact.guild,"old class or guild survived rebuild")
+    U:Remember("raid1","MAGE")
+    assert(not U:Unique("raid1"),"same-scan class collision was lost")
+    UnitClass=original
+    fire("PLAYER_ENTERING_WORLD")
+    assert(U:Color("raid1")=="MAGE" and player~=U.players.raid1 and fact~=U.facts.raid1)
+end
 reads=0
 for i=1,40 do
     member="new"..i

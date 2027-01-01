@@ -78,6 +78,10 @@ do
     end
     bounded(150000,200,"m1,gc,m2,m3,gc,m4,m5,m6,gc,m7,gc")
     bounded(310000,200,"m1,gc,m2,m3,m4,gc,m5,m6,m7,gc",110000)
+    -- Large compilation garbage is released early. Stretch only with ample
+    -- headroom, and keep both the growth bound and unconditional final GC.
+    bounded(310000,24000,"m1,gc,m2,m3,m4,m5,m6,gc,m7,gc",140000)
+    bounded(200000,24000,"m1,gc,m2,m3,m4,gc,m5,m6,m7,gc",140000)
     bounded(142000,200,"m1,gc,m2,m3,gc,m4,m5,gc,m6,m7,gc",110000)
     bounded(75000,200,"m1,gc,m2,m3,gc,m4,m5,gc,m6,m7,gc")
     bounded(nil,200,"m1,gc,m2,m3,gc,m4,m5,gc,m6,m7,gc")

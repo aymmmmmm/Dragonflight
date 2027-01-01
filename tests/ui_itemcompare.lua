@@ -321,7 +321,13 @@ log("PASS: combined hands, pairing/cycling, dual wield, same type DPS, bilingual
 shift=false tick() assert(not a.shown and g.shown)
 DFUI:SetTempDB("ItemCompare","alwaysCompare",true)
 g:SetInventoryItem("player",11) tick() assert(not a.shown)
+shift=true tick() assert(a.shown,"manual comparison still allowed")
+shift=false tick() assert(not a.shown and not b.shown)
 g:SetInventoryItem("target",11) tick() has(a,"+4 智力")
+g:ClearLines()
+g:AddLine("Unrelated tooltip")
+this=checker arg1=.01 checker:GetScript("OnUpdate")()
+assert(not a.shown and not b.shown and not a.compareLabel.shown,"reused tooltip kept stale comparison")
 for _,method in ipairs({"SetMerchantItem","SetLootItem","SetQuestItem"}) do
     g[method](g,1,1) tick() has(a,"+4 智力")
 end

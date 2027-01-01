@@ -826,9 +826,9 @@ local function buildAuras(roots)
     end
 
     -- Build texture->spellId map from GetUnitField for a unit's auras
-    local function BuildTexToSpellMap(guid)
-        local map = {}
-        local auras = auraFields(guid)
+    local function BuildTexToSpellMap(guid, auras)
+        local map, complete = {}, true
+        auras = auras or auraFields(guid)
         if not auras then return map end
         for slot = 1, 48 do
             local spellId = auras[slot]
@@ -837,10 +837,27 @@ local function buildAuras(roots)
                 if tex then
                     local key=NormalizeTexture(tex)
                     map[key]=map[key]==nil and spellId or false
+                else
+                    complete=false
                 end
             end
         end
-        return map
+        return map, complete
+    end
+
+    -- A sample belongs to one synchronous target refresh. Check the live
+    -- binding on each row, and retry unavailable fields/icons on the next row.
+    local targetRevision=0
+    local function timerMap(unit, showTimer, sample)
+        if not showTimer then return end
+        local guid=DFUI_Libs.libunitscan:Guid(unit)
+        if not guid then return end
+        if sample and sample.revision~=targetRevision then return end
+        if not sample or sample.guid~=guid then return guid, BuildTexToSpellMap(guid) end
+        if sample.map then return guid, sample.map end
+        local map,complete=BuildTexToSpellMap(guid,sample.fields)
+        if complete then sample.map=map else sample.fields=nil end
+        return guid,map
     end
 
     local FormatTime = DFUI.Typography.AuraTime
@@ -1114,8 +1131,8 @@ local function buildAuras(roots)
     local function SeedSnapshot(guid, unit)
         -- SpellId-based snapshot (requires GetUnitField / SuperWoW)
         local records=auraDurations[guid]
+        local auras = auraFields(guid)
         if guid then
-            local auras = auraFields(guid)
             if auras then
                 local snap = {}
                 for slot = 1, 48 do
@@ -1149,6 +1166,7 @@ local function buildAuras(roots)
             end
             textureSnapshots[guid] = texSnap
         end
+        return auras
     end
 
     -- Detect newly appeared auras and start timers for them
@@ -1158,13 +1176,12 @@ local function buildAuras(roots)
         -- 目标是玩家自己：精确路径（GetPlayerBuffTimeLeft）已覆盖，
         -- 跳过估算学习防止 start=GetTime() 污染，仅刷新快照供 diff
         if unit and UnitIsUnit(unit, "player") then
-            SeedSnapshot(guid, unit)
-            return
+            return SeedSnapshot(guid, unit)
         end
 
         -- === SpellId-based detection (GetUnitField available) ===
+        local auras = auraFields(guid)
         do
-            local auras = auraFields(guid)
             if auras then
                 local recovering=auraSnapshots[guid]==false
                 local oldSnap = auraSnapshots[guid] or {}
@@ -1242,6 +1259,7 @@ local function buildAuras(roots)
             end
             textureSnapshots[guid] = newTexSnap
         end
+        return auras
     end
 
     -------------------------------------------------------------------
@@ -1504,48 +1522,27 @@ local function buildAuras(roots)
     -- Update functions
     -------------------------------------------------------------------
 
-    local function UpdateBuffs(data, anchor, anchorPoint, relPoint, xOff, yOff, growRight, showTimer, iconSize, iconSpacing, perRow, timerStyle, timerFontSize)
+    local function UpdateBuffs(data, anchor, anchorPoint, relPoint, xOff, yOff, growRight, showTimer, iconSize, iconSpacing, perRow, timerStyle, timerFontSize, sample)
         local hud=data.buffHUD
         if hud then
             iconSize,iconSpacing,perRow=iconSize*hud.scale,hud.gap or iconSpacing,hud.per or perRow
             xOff,yOff=xOff+hud.x,yOff+hud.y
         end
         local visible = 0
-        local guid = nil
-        local texToSpell = {}
         timerStyle = timerStyle or "White + Red"
         timerFontSize = timerFontSize or 12
-
-        -- Build texture-to-spellId map if we need timers
-        if showTimer then
-            if data.unit == "player" then
-                local g = DFUI_Libs.libunitscan:Guid("player")
-                guid = g
-            elseif data.unit == "target" then
-                local g = DFUI_Libs.libunitscan:Guid("target")
-                guid = g
-            elseif data.unit == "pet" then
-                local g = DFUI_Libs.libunitscan:Guid("pet")
-                guid = g
-            elseif string.find(data.unit, "party") then
-                local g = DFUI_Libs.libunitscan:Guid(data.unit)
-                guid = g
-            end
-            if guid then
-                texToSpell = BuildTexToSpellMap(guid)
-            end
-        end
-
+        local guid,texToSpell=timerMap(data.unit,showTimer,sample)
         local seen=showTimer and {}
         local alerts=DFUI.SkillAlerts
         local team=partyIndex[data.unit] and alerts and alerts.teamRules and {}
         for i = 1, 16 do
             local texture = UnitBuff(data.unit, i)
             local rule=team and alerts:TeamRule(data.unit,i,texture)
+            if sample and sample.revision~=targetRevision then return end
             if texture and not (rule and rule.hidden) then
                 if rule then team[i]=rule end
                 local key=showTimer and NormalizeTexture(texture)
-                local id=key and texToSpell[key]
+                local id=key and texToSpell and texToSpell[key]
                 local other=seen and seen[key]
                 if other then
                     other.timerStart,other.timerDuration=nil,nil
@@ -1559,6 +1556,7 @@ local function buildAuras(roots)
                 end
                 data.buffs[i].timerSpell=id
                 data.buffs[i].icon:SetTexture(texture)
+                if sample and sample.revision~=targetRevision then return end
                 data.buffs[i]:SetWidth(iconSize)
                 data.buffs[i]:SetHeight(iconSize)
                 data.buffs[i].buffTimerSize = timerFontSize
@@ -1679,7 +1677,7 @@ local function buildAuras(roots)
         return visible
     end
 
-    local function UpdateDebuffs(data, anchor, anchorPoint, relPoint, xOff, yOff, growRight, extraRowOffset, showTimer, iconSize, iconSpacing, perRow, timerStyle, timerFontSize, showSpiral)
+    local function UpdateDebuffs(data, anchor, anchorPoint, relPoint, xOff, yOff, growRight, extraRowOffset, showTimer, iconSize, iconSpacing, perRow, timerStyle, timerFontSize, showSpiral, sample)
         local hud=data.debuffHUD
         if hud then
             iconSize,iconSpacing,perRow=iconSize*hud.scale,hud.gap or iconSpacing,hud.per or perRow
@@ -1690,32 +1688,11 @@ local function buildAuras(roots)
         timerStyle = timerStyle or "White + Red"
         timerFontSize = timerFontSize or 12
 
-        local guid = nil
-        local texToSpell = {}
-
-        -- Build texture-to-spellId map for debuff timers too
-        if showTimer then
-            if data.unit == "player" then
-                local g = DFUI_Libs.libunitscan:Guid("player")
-                guid = g
-            elseif data.unit == "target" then
-                local g = DFUI_Libs.libunitscan:Guid("target")
-                guid = g
-            elseif data.unit == "pet" then
-                local g = DFUI_Libs.libunitscan:Guid("pet")
-                guid = g
-            elseif string.find(data.unit, "party") then
-                local g = DFUI_Libs.libunitscan:Guid(data.unit)
-                guid = g
-            end
-            if guid then
-                texToSpell = BuildTexToSpellMap(guid)
-            end
-        end
-
+        local guid,texToSpell=timerMap(data.unit,showTimer,sample)
         local rows=libdebuff:Snapshot(data.unit,DFUI_Libs.libunitscan:Guid(data.unit))
         for i = 1, 16 do
             local texture, stacks, debuffType, debuffName, observed, _, ambiguous = libdebuff:Slot(data.unit,i,rows)
+            if sample and sample.revision~=targetRevision then return end
             local btn=data.debuffs[i]
             if texture then
                 -- The same slot and texture may represent a different effect.
@@ -1724,6 +1701,7 @@ local function buildAuras(roots)
                 end
                 btn.debuffName=debuffName
                 data.debuffs[i].icon:SetTexture(texture)
+                if sample and sample.revision~=targetRevision then return end
                 data.debuffs[i]:SetWidth(iconSize)
                 data.debuffs[i]:SetHeight(iconSize)
                 -- debuff type border color
@@ -1935,14 +1913,21 @@ local function buildAuras(roots)
         end
     end
 
-    local function UpdateTargetAuras(rosterOnly)
+    local function UpdateTargetAuras(rosterOnly, sampleGuid, capture)
+        -- A synchronous widget hook may already have painted a newer target.
+        -- Roster checks that do not redraw must not cancel an in-flight row.
+        local revision=targetRevision
+        local fields=sampleGuid and capture(sampleGuid,"target")
         local data=unitData.target
         syncTargetAuraScale(data.container)
         local exists,guid=DFUI_Libs.libunitscan.UnitExists("target")
         if exists and (rosterOnly or data.offline or not UnitIsConnected("target")) then
             local unit=DFUI.ResolveToTrueUnit("target")
             if unit and unit~="player" and unit~="pet" and not UnitIsConnected(unit) then
-                if not data.offline then resetBinding(data,true) end
+                if not data.offline then
+                    targetRevision=targetRevision+1
+                    resetBinding(data,true)
+                end
                 data.offline=true
                 libdebuff.targetTimerChanged=nil
                 HideBlizzardTargetAuras()
@@ -1953,6 +1938,9 @@ local function buildAuras(roots)
             data.offline=nil
             if exists then libdebuff:Snapshot("target",guid,true,true) end
         elseif rosterOnly then return end
+        if revision~=targetRevision then return end
+        targetRevision=targetRevision+1
+        revision=targetRevision
         libdebuff.targetTimerChanged=nil
         local showBuffs = layout("targetBuffs")
         local showDebuffs = layout("targetDebuffs")
@@ -1967,17 +1955,22 @@ local function buildAuras(roots)
         local pr = GetAurasPerRow("target")
         local tStyle = GetTimerStyle("target")
         local tSize = GetTimerFontSize("target")
+        local sample
+        if guid and (showBuffs and showBuffTimer or showDebuffs and showDebuffTimer~=false) then
+            sample={guid=guid,revision=revision,fields=guid==sampleGuid and fields}
+        end
 
         if showBuffs then
-            UpdateBuffs(unitData.target, targetAnchor, "TOPRIGHT", "TOPRIGHT", 0, -(DFUI.targetCastSpace or 0), growRight, showBuffTimer, sz, sp, pr, tStyle, tSize)
+            UpdateBuffs(unitData.target, targetAnchor, "TOPRIGHT", "TOPRIGHT", 0, -(DFUI.targetCastSpace or 0), growRight, showBuffTimer, sz, sp, pr, tStyle, tSize, sample)
         else
             for i = 1, 16 do unitData.target.buffs[i]:Hide() end
         end
 
+        if revision~=targetRevision then return end
         local buffRows = showBuffs and CountVisibleBuffRows(unitData.target, pr) or 0
 
         if showDebuffs then
-            UpdateDebuffs(unitData.target, targetAnchor, "TOPRIGHT", "TOPRIGHT", 0, -(DFUI.targetCastSpace or 0) - DebuffOffset(buffRows, sz, sp, unitData.target), growRight, 0, showDebuffTimer, sz, sp, pr, tStyle, tSize, showSpiral)
+            UpdateDebuffs(unitData.target, targetAnchor, "TOPRIGHT", "TOPRIGHT", 0, -(DFUI.targetCastSpace or 0) - DebuffOffset(buffRows, sz, sp, unitData.target), growRight, 0, showDebuffTimer, sz, sp, pr, tStyle, tSize, showSpiral, sample)
         else
             for i = 1, 16 do unitData.target.debuffs[i]:Hide() end
         end
@@ -2590,6 +2583,7 @@ local function buildAuras(roots)
             partyCleared=nil
             pendingLearn=nil
             auraDurations,auraSnapshots,textureSnapshots={},{},{}
+            targetRevision=targetRevision+1
             resetBinding(unitData.target,true)
             resetBinding(unitData.player,true)
             resetBinding(unitData.pet,true)
@@ -2605,8 +2599,7 @@ local function buildAuras(roots)
                 UpdatePlayerAuras()
             elseif arg1 == "target" then
                 local g = DFUI_Libs.libunitscan:Guid("target")
-                if g then SnapshotAndDetectNewAuras(g, "target") end
-                UpdateTargetAuras()
+                UpdateTargetAuras(false,g,SnapshotAndDetectNewAuras)
             elseif arg1 == "pet" then
                 local g = DFUI_Libs.libunitscan:Guid("pet")
                 if g then SnapshotAndDetectNewAuras(g, "pet") end
@@ -2649,10 +2642,8 @@ local function buildAuras(roots)
             end
             if arg1 and arg1~="target" and UnitIsUnit(arg1,"target") then
                 local g,shared=syncAlias(libdebuff,"target",arg1)
-                if g and g~=scanned and (not shared or not partyIndex[arg1] and arg1~="pet") then
-                    SnapshotAndDetectNewAuras(g,"target")
-                end
-                UpdateTargetAuras()
+                local detect=g and g~=scanned and (not shared or not partyIndex[arg1] and arg1~="pet")
+                UpdateTargetAuras(false,detect and g,SnapshotAndDetectNewAuras)
             end
         elseif event == "PLAYER_AURAS_CHANGED" then
             local selected=UnitIsUnit("target","player")
@@ -2670,8 +2661,7 @@ local function buildAuras(roots)
             -- 新目标同一格可能是同图标的光环，增益和减益的计时都不能沿用
             unitData.target.offline=nil
             resetBinding(unitData.target)
-            if g then SeedSnapshot(g, "target") end
-            UpdateTargetAuras()
+            UpdateTargetAuras(false,g,SeedSnapshot)
         elseif event == "PLAYER_ENTERING_WORLD" or event == "PARTY_MEMBERS_CHANGED" then
             local entering = event == "PLAYER_ENTERING_WORLD"
             if entering then
@@ -2803,6 +2793,20 @@ local function buildAuras(roots)
         if btn.count:IsShown() then btn.count:Hide() end
     end
 
+    local function BB_DrawDuration(label, timeLeft, style, fontSize)
+        DFUI.Typography.CombatFont(label, DFUI.Typography.face, fontSize)
+        if label.timerStyle~=style then
+            ApplyTimerColor(label,style)
+            label.timerStyle=style
+        end
+        local text=FormatTime(timeLeft,style)
+        if label.timerText~=text then
+            label:SetText(text)
+            label.timerText=text
+        end
+        if not label:IsShown() then label:Show() end
+    end
+
     local function BB_UpdateDuration(btn, timeLeft)
         if btn.buffIndex and btn.buffIndex >= 0 then
             if btn.isPermanent then
@@ -2815,10 +2819,7 @@ local function buildAuras(roots)
                 local style = BB_GetSetting("buffBarTimerStyle") or "White + Red"
                 local fontSize = BB_GetSetting("buffBarTimerFontSize") or 10
                 if btn.buffFilter == "HELPFUL" then fontSize = DFUI.Typography.BuffTimerSize(fontSize, timeLeft) end
-                DFUI.Typography.CombatFont(btn.duration, DFUI.Typography.face, fontSize)
-                ApplyTimerColor(btn.duration, style)
-                btn.duration:SetText(FormatTime(timeLeft, style))
-                btn.duration:Show()
+                BB_DrawDuration(btn.duration,timeLeft,style,fontSize)
                 -- Spiral only for debuffs (HARMFUL), not buffs
                 if btn.buffFilter == "HARMFUL" then
                     local showSpiral = BB_GetSetting("buffBarShowSpiral")
@@ -2865,6 +2866,7 @@ local function buildAuras(roots)
         if changed then btn.icon:SetTexture(aura.texture) end
         if not btn:IsShown() then btn:Show() end
         if changed then
+            btn.duration.timerText,btn.duration.timerStyle=nil,nil
             btn.cdTotalDur = nil
             if GameTooltip:IsOwned(btn) then
                 GameTooltip:SetPlayerBuff(btn.buffIndex)
@@ -2909,10 +2911,7 @@ local function buildAuras(roots)
         if timeLeft > 0 then
             local style = BB_GetSetting("buffBarTimerStyle") or "White + Red"
             local fontSize = BB_GetSetting("buffBarTimerFontSize") or 10
-            DFUI.Typography.CombatFont(btn.duration, DFUI.Typography.face, fontSize)
-            ApplyTimerColor(btn.duration, style)
-            btn.duration:SetText(FormatTime(timeLeft, style))
-            btn.duration:Show()
+            BB_DrawDuration(btn.duration,timeLeft,style,fontSize)
         else
             btn.duration:Hide()
         end

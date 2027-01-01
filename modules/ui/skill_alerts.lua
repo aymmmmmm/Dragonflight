@@ -127,21 +127,11 @@ local function inventory(catalog,wanted)
     return found,list
 end
 local function spellBook()
-    local seen,list={},{}
-    local tabs=GetNumSpellTabs() or 0
-    for tab=1,tabs do
-        local _,_,start,count=GetSpellTabInfo(tab)
-        if start and count then
-            for slot=start+1,start+count do
-                local name=GetSpellName(slot,BOOKTYPE_SPELL)
-                local passive=IsSpellPassive and IsSpellPassive(slot,BOOKTYPE_SPELL)
-                if name and not seen[name] and (not passive or passive==0) then
-                    seen[name]=true
-                    local best=DFUI_Libs.libspell:GetSpellIndex(name) or slot
-                    table.insert(list,{kind="spell",name=name,icon=GetSpellTexture(best,BOOKTYPE_SPELL),general=tab==1 and tabs>1})
-                end
-            end
-        end
+    local list=DFUI_Libs.libspell:ActiveSpells()
+    for _,spell in ipairs(list) do
+        spell.kind="spell"
+        spell.icon=GetSpellTexture(spell.slot,BOOKTYPE_SPELL)
+        spell.slot=nil
     end
     return list
 end

@@ -236,8 +236,8 @@ DFUI:NewMod("ItemCompare",5,function()
             if active and active.source==t then active.checkSource=true end
         end
         HookScript(t,"OnHide",reset)
-        DFUI.Tweaks:Before(t,"SetOwner",function() sources[t]=nil end)
-        DFUI.Tweaks:Before(t,"ClearLines",function() sources[t]=nil end)
+        DFUI.Tweaks:Before(t,"SetOwner",reset)
+        DFUI.Tweaks:Before(t,"ClearLines",reset)
         if atlas then
             DFUI.Tweaks:After(t,"SetHyperlink",function(tip,link) C:Capture(tip,link) end)
         end
@@ -350,7 +350,15 @@ DFUI:NewMod("ItemCompare",5,function()
     checker:SetScript("OnUpdate",function()
         if active and active.checkSource then
             active.checkSource=nil
-            if not active.source:IsVisible() then clear() end
+            -- Reused tips can change owner or item without ever hiding. A
+            -- same-frame bag refill of the same link keeps the cached plan.
+            local t=active.source
+            local data=sources[t]
+            if not t:IsVisible() then clear()
+            elseif not data or data.item~=active.item or data.title~=active.title
+                or (data.self and not IsShiftKeyDown()) then
+                checker.elapsed=.1
+            end
         end
         checker.elapsed=(checker.elapsed or 0)+arg1
         if checker.elapsed<.1 then return end

@@ -161,8 +161,19 @@ local sheep={spell_nature_polymorph=true,spell_nature_polymorph_cow=true,spell_m
 local dots={spell_shadow_abominationexplosion=true,spell_fire_immolation=true,spell_shadow_requiem=true,
     spell_shadow_curseofsargeras=true,spell_shadow_auraofdarkness=true}
 local hot={spell_nature_rejuvenation=true,spell_nature_resistnature=true}
-local shield={spell_holy_powerwordshield=true}
-local renew={spell_holy_renew=true}
+local function priestBuffs(unit,set)
+    if not UnitBuff or not unit then return end
+    local total,shield,renew=0,0,0
+    for i=1,32 do
+        local path=UnitBuff(unit,i)
+        if not path then break end
+        local key=icon(path)
+        if set[key] then total=total+1 end
+        if key=="spell_holy_powerwordshield" then shield=shield+1 end
+        if key=="spell_holy_renew" then renew=renew+1 end
+    end
+    return total,shield,renew
+end
 local mark={ability_hunter_snipershot=true}
 -- Some blessings and seals share artwork. Use the actual localized aura
 -- name instead of guessing from its icon. A missing tooltip means unknown.
@@ -236,9 +247,7 @@ function H:Update(ev,unit)
         if changed then a[4]=count(enemy,UnitDebuff,control) end
     elseif c=="PRIEST" then
         if aura or changed then
-            a[1]=count(friend,UnitBuff,self.buffs)
-            a[2]=count(friend,UnitBuff,shield)
-            a[3]=count(friend,UnitBuff,renew)
+            a[1],a[2],a[3]=priestBuffs(friend,self.buffs)
         end
     elseif c=="SHAMAN" then
         if aura then a[1]=count("player",UnitBuff,self.buffs) end
