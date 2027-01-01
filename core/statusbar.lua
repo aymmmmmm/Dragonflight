@@ -4,6 +4,26 @@ setfenv(1, DFUI:GetEnv())
 -- (血条都存在各模块 NewMod 闭包内的 local Setup 表里, 外部拿不到)
 DFUI.predictBars = DFUI.predictBars or {}
 
+-- These callbacks can run before either bar is created. Resolve the two
+-- live widgets on each settings change, independent of their unit lifecycle.
+function DFUI.BindBarEffects(callbacks, setup)
+    local function color(method,v)
+        local hp,mp=setup.healthBar,setup.manaBar
+        if hp then hp[method](hp,v[1],v[2],v[3],1) end
+        if mp then mp[method](mp,v[1],v[2],v[3],1) end
+    end
+    callbacks.cutoutColor=function(v) color("SetCutoutColor",v) end
+    callbacks.pulseColor=function(v) color("SetPulseColor",v) end
+    callbacks.enablePulse=function(v)
+        if setup.healthBar then setup.healthBar:SetPulseAnimation(v) end
+        if setup.manaBar then setup.manaBar:SetPulseAnimation(v) end
+    end
+    callbacks.enableCutout=function(v)
+        if setup.healthBar then setup.healthBar:SetCutoutAnimation(v) end
+        if setup.manaBar then setup.manaBar:SetCutoutAnimation(v) end
+    end
+end
+
 local animations = setmetatable({}, { __mode = "k" })
 local pulses = setmetatable({}, { __mode = "k" })
 local cutouts = setmetatable({}, { __mode = "k" })

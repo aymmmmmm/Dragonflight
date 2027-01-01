@@ -160,11 +160,14 @@ DFUI:NewMod("Ui", 5, function()
                 local hp = UnitHealth("player")
                 if hp then return hp / maxHP * 100 end
             end
+            local function hideWarning()
+                if frame:IsShown() then frame:Hide() end
+                if frame.pulseTime~=0 then frame.pulseTime=0 end
+                if DFUI.activeScripts["LowHpWarnScript"] then DFUI.activeScripts["LowHpWarnScript"]=false end
+            end
             local function reset()
                 healthCheckFrame.minimum, healthCheckFrame.tick = nil, nil
-                frame:Hide()
-                frame.pulseTime = 0
-                DFUI.activeScripts["LowHpWarnScript"] = false
+                hideWarning()
             end
             healthCheckFrame.reset = reset
             healthCheckFrame:SetScript("OnEvent", function()
@@ -191,8 +194,10 @@ DFUI:NewMod("Ui", 5, function()
                 end
             end)
             local updateFunc = function()
-                if this.died or (this.tick or 0) > GetTime() then return end
-                this.tick = GetTime() + 0.01
+                if this.died then return end
+                local now=GetTime()
+                if (this.tick or 0)>now then return end
+                this.tick=now+0.01
 
                 local healthPercent = percent()
                 if not healthPercent then reset() return end
@@ -202,8 +207,8 @@ DFUI:NewMod("Ui", 5, function()
                 end
                 local threshold = DFUI:GetTempDB("Ui", "lowHpThreshold")
                 if healthPercent <= threshold and threshold > 0 then
-                    DFUI.lowHpWarnFrame:Show()
-                    DFUI.activeScripts["LowHpWarnScript"] = true
+                    if not frame:IsShown() then frame:Show() end
+                    if not DFUI.activeScripts["LowHpWarnScript"] then DFUI.activeScripts["LowHpWarnScript"]=true end
 
                     -- calculate alpha
                     -- at threshold: alpha = 0.1, at 0% hp: alpha = 1.0
@@ -216,17 +221,17 @@ DFUI:NewMod("Ui", 5, function()
                     local pulseSpeed = 1 + (7 * alphaMultiplier)
 
                     -- update pulse time
-                    DFUI.lowHpWarnFrame.pulseTime = DFUI.lowHpWarnFrame.pulseTime + (arg1 * pulseSpeed)
+                    frame.pulseTime = frame.pulseTime + (arg1 * pulseSpeed)
 
                     -- calculate pulse factor using sine wave
-                    local pulseFactor = (sin(DFUI.lowHpWarnFrame.pulseTime) + 1) / 2 -- normalized to 0-1
+                    local pulseFactor = (sin(frame.pulseTime) + 1) / 2 -- normalized to 0-1
 
                     -- apply pulsing to alpha
                     local finalAlpha = baseAlpha * (0.3 + 0.7 * pulseFactor) -- pulse between 30% and 100% of base alpha
 
                     -- update
                     for i = 1, 4 do
-                        local texture = DFUI.lowHpWarnFrame.textures[i]
+                        local texture = frame.textures[i]
                         if i == 1 then
                             texture:SetGradientAlpha("VERTICAL", 1, 0, 0, 0, 1, 0, 0, 0.7 * finalAlpha)
                         elseif i == 2 then
@@ -238,10 +243,7 @@ DFUI:NewMod("Ui", 5, function()
                         end
                     end
                 else
-                    DFUI.lowHpWarnFrame:Hide()
-                    -- reset pulse time
-                    DFUI.lowHpWarnFrame.pulseTime = 0
-                    DFUI.activeScripts["LowHpWarnScript"] = false
+                    hideWarning()
                 end
             end
 

@@ -245,23 +245,36 @@ local function makeWatch()
                 item.duration=math.max(seconds,self.duration(name) or 0)
             end
             item.expires,item.icon=aura.expires,aura.texture
-            local count=GetPlayerBuffApplications(aura.index) or 0
+            -- Visible buttons already read stacks in this pass. A collapsed
+            -- buff can still be tracked, so sample it here if needed.
+            local count=aura.applications or GetPlayerBuffApplications(aura.index) or 0
             if count>1 then name=name.." ×"..count end
             text=seconds>=60 and string.format("%d:%02d",math.floor(seconds/60),math.mod(math.floor(seconds),60))
                 or string.format("%.1f",math.max(.1,seconds))
             r.fill:SetWidth(math.max(1,152*math.min(1,seconds/item.duration)))
-            r.fill:Show()
+            if not r.fill:IsShown() then r.fill:Show() end
         else
             item.expires=nil
-            r.fill:Hide()
+            if r.fill:IsShown() then r.fill:Hide() end
         end
-        r.icon:SetTexture(item.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
-        r:SetAlpha(aura and 1 or .6)
-        r.time:SetText(text)
-        local width=math.max(1,137-DFUI.MeasureWidth(text,r.time))
-        r.title:SetWidth(width)
-        r.title:SetText(DFUI.TruncateToWidth(name,width-1,r.title))
-        r:Show()
+        local icon=item.icon or "Interface\\Icons\\INV_Misc_QuestionMark"
+        if r.lastIcon~=icon then r.icon:SetTexture(icon) r.lastIcon=icon end
+        local alpha=aura and 1 or .6
+        if r.lastAlpha~=alpha then r:SetAlpha(alpha) r.lastAlpha=alpha end
+        local font,size,flags=r.time:GetFont()
+        if text~=r.lastTime or font~=r.timeFont or size~=r.timeSize or flags~=r.timeFlags then
+            r.time:SetText(text)
+            r.lastTime,r.timeFont,r.timeSize,r.timeFlags=text,font,size,flags
+            r.titleWidth=math.max(1,137-DFUI.MeasureWidth(text,r.time))
+        end
+        font,size,flags=r.title:GetFont()
+        if name~=r.lastName or r.titleWidth~=r.lastWidth or font~=r.nameFont or size~=r.nameSize or flags~=r.nameFlags then
+            if r.lastWidth~=r.titleWidth then r.title:SetWidth(r.titleWidth) end
+            r.title:SetText(DFUI.TruncateToWidth(name,r.titleWidth-1,r.title))
+            r.lastName,r.lastWidth=name,r.titleWidth
+            r.nameFont,r.nameSize,r.nameFlags=font,size,flags
+        end
+        if not r:IsShown() then r:Show() end
     end
     function watch:Update(frame)
         local db=DFUI.tempDB.Auras
@@ -291,7 +304,10 @@ local function makeWatch()
                 self:Paint(self.frame.rows[n],item)
             else item.expires=nil end
         end
-        for i=n+1,3 do self.frame.rows[i]:Hide() end
+        for i=n+1,3 do
+            local row=self.frame.rows[i]
+            if row:IsShown() then row:Hide() end
+        end
         if n==0 then self.frame:Hide() self.nextCheck=nil return end
         if n~=self.count or not self.nextCheck or GetTime()>=self.nextCheck then
             self.count,self.nextCheck=n,GetTime()+.25
@@ -1048,39 +1064,6 @@ local function buildAuras(roots)
 
     local TALENT_FIX_LABEL = GetLocale() == "zhCN" and "强化天赋" or "Talent bonus"
 
-    -- 遍历天赋树找到指定天赋，扫其 tooltip 描述抠出第 percentIndex 个"X%"
-    -- （当前等级描述完整排在"下一等级"之前，按序计数不会串到下一等级段）
-    local function GetTalentBonusPercent(talentName, percentIndex)
-        percentIndex = percentIndex or 1
-        for tab = 1, GetNumTalentTabs() do
-            for i = 1, GetNumTalents(tab) do
-                local tname, _, _, _, rank = GetTalentInfo(tab, i)
-                if tname == talentName then
-                    if not rank or rank <= 0 then return 0 end
-                    local scanner = DFUI_Libs and DFUI_Libs.libtipscan and DFUI_Libs.libtipscan:GetScanner("talent_fix")
-                    if not scanner then return 0 end
-                    scanner:SetTalent(tab, i)
-                    local seen = 0
-                    for line = 2, 10 do
-                        local text = scanner:GetLine(line)
-                        if text then
-                            local init = 1
-                            while true do
-                                local _, e, p = string.find(text, "(%d+)%%", init)
-                                if not p then break end
-                                seen = seen + 1
-                                if seen >= percentIndex then return tonumber(p) end
-                                init = e + 1
-                            end
-                        end
-                    end
-                    return 0
-                end
-            end
-        end
-        return 0
-    end
-
     -- 在已填充的 GameTooltip 末尾追加天赋换算行（须在 SetPlayerBuff/SetUnitBuff 之后调用）
     -- 全量换算：遍历所有行 × 所有 pattern × 行内多次命中（野性印记等多数值 buff）
     local function ApplyTooltipTalentFix()
@@ -1090,7 +1073,7 @@ local function buildAuras(roots)
         if not fix then return end
         local percent = 0
         for _, t in ipairs(fix.talents) do
-            percent = percent + GetTalentBonusPercent(t.name, t.percentIndex)
+            percent = percent + DFUI.GetTalentBonusPercent(t.name, t.percentIndex, "talent_fix")
         end
         if percent <= 0 then return end
         local parts = nil
@@ -2809,6 +2792,7 @@ local function buildAuras(roots)
     local function BB_UpdateCount(btn)
         if btn.buffIndex and btn.buffIndex >= 0 then
             local count = GetPlayerBuffApplications(btn.buffIndex)
+            btn.aura.applications=count
             if count > 1 then
                 if btn.lastApplications~=count then btn.count:SetText(count) end
                 btn.lastApplications=count
@@ -2983,7 +2967,7 @@ local function buildAuras(roots)
                 aura.knownPermanent, aura.name = IsPermanentPlayerBuff(index)
             end
             aura.permanent = untilCancelled == 1 or aura.knownPermanent
-            aura.timeLeft = timeLeft
+            aura.timeLeft, aura.applications = timeLeft, nil
             local long = frame.buffFilter == "HELPFUL" and
                 (aura.permanent or aura.timeLeft <= 0 or aura.timeLeft > BB_WARNING_TIME)
             if long then hideable = hideable + 1 end
@@ -3081,7 +3065,9 @@ local function buildAuras(roots)
         for i, btn in ipairs(frame.buttons) do BB_UpdateButton(btn, i<=slots and frame.visibleAuras[i] or nil) end
         if frame.toggle and BB_GetSetting("watchBars") then watch:Update(frame) end
         if frame.toggle then
-            if hideable > 0 or frame.collapsed then frame.toggle:Show() else frame.toggle:Hide() end
+            if hideable > 0 or frame.collapsed then
+                if not frame.toggle:IsShown() then frame.toggle:Show() end
+            elseif frame.toggle:IsShown() then frame.toggle:Hide() end
         end
     end
 

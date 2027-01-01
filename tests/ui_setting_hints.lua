@@ -65,6 +65,33 @@ for id,mode in pairs(S.hintModes) do
     W:Clear()
 end
 for mode,left in pairs(expected) do assert(left==0,mode) end
+do
+    local db,alerts=DFUI.tempDB.Auras,DFUI.SkillAlerts
+    local watched={watchBars=true,watchNames="Alpha|Beta|Gamma",buffBarShowBuffs=true,buffBarMode="Buff Bar"}
+    DFUI.tempDB.Auras=watched
+    DFUI.SkillAlerts={db={enabled=true},items={
+        {kind="buff",name="Alpha"},{kind="target",name="Beta"},{kind="buff",name="Beta",team=true},
+        {kind="buff",name="Gamma",hidden=true}}}
+    local function help(id)
+        local r=assert(S.entries[id],id)
+        GameTooltip.body=""
+        S:SettingTip(W.dashboard.links[1],r)
+        GameTooltip:Hide()
+        return GameTooltip.body
+    end
+    local body=help("Auras.watchBars")
+    contains(body,DFUI.L("技能提醒也在追踪"),"overlap")
+    contains(body,"Alpha","personal rule")
+    assert(not string.find(body,"Beta") and not string.find(body,"Gamma"))
+    DFUI.SkillAlerts.db.enabled=false
+    assert(not string.find(help("Auras.watchBars"),"Alpha"))
+    DFUI.tempDB.Auras,DFUI.SkillAlerts=db,alerts
+    contains(help("Meter.enabled"),DFUI.L("隐藏统计窗仍会记录战斗。关闭统计模块可停止记录。"),"meter")
+    contains(help("Ui.lowHpWarn"),DFUI.L("低血量红边与危急闪屏和声音可同时生效。"),"health")
+    local matches={}
+    for _,r in ipairs(S:Find(DFUI.L("连击点"))) do matches[r.id]=true end
+    assert(matches["ComboPoints.enabled"] and matches["full.nameplates.cpdisplay"],"combo point locations")
+end
 -- The same controls regain the inline notes of the classic pages.
 W:Open("玩家")
 W:Clear()

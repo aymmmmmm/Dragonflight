@@ -117,19 +117,6 @@ local function dfbar_fillOf(f)
     return "(无fill)"
 end
 
-local function dfbar_dumpErr(tag, list)
-    if type(list) ~= "table" then return end
-    local c = table.getn(list)
-    local from = c - 4
-    if from < 1 then from = 1 end
-    for i = from, c do
-        local e = list[i]
-        local t = e
-        if type(e) == "table" then t = e.msg or e.message or e.text or e.error or e[1] end
-        if t then dfbar_msg("  |cffff6666[" .. tag .. i .. "]|r " .. string.sub(tostring(t), 1, 220)) end
-    end
-end
-
 SLASH_DFBAR1 = "/dfbar"
 SlashCmdList["DFBAR"] = function()
     local function n2(v)
@@ -194,34 +181,6 @@ local function wm_msg(s) DEFAULT_CHAT_FRAME:AddMessage(s) end
 local function wm_num(v)
     if v == nil then return "?" end
     return tostring(math.floor(v + 0.5))
-end
-
-local function wm_dumpFrame(name)
-    local f = getglobal(name)
-    if not f then wm_msg("|cffff6666"..name.." = nil|r"); return end
-    wm_msg("|cffffcc00===== "..name.." =====|r shown="..tostring(f:IsShown())
-        .." level="..tostring(f.GetFrameLevel and f:GetFrameLevel()))
-    if not f.GetRegions then return end
-    local regs = { f:GetRegions() }
-    local n = table.getn(regs)
-    local texCount = 0
-    for i = 1, n do
-        local r = regs[i]
-        if r and r.GetObjectType and r:GetObjectType() == "Texture" then
-            texCount = texCount + 1
-            local layer, sub = r:GetDrawLayer()
-            local tex = r:GetTexture()
-            if not tex or tex == "" then tex = "|cff888888(纯色/无文件)|r" end
-            wm_msg("  |cff66ccff["..tostring(layer).."."..tostring(sub or 0).."]|r "
-                ..(r:GetName() or "(匿名)")
-                .."  "..wm_num(r:GetWidth()).."x"..wm_num(r:GetHeight())
-                .."  rect L"..wm_num(r:GetLeft()).." R"..wm_num(r:GetRight())
-                .." T"..wm_num(r:GetTop()).." B"..wm_num(r:GetBottom())
-                .."  a"..tostring(r.GetAlpha and r:GetAlpha()).." vis"..tostring(r.IsVisible and r:IsVisible()))
-            wm_msg("      tex="..tex)
-        end
-    end
-    wm_msg("  |cff888888共 "..texCount.." 个 Texture region|r")
 end
 
 -- 路径去掉公共前缀 Interface\WorldMap\，只留文件名/子路径，输出更短

@@ -433,6 +433,19 @@ local function glow(value)
     call(DFUI.healthCheckFrame,"OnUpdate",0)
     return DFUI.lowHpWarnFrame.textures[1].gradient[9]
 end
+case("低血量红框只在可见性变化时切换",function()
+    local f=DFUI.lowHpWarnFrame
+    local hide,show=f.Hide,f.Show
+    local hides,shows=0,0
+    glow(100)
+    f.Hide=function(self) hides=hides+1 hide(self) end
+    f.Show=function(self) shows=shows+1 show(self) end
+    for i=1,60 do glow(100) end
+    for i=1,4 do glow(20) end
+    glow(100)
+    f.Hide,f.Show=hide,show
+    assert(hides==1 and shows==1,"Hide="..hides.." Show="..shows)
+end)
 case("10 死亡或灵魂状态不显示低血量红框",function()
     DFUI:SetTempDB("Ui","lowHpThreshold",70)
     glow(30) assert(DFUI.lowHpWarnFrame:IsShown())

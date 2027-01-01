@@ -1491,29 +1491,7 @@ DFUI:NewDefaults("Character", {
 DFUI:NewMod("Character", 5, function()
     DFUI.KeepPanelOrder(CharacterFrame)
     -- 通用：隐藏框架所有暴雪背景纹理，保留图标/按钮相关
-    local function HideBlizzardTextures(frame)
-        if not frame then return end
-        local regions = {frame:GetRegions()}
-        for i = 1, table.getn(regions) do
-            local region = regions[i]
-            if region:GetObjectType() == "Texture" then
-                local name = region:GetName()
-                local texture = region:GetTexture()
-                local skip = false
-                if name then
-                    if string.find(name, "Icon") or string.find(name, "Portrait") or string.find(name, "Check") or string.find(name, "Highlight") then
-                        skip = true
-                    end
-                end
-                if texture and (string.find(texture, "Icon") or string.find(texture, "Portrait") or string.find(texture, "StatusBar")) then
-                    skip = true
-                end
-                if not skip then
-                    region:Hide()
-                end
-            end
-        end
-    end
+    local HideBlizzardTextures=DFUI.tools.HideBlizzardTextures
 
     -- 隐藏子框体上的暴雪纹理
     local frames = {PaperDollFrame, PetPaperDollFrame, SkillFrame, ReputationFrame, HonorFrame}

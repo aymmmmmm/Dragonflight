@@ -145,8 +145,11 @@ local function spellBook()
     end
     return list
 end
-local function auras(kind,now)
-    local found,list={},{}
+-- Catalogs list everything. Live events must still read every name to
+-- detect a second caster, but need details only for tracked effects.
+local function auras(kind,now,wanted)
+    local found,list={}
+    if not wanted then list={} end
     local target=kind=="target"
     local d=DFUI_Libs.libdebuff
     local rows
@@ -155,29 +158,31 @@ local function auras(kind,now)
         rows=d:Snapshot("target",DFUI_Libs.libunitscan:Guid("target"))
     end
     for i=1,32 do
-        local name,icon,count,left,total
+        local name,icon,count,left,total,index
         if target then
             local rank,dtype
             name,rank,icon,count,dtype,total,left=d:UnitDebuff("target",i,rows)
             if not icon then break end
         else
-            local index=GetPlayerBuff(i-1,kind=="buff" and "HELPFUL" or "HARMFUL")
+            index=GetPlayerBuff(i-1,kind=="buff" and "HELPFUL" or "HARMFUL")
             if not index or index<0 then break end
-            icon=GetPlayerBuffTexture(index)
-            count=GetPlayerBuffApplications(index)
-            left=GetPlayerBuffTimeLeft(index)
             A.scan:SetPlayerBuff(index)
             name=A.scan:GetLine(1)
         end
-        if name and name~="" then
+        if name and name~="" and (not wanted or wanted[name]) then
             if found[name] then
                 -- Two casters can apply the same effect. Do not assign either timer.
                 found[name].ends,found[name].count=nil,nil
             else
+                if not target then
+                    icon=GetPlayerBuffTexture(index)
+                    count=GetPlayerBuffApplications(index)
+                    left=GetPlayerBuffTimeLeft(index)
+                end
                 local src={name=name,icon=icon,kind=kind,count=count,total=total}
                 if left and left>0 then src.ends=now+left end
                 found[name]=src
-                table.insert(list,src)
+                if list then table.insert(list,src) end
             end
         end
     end
@@ -299,6 +304,7 @@ end
 function A:Mounted()
     return DFUI.Assist and DFUI.Assist.IsMounted and DFUI.Assist.IsMounted()
 end
+local auraKinds={"buff","debuff","target"}
 function A:Refresh(reason)
     if not self.running then return end
     local now,cache=GetTime(),self.cache
@@ -328,10 +334,10 @@ function A:Refresh(reason)
         local hostile=self:HasEnemy()
         if self.hostile~=hostile then self.hostile=hostile dirty=true end
     end
-    for _,kind in ipairs({"buff","debuff","target"}) do
+    for _,kind in ipairs(auraKinds) do
         if self.need[kind] and (not cache[kind] or (self.due[kind] and now>=self.due[kind]) or
             (kind=="target" and (target or reason=="target")) or (kind~="target" and player)) then
-            cache[kind]=auras(kind,now)
+            cache[kind]=auras(kind,now,self.wanted[kind])
         end
     end
     self.nextDue,self.ranged,self.due=nil,nil,{}
@@ -351,7 +357,8 @@ function A:Refresh(reason)
     for _,item in ipairs(self.items) do
         local old=self.states[item]
         local s={icon=item.icon}
-        if self:IsAura(item) then
+        local isAura=self:IsAura(item)
+        if isAura then
             if target and item.kind=="target" then old=nil self:Cancel(item) end
             auraState(s,item,cache,now,old)
             if item.gear and old and old.worn~=s.worn then self:Cancel(item) dirty=true end
@@ -375,7 +382,7 @@ function A:Refresh(reason)
             or s.valid~=old.valid or s.far~=old.far or s.unusable~=old.unusable or s.power~=old.power then dirty=true end
         if s.ends then
             schedule(s.ends)
-            if self:IsAura(item) then
+            if isAura then
                 self.due[item.kind]=math.min(self.due[item.kind] or s.ends,s.ends)
                 if not s.soon then schedule(s.ends-item.seconds) end
             elseif cache.warnAt[item] and not s.soon then schedule(s.ends-cache.warnAt[item])
@@ -430,7 +437,7 @@ function A:Reset(suspend)
         DFUI_Libs.libdebuff:Stop("SkillAlerts")
         return
     end
-    local wanted={ids={},worn={},slots={},count=0}
+    local wanted={ids={},worn={},slots={},count=0,buff={},debuff={},target={}}
     self.wanted=wanted
     for _,item in ipairs(self.db.items) do
         if not item.hidden and not item.team then
@@ -439,7 +446,9 @@ function A:Reset(suspend)
             local g=self.db.groups[item.group]
             if g.mount then self.need.mount=true end
             if (item.view or g.view)==7 then self.need.hostile=true end
-            if not self:IsAura(item) then
+            if self:IsAura(item) then
+                if item.name then wanted[item.kind][item.name]=true end
+            else
                 for _,rule in ipairs(item.rules) do
                     if rule.trigger=="soon" then self.cache.warnAt[item]=item.seconds or 5 end
                 end
@@ -454,6 +463,7 @@ function A:Reset(suspend)
             end
             if item.kind=="spell" and M.reactiveSpell(item.name,true) and not M.reactiveSpell(item.name) then
                 self.need.buff=true
+                wanted.buff[M.shadowTrance]=true
             end
         end
     end

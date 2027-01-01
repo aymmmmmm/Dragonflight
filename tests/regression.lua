@@ -1657,6 +1657,17 @@ do
             tick(cd.cdText)
             assert(cd.cdText:IsShown() and cd.cdText.text.text==label,"cooldown at "..t)
         end
+        do
+            local text=cd.cdText.text
+            local write,writes=text.SetText,0
+            text.SetText=function(self,v) writes=writes+1 write(self,v) end
+            expect(100.2,"3")
+            expect(100.4,"3")
+            text.SetText=write
+            assert(writes==0,"unchanged cooldown writes: "..writes)
+            text:SetText("external")
+            expect(100.6,"3")
+        end
         expect(101.5,"2")
         expect(102,"1")
         expect(102.5,"1")
@@ -2692,6 +2703,16 @@ do
         tick(bar)
         local bars=DFUIWatchBars
         assert(bars:IsShown() and bars.rows[1].time:GetText()=="1:30")
+        do
+            local read,reads=GetPlayerBuffApplications,0
+            GetPlayerBuffApplications=function(i)
+                if i==22 then reads=reads+1 return 2 end
+                return read(i)
+            end
+            bar.tick=0 tick(bar)
+            GetPlayerBuffApplications=read
+            assert(reads==1 and string.find(bars.rows[1].title:GetText(),"2"),"shared stack reads: "..reads)
+        end
         full=true now=100.3 tick(bar)
         assert(not bars:IsShown())
         full=false now=100.6 tick(bar)

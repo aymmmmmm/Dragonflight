@@ -143,6 +143,46 @@ case("startup frame scripts and font lookups",function()
     assert(font and calls==1,"expected one live locale lookup per font")
 end)
 
+case("shared panel textures and independent font lists",function()
+    local a,b=DFUI.tools.FontOptions(),DFUI.tools.FontOptions()
+    a[2]="custom"
+    assert(table.getn(b)==12 and b[2]=="Expressway" and b[6]=="Prototype")
+    local function texture(name,path)
+        return {GetObjectType=function() return "Texture" end, GetName=function() return name end,
+            GetTexture=function() return path end,Hide=function(self) self.hidden=true end}
+    end
+    local parts={texture("Border"),texture("ItemIcon"),texture("CharacterPortrait"),texture("CheckButton"),
+        texture("Highlight"),texture(nil,"StatusBar"),texture(nil,"Icons"),texture(nil,"Portrait")}
+    DFUI.tools.HideBlizzardTextures({GetRegions=function() return unpack(parts) end})
+    for i,f in ipairs(parts) do assert((f.hidden or false)==(i==1)) end
+end)
+case("shared talent parser keeps nested tooltip scans independent",function()
+    local tabs,talents,info=GetNumTalentTabs,GetNumTalents,GetTalentInfo
+    local scan=DFUI_Libs.libtipscan.GetScanner
+    local rank,scans=0,0
+    GetNumTalentTabs=function() return 1 end
+    GetNumTalents=function() return 1 end
+    GetTalentInfo=function() return "Sample",nil,nil,nil,rank end
+    function DFUI_Libs.libtipscan:GetScanner(key)
+        scans=scans+1
+        return {SetTalent=noop,GetLine=function(_,line)
+            if line~=2 then return end
+            if key=="talent_fix" then
+                assert(DFUI.GetTalentBonusPercent("Sample")==6)
+                return "12% / 25%"
+            end
+            assert(key=="dfui_talent_pct")
+            return "6%"
+        end}
+    end
+    local none=DFUI.GetTalentBonusPercent("Sample")
+    rank=1
+    local pct=DFUI.GetTalentBonusPercent("Sample",2,"talent_fix")
+    DFUI_Libs.libtipscan.GetScanner=scan
+    GetNumTalentTabs,GetNumTalents,GetTalentInfo=tabs,talents,info
+    assert(none==0 and pct==25 and scans==2)
+end)
+
 case("login commands respect earlier and later owners",function()
     local N=DFUI.Tweaks
     SLASH_PROBEOLD1="/ProbeOld"

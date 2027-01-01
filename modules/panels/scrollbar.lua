@@ -226,26 +226,6 @@ DFUI:NewMod("Scrollbar", 6, function()
     }
 
     -------------------------------------------------------
-    -- 箭头纹理偏移（只移动按钮内部纹理，不动按钮帧本身）
-    -------------------------------------------------------
-    local function NudgeArrowTextures(button, dx, dy)
-        if not button then return end
-        local textures = {
-            button:GetNormalTexture(),
-            button:GetPushedTexture(),
-            button:GetDisabledTexture(),
-            button:GetHighlightTexture(),
-        }
-        for _, tex in ipairs(textures) do
-            if tex then
-                tex:ClearAllPoints()
-                tex:SetPoint("TOPLEFT", button, "TOPLEFT", dx, dy)
-                tex:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", dx, dy)
-            end
-        end
-    end
-
-    -------------------------------------------------------
     -- 延迟应用
     -------------------------------------------------------
     local function ApplyAll()

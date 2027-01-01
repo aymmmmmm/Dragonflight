@@ -64,9 +64,6 @@ end
 local function alive(unit)
     return UnitExists(unit) and not UnitIsDeadOrGhost(unit)
 end
-local function hostile()
-    return alive("target") and UnitCanAttack("player","target")
-end
 local function percent(unit)
     local n,max=UnitHealth(unit),UnitHealthMax(unit)
     if n and max and max>0 and n>0 then return 100*n/max end
@@ -169,11 +166,11 @@ local renew={spell_holy_renew=true}
 local mark={ability_hunter_snipershot=true}
 -- Some blessings and seals share artwork. Use the actual localized aura
 -- name instead of guessing from its icon. A missing tooltip means unknown.
-local function family(unit,harmful,word)
+local function family(unit,harmful,word,other)
     if not unit then return end
     local read=harmful and UnitDebuff or UnitBuff
     if not read then return end
-    local tip,n=DFUI_Libs.libtipscan:GetScanner("classHint"),0
+    local tip,n,m=DFUI_Libs.libtipscan:GetScanner("classHint"),0,0
     for i=1,32 do
         if not read(unit,i) then break end
         tip:ClearLines()
@@ -181,8 +178,9 @@ local function family(unit,harmful,word)
         local name=tip:GetLine(1)
         if not name or name=="" then return end
         if matches(name,word) then n=n+1 end
+        if other and matches(name,other) then m=m+1 end
     end
-    return n
+    return n,m
 end
 local function buffs(c)
     local set={}
@@ -203,8 +201,9 @@ function H:Update(ev,unit)
     if string.find(ev,"^UNIT_") and unit~="player" and unit~="target" and unit~="pet" then return end
     local all=not self.frame:IsShown() or ev=="PLAYER_ENTERING_WORLD" or ev=="PLAYER_ALIVE" or ev=="PLAYER_UNGHOST"
     if ev=="PLAYER_ENTERING_WORLD" then self.repeatShot=nil end
-    local enemy=hostile() and "target" or nil
-    local friend=alive("target") and UnitCanAssist("player","target") and "target" or "player"
+    local live=alive("target")
+    local enemy=live and UnitCanAttack("player","target") and "target" or nil
+    local friend=live and UnitCanAssist("player","target") and "target" or "player"
     local target=all or ev=="PLAYER_TARGET_CHANGED" or self.enemy~=enemy or self.friend~=friend
     self.enemy,self.friend=enemy,friend
     local aura=all or ev=="PLAYER_AURAS_CHANGED" or ev=="UNIT_AURA" and unit=="player"
@@ -220,8 +219,7 @@ function H:Update(ev,unit)
         if self.slot and hp and hp<=20 then a[3]="≤20%" end
     elseif c=="PALADIN" then
         if aura then
-            a[1]=family("player",false,K.L("祝福"))
-            a[2]=family("player",false,K.L("圣印"))
+            a[1],a[2]=family("player",false,K.L("祝福"),K.L("圣印"))
         end
         if changed then a[4]=family(enemy,true,K.L("审判")) end
     elseif c=="HUNTER" then
@@ -268,7 +266,7 @@ function H:Update(ev,unit)
         self.frame:SetScript("OnUpdate",running and self.tick or nil)
     end
     self:Draw()
-    self.frame:Show()
+    if not self.frame:IsShown() then self.frame:Show() end
 end
 function H:Draw()
     for i,cell in ipairs(self.cells) do

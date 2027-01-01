@@ -1,19 +1,6 @@
 DFUI:NewDefaults("GUI-Dragonflight", {
     enabled = {true},
-    globalFont = {"BigNoodleTitling", "dropdown", {
-        "FRIZQT__.TTF",
-        "Expressway",
-        "Homespun",
-        "Hooge",
-        "Myriad-Pro",
-        "Prototype",
-        "PT-Sans-Narrow-Bold",
-        "PT-Sans-Narrow-Regular",
-        "RobotoMono",
-        "BigNoodleTitling",
-        "Continuum",
-        "DieDieDie"
-    }, nil, "主屏幕", 1, "界面字体，更换后需重载UI（预览：巨龙时代 Dragonflight 123）", nil, nil},
+    globalFont = {"BigNoodleTitling", "dropdown", DFUI.tools.FontOptions(), nil, "主屏幕", 1, "界面字体，更换后需重载UI（预览：巨龙时代 Dragonflight 123）", nil, nil},
     smallerFrame = {true, "checkbox", nil, nil, "主屏幕", 2, "更改主框架的缩放", nil, nil},
     sideView = {.3, "slider", {.1, .8, 0.1}, nil, "主屏幕", 3, "预览区背景不透明度", "", nil},
     homeMinMaxColor = {{1, .82, 0}, "colour", nil, nil, "主屏幕", 4, "更改关闭和最小化按钮的颜色", nil, nil},

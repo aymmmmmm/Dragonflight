@@ -13,6 +13,25 @@ local zone,level=0,10
 function GetCurrentMapContinent() return 1 end
 function GetCurrentMapZone() return zone end
 function UnitLevel() return level end
+do
+    local get,alert=GetZoneText,DFUI.Assist.Alert
+    local calls,name=0,({zhCN="贫瘠之地",enUS="The Barrens",zhTW="貧瘠之地",deDE="Brachland",
+        frFR="Les Tarides",esES="Los Baldíos",ruRU="Степи",koKR="불모의 땅"})[GetLocale()]
+    local events=DFUI.Assist.modules.safeZone.events
+    GetZoneText=function() return name end
+    DFUI.Assist.Alert=function() calls=calls+1 end
+    now,level=30,3
+    events.ZONE_CHANGED_NEW_AREA()
+    events.ZONE_CHANGED()
+    assert(calls==1,"localized warning count: "..calls)
+    for _,alias in ipairs({"Les Tarides (the Barrens)","Gilneas"}) do
+        now,name=now+15,alias
+        events.ZONE_CHANGED()
+    end
+    assert(calls==1,"map-only entry caused a warning")
+    GetZoneText,DFUI.Assist.Alert=get,alert
+    now,level=0,10
+end
 local function hover(name)
     map.areaName=name label:SetText(name)
     DFUI.ShowZoneLevels()

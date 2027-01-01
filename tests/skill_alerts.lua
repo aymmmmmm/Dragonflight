@@ -275,6 +275,32 @@ buff=nil eventAt("PLAYER_AURAS_CHANGED") eventAt("UNIT_AURA","player")
 assert(table.getn(sounds)==5)
 buff=now+180 eventAt("UNIT_AURA","player")
 assert(table.getn(sounds)==6)
+-- Both aura events are authoritative. Ignore untracked details, not name changes.
+do
+    local read,stack,tip,line=GetPlayerBuff,GetPlayerBuffApplications,A.scan.SetPlayerBuff,A.scan.GetLine
+    local slot,second,reads,count=nil,"Other",0,3
+    GetPlayerBuff=function(i,kind)
+        if i==1 and kind=="HELPFUL" then return 8 end
+        return read(i,kind)
+    end
+    function A.scan:SetPlayerBuff(i) slot=i end
+    function A.scan:GetLine() return slot==7 and "Aura" or second end
+    GetPlayerBuffApplications=function(i)
+        if i==8 then reads=reads+1 end
+        return count
+    end
+    eventAt("PLAYER_AURAS_CHANGED")
+    count=4
+    eventAt("UNIT_AURA","player")
+    assert(A.states[aura].count==4 and reads==0,"untracked stack reads: "..reads)
+    assert(table.getn(A:Sources("buff"))==2,"catalog omitted untracked buff")
+    second="Aura"
+    eventAt("UNIT_AURA","player")
+    assert(A.states[aura].present and not A.states[aura].ends and not A.states[aura].count)
+    GetPlayerBuff,GetPlayerBuffApplications,A.scan.SetPlayerBuff,A.scan.GetLine=read,stack,tip,line
+    eventAt("PLAYER_AURAS_CHANGED")
+    assert(A.states[aura].count==3 and A.states[aura].ends==buff and table.getn(sounds)==6)
+end
 local dot=A:Add({name="Dot",kind="target"},4)
 A:Rule(dot,1,"gain","bell") A:Rule(dot,2,"loss","note")
 target=1 eventAt("PLAYER_TARGET_CHANGED")

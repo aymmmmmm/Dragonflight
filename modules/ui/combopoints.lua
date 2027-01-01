@@ -61,15 +61,16 @@ DFUI:NewMod("ComboPoints", 1, function()
         if points == lastPoints then return end
         lastPoints = points
         for i = 1, 5 do
+            local f=frames[i]
             if points == 0 then
-                frames[i]:Hide()
+                if f:IsShown() then f:Hide() end
             else
-                frames[i]:Show()
+                if not f:IsShown() then f:Show() end
                 if i <= points then
-                    frames[i].full:Show()
-                    if gain and i>before and DFUI.Motion then DFUI.Motion.combo(frames[i]) end
-                else
-                    frames[i].full:Hide()
+                    if not f.full:IsShown() then f.full:Show() end
+                    if gain and i>before and DFUI.Motion then DFUI.Motion.combo(f) end
+                elseif f.full:IsShown() then
+                    f.full:Hide()
                 end
             end
         end

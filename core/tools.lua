@@ -86,6 +86,31 @@ function DFUI.HUDTextureReady(path)
     return ok
 end
 
+-- Preserve the stock icons, portraits, check marks and status bars in skinned panels.
+function DFUI.tools.HideBlizzardTextures(frame)
+    if not frame then return end
+    local regions = {frame:GetRegions()}
+    for i = 1, table.getn(regions) do
+        local region = regions[i]
+        if region:GetObjectType() == "Texture" then
+            local name = region:GetName()
+            local texture = region:GetTexture()
+            local skip = false
+            if name then
+                if string.find(name, "Icon") or string.find(name, "Portrait") or string.find(name, "Check") or string.find(name, "Highlight") then
+                    skip = true
+                end
+            end
+            if texture and (string.find(texture, "Icon") or string.find(texture, "Portrait") or string.find(texture, "StatusBar")) then
+                skip = true
+            end
+            if not skip then
+                region:Hide()
+            end
+        end
+    end
+end
+
 function HideFrameTextures(frame)
     local regions = {frame:GetRegions()}
     for _, region in ipairs(regions) do
@@ -425,6 +450,14 @@ local function resolvedFont(value, key)
     return value
 end
 
+-- Keep each dropdown independent, including legacy IDs used by saved profiles.
+function DFUI.tools.FontOptions()
+    return {
+        "FRIZQT__.TTF", "Expressway", "Homespun", "Hooge", "Myriad-Pro", "Prototype",
+        "PT-Sans-Narrow-Bold", "PT-Sans-Narrow-Regular", "RobotoMono", "BigNoodleTitling", "Continuum", "DieDieDie"
+    }
+end
+
 -- Two bundled files are byte-identical. Collapse only the menu, not old IDs.
 function DFUI.tools.FontChoice(value, key)
     if not textFonts[key] then return value end
@@ -506,7 +539,7 @@ end
 -- 当前等级描述完整排在"下一等级"之前, 按序计数不会串到下一等级段。
 -- 注: modules/unit/auras.lua 内有一份同逻辑的 local 实现(服务于 tooltip 换算), 那边在验证中未动;
 --     新代码一律走这里, 后续可把 auras 那份收敛过来。
-function DFUI.GetTalentBonusPercent(talentName, percentIndex)
+function DFUI.GetTalentBonusPercent(talentName, percentIndex, scannerName)
     percentIndex = percentIndex or 1
     for tab = 1, GetNumTalentTabs() do
         for i = 1, GetNumTalents(tab) do
@@ -514,7 +547,7 @@ function DFUI.GetTalentBonusPercent(talentName, percentIndex)
             if tname == talentName then
                 if not rank or rank <= 0 then return 0 end
                 local scanner = DFUI_Libs and DFUI_Libs.libtipscan
-                    and DFUI_Libs.libtipscan:GetScanner("dfui_talent_pct")
+                    and DFUI_Libs.libtipscan:GetScanner(scannerName or "dfui_talent_pct")
                 if not scanner then return 0 end
                 scanner:SetTalent(tab, i)
                 local seen = 0

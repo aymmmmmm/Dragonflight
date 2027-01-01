@@ -61,7 +61,7 @@ DFUI:NewDefaults("Bars", {
     pagingSwap = {true, "checkbox", nil, "pagingShow", "主动作条翻页", 37, "交换翻页按钮的锚点", "不勾选时放在右侧。", nil},
     pagingX = {15, "slider", {0, 150, 1}, "pagingShow", "主动作条翻页", 38, "调整翻页按钮的水平位置", "数值越大，离主动作条越远。", nil},
     pagingScale = {0.9, "slider", {0.7, 1.8, 0.1}, "pagingShow", "主动作条翻页", 39, "调整翻页按钮的缩放", nil, nil},
-    hotkeyFont = {"BigNoodleTitling", "dropdown", {"FRIZQT__.TTF", "Expressway", "Homespun", "Hooge", "Myriad-Pro", "Prototype", "PT-Sans-Narrow-Bold", "PT-Sans-Narrow-Regular", "RobotoMono", "BigNoodleTitling", "Continuum", "DieDieDie"}, nil, "文字设置", 40, "更改快捷键和宏的字体", nil, nil},
+    hotkeyFont = {"BigNoodleTitling", "dropdown", DFUI.tools.FontOptions(), nil, "文字设置", 40, "更改快捷键和宏的字体", nil, nil},
     hotkeyColour = {{1, 0.82, 0}, "colour", nil, "hotkeyShow", "文字设置", 41, "更改动作按钮上快捷键文字的颜色", nil, nil},
     hotkeyShow = {true, "checkbox", nil, nil, "文字设置", 42, "显示或隐藏动作按钮上的快捷键文字", nil, nil},
     hotkeyScale = {1.4, "slider", {0.5, 2, 0.1}, "hotkeyShow", "文字设置", 43, "调整动作按钮上快捷键文字的大小", nil, nil},

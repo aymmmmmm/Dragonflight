@@ -92,7 +92,14 @@ book=nil send("SPELLS_CHANGED") eq(3,nil)
 start("PALADIN")
 positive.player={"a","b"} negative={"c"}
 names={[1]=K.L("祝福"),[2]=K.L("圣印"),[11]=K.L("审判")}
-send("PLAYER_AURAS_CHANGED") send("UNIT_AURA","target") eq(1,1) eq(2,1) eq(4,1)
+do
+    local old,reads=UnitBuff,0
+    UnitBuff=function(u,i) reads=reads+1 return old(u,i) end
+    send("PLAYER_AURAS_CHANGED")
+    UnitBuff=old
+    assert(reads==3,"paladin buff reads: "..reads)
+end
+send("UNIT_AURA","target") eq(1,1) eq(2,1) eq(4,1)
 names[2]=nil send("UNIT_AURA","player") eq(2,nil)
 clock(3)
 start("HUNTER")

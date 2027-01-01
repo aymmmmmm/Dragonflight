@@ -1028,6 +1028,8 @@ task("小队转团队 小队用团框 团队模式","Raid.partyMode Raid.hidePar
 task("治疗预读 预估治疗","HealPredict.enabled Raid.prediction Raid.healDisplay")
 task("护盾条 护盾值","Shield.shieldShowBar Shield.shieldShowText")
 task("低血量 低血量报警 残血提示","Ui.lowHpWarn Ui.lowHpThreshold Assist.safeHealth")
+task("连击点 连击点显示","ComboPoints.enabled full.nameplates.cpdisplay ComboPoints.scale ComboPoints.color")
+task("重要增益 重要增益条","Auras.watchBars Auras.watchCombat Auras.watchKeep")
 
 for unit,key in pairs({["玩家"]="player",["自己"]="player",["目标"]="target",["小队"]="party",["队伍"]="party",["宠物"]="pet"}) do
     local prefix="Auras."..key
@@ -1151,7 +1153,7 @@ end
 
 -- Display translated quick searches while preserving task aliases and ranking.
 local topicAliases={}
-for _,key in ipairs({"血条大小","姓名板","光环","拾取","卖灰","装备对比","低血量","宏命令","目标施法条","冷却数字","诊断","接管","插件接管","冲突","插件冲突"}) do
+for _,key in ipairs({"血条大小","姓名板","光环","拾取","卖灰","装备对比","低血量","宏命令","目标施法条","冷却数字","连击点","重要增益条","诊断","接管","插件接管","冲突","插件冲突"}) do
     topicAliases[string.lower(L(key))]=key
 end
 local function topicQuery(query)
@@ -1688,6 +1690,26 @@ function S:RowHint(r,why,pending)
     return hint,passing
 end
 
+-- Compare the profile's quick picks with the character's enabled personal
+-- rules only when help is opened. Never change either list or its timers.
+local function watchOverlap()
+    local db,alerts=DFUI.tempDB.Auras,DFUI.SkillAlerts
+    if not db or not db.watchBars or not db.buffBarShowBuffs or db.buffBarMode~="Buff Bar"
+        or type(db.watchNames)~="string" or not alerts or not alerts.db or not alerts.db.enabled then return end
+    local overlap={}
+    for name in string.gfind(db.watchNames,"[^|]+") do
+        for _,item in ipairs(alerts.items) do
+            if item.kind=="buff" and item.name==name and not item.hidden and not item.team
+                and (not item.gear or alerts.states[item] and alerts.states[item].worn) then
+                table.insert(overlap,name)
+                break
+            end
+        end
+        if table.getn(overlap)==3 then break end
+    end
+    if overlap[1] then return L("技能提醒也在追踪").."  "..table.concat(overlap," / ").."  /dfalerts" end
+end
+
 local function settingBody(r,search)
     local lines={}
     if search and r.path then table.insert(lines,"|cffffd46b"..DFUI.LPath(r.path).."|r") end
@@ -1696,7 +1718,17 @@ local function settingBody(r,search)
         if reason and reason~="角色独立设置" then table.insert(lines,"|cffff9933"..DFUI.L(reason).."|r") end
         if detail then table.insert(lines,DFUI.L(detail)) end
     end
-    if r.id=="Meter.enabled" then table.insert(lines,"/dfmeter") end
+    if r.id=="Meter.enabled" then
+        table.insert(lines,L("隐藏统计窗仍会记录战斗。关闭统计模块可停止记录。"))
+        table.insert(lines,"/dfmeter")
+    elseif r.id=="Auras.watchBars" then
+        local overlap=watchOverlap()
+        if overlap then table.insert(lines,overlap) end
+    elseif r.id=="ComboPoints.enabled" or r.id=="full.nameplates.cpdisplay" then
+        table.insert(lines,L("独立连击点、姓名板和职业提示分别显示。"))
+    elseif r.id=="Ui.lowHpWarn" or r.id=="Assist.safeHealth" then
+        table.insert(lines,L("低血量红边与危急闪屏和声音可同时生效。"))
+    end
     if r.id=="GUI-Dragonflight.homeTimeColor" then table.insert(lines,L("在档案与诊断 → 关于查看时间颜色")) end
     local detail=r.note and r.note~=r.title and S:Detail(r) or ""
     if detail~="" then table.insert(lines,detail) end

@@ -10,10 +10,9 @@ local L, T = DFUI.Assist.L, DFUI.Typography
 ----------------------------------------------------------------------
 -- 区域推荐等级表（英文区域名，源自 Hardcore.lua HC_ZONE_LEVELS）
 ----------------------------------------------------------------------
--- 区域推荐等级表（中英双语 key，兼容中/英文客户端 GetZoneText）
+-- 地图和警报共用等级。地图别名、外部扩展和估算区域不能触发警报。
 local ZONE = {}
--- Also used by the world map, independently of the zone warning toggle.
-DFUI.ZoneLevels={}
+DFUI.ZoneLevels=ZONE
 do
     -- 5–10: localized map names. 11+: OCTO AreaTable variants (map only).
     local column=({zhTW=5,deDE=6,frFR=7,esES=8,ruRU=9,koKR=10})[GetLocale()]
@@ -90,12 +89,10 @@ do
     }
     for i = 1, table.getn(list) do
         local z = list[i]
-        local info = { min = z[3], max = z[4] }
-        ZONE[z[1]] = info
-        ZONE[z[2]] = info
-        DFUI.ZoneLevels[z[1]],DFUI.ZoneLevels[z[2]]=info,info
-        if column then DFUI.ZoneLevels[z[column]]=info end
-        for j=11,table.getn(z) do DFUI.ZoneLevels[z[j]]=info end
+        local info = { min=z[3], max=z[4], en=z[1], zh=z[2], localized=column and z[column] }
+        ZONE[info.en],ZONE[info.zh]=info,info
+        if info.localized then ZONE[info.localized]=info end
+        for j=11,table.getn(z) do ZONE[z[j]]=info end
     end
 end
 
@@ -290,7 +287,7 @@ local function CheckZone()
     lastZone = zone
 
     local info = ZONE[zone]
-    if not info then return end
+    if not info or (zone~=info.en and zone~=info.zh and zone~=info.localized) then return end
 
     local lvl = UnitLevel("player") or 0
     if lvl < info.min then

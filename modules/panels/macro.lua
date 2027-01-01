@@ -10,29 +10,7 @@ DFUI:NewMod("Macros", 5, function()
     local skinned = false
 
     -- 通用纹理隐藏：保留图标/头像/高亮
-    local function HideBlizzardTextures(frame)
-        if not frame then return end
-        local regions = {frame:GetRegions()}
-        for i = 1, table.getn(regions) do
-            local region = regions[i]
-            if region:GetObjectType() == "Texture" then
-                local name = region:GetName()
-                local texture = region:GetTexture()
-                local skip = false
-                if name then
-                    if string.find(name, "Icon") or string.find(name, "Portrait") or string.find(name, "Check") or string.find(name, "Highlight") then
-                        skip = true
-                    end
-                end
-                if texture and (string.find(texture, "Icon") or string.find(texture, "Portrait") or string.find(texture, "StatusBar")) then
-                    skip = true
-                end
-                if not skip then
-                    region:Hide()
-                end
-            end
-        end
-    end
+    local HideBlizzardTextures=DFUI.tools.HideBlizzardTextures
 
     -- SuperMacro can save an icon index where the Turtle client expects a filename.
     -- Resolve against the native icon list, not the spellbook-augmented popup list.

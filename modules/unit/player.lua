@@ -107,20 +107,7 @@ DFUI:NewDefaults("Player", {
     noPercent = {true, "checkbox", nil, "textShow", "文字", 9, "仅显示当前数值，不显示百分比", nil, nil},
     textColoringHealth = {false, "checkbox", nil, "textShow", "文字", 10, "根据生命值百分比从白色到红色着色文字", nil, nil},
     textColoringResource = {false, "checkbox", nil, "textShow", "文字", 11, "根据资源(法力/怒气/能量)百分比从白色到红色着色文字", nil, nil},
-    frameFont = {"BigNoodleTitling", "dropdown", {
-        "FRIZQT__.TTF",
-        "Expressway",
-        "Homespun",
-        "Hooge",
-        "Myriad-Pro",
-        "Prototype",
-        "PT-Sans-Narrow-Bold",
-        "PT-Sans-Narrow-Regular",
-        "RobotoMono",
-        "BigNoodleTitling",
-        "Continuum",
-        "DieDieDie"
-    }, nil, "文字", 12, "更改玩家框架使用的字体", nil, nil},
+    frameFont = {"BigNoodleTitling", "dropdown", DFUI.tools.FontOptions(), nil, "文字", 12, "更改玩家框架使用的字体", nil, nil},
     healthSize = {DFUI.Typography.unit.healthSize, "slider", {8, 20, 1}, "textShow", "文字", 13, "生命值文字字体大小", "文字放不下时自动缩小。百分比最大 11 号。", nil},
     manaSize = {DFUI.Typography.unit.manaSize, "slider", {8, 20, 1}, "textShow", "文字", 14, "法力值文字字体大小", "资源条较矮，超过 12 号时按 12 号显示。", nil},
     nameSize = {DFUI.Typography.unit.nameSize, "slider", {6, 16, 1}, nil, "文字", 15, "名字文字字体大小", nil, nil},
@@ -582,41 +569,7 @@ DFUI:NewMod("Player", 1, function()
         end
     end
 
-    callbacks.cutoutColor = function(value)
-        if Setup.healthBar then
-            Setup.healthBar:SetCutoutColor(value[1], value[2], value[3], 1)
-        end
-        if Setup.manaBar then
-            Setup.manaBar:SetCutoutColor(value[1], value[2], value[3], 1)
-        end
-    end
-
-    callbacks.pulseColor = function(value)
-        if Setup.healthBar then
-            Setup.healthBar:SetPulseColor(value[1], value[2], value[3], 1)
-        end
-        if Setup.manaBar then
-            Setup.manaBar:SetPulseColor(value[1], value[2], value[3], 1)
-        end
-    end
-
-    callbacks.enablePulse = function(value)
-        if Setup.healthBar then
-            Setup.healthBar:SetPulseAnimation(value)
-        end
-        if Setup.manaBar then
-            Setup.manaBar:SetPulseAnimation(value)
-        end
-    end
-
-    callbacks.enableCutout = function(value)
-        if Setup.healthBar then
-            Setup.healthBar:SetCutoutAnimation(value)
-        end
-        if Setup.manaBar then
-            Setup.manaBar:SetCutoutAnimation(value)
-        end
-    end
+    DFUI.BindBarEffects(callbacks,Setup)
 
     -- Share the bar's sample, including death before the first UNIT_HEALTH.
     -- Stock status events maintain the rest/combat effects between transitions.

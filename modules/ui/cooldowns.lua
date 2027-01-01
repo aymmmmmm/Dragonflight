@@ -57,6 +57,7 @@ end
 -- 只有姓名板的实时光环控件传入 plateIcon。预览及通用冷却文字可能被其他调用方改写。
 local function timerText(text,label,plateIcon)
     if plateIcon and plateIcon.timerText==label then return end
+    if not plateIcon and text.GetText and text:GetText()==label then return end
     text:SetText(label)
     if plateIcon then plateIcon.timerText=label end
 end
@@ -101,7 +102,7 @@ function P:Timer(text,remaining,c,iconSize,requestedSize,stackFontSize,cooldownD
     local r,g,b,a=rgb[1],rgb[2],rgb[3],c[key.."Alpha"] or 1
     if not plateIcon then
         text:SetTextColor(r,g,b,a)
-        text:SetText(label)
+        timerText(text,label)
         return
     end
     if plateIcon.timerR~=r or plateIcon.timerG~=g or plateIcon.timerB~=b or plateIcon.timerA~=a then
@@ -143,7 +144,7 @@ local function swipe(f,hide)
 end
 local function stop(f)
     swipe(f,false)
-    f:Hide()
+    if f:IsShown() then f:Hide() end
 end
 
 -- 颜色阈值：根据剩余时间着色
@@ -183,17 +184,15 @@ function P:OrdinaryTimer(text,left,db)
         text:SetFont(DFUI.Typography.face,db.fontSize,"OUTLINE")
         text.dfSize,text.dfFont=db.fontSize,nil
     end
-    text:SetText(FormatTime(left,db))
+    timerText(text,FormatTime(left,db))
     text:SetTextColor(GetColor(left))
 end
 
 DFUI:NewMod("Cooldowns", 5, function()
     local all={}
-    local function update(f,now)
+    local function update(f,now,full)
         local db=DFUI.tempDB.Cooldowns
         local cd=f.cooldown
-        local full=P:SharedTimerStyle()
-        now=now or GetTime()
         local finish=f.start and (f.start+f.duration)
         local left=finish and (finish-now)
         -- The module gate is evaluated when installing this hook, at login.
@@ -225,14 +224,14 @@ DFUI:NewMod("Cooldowns", 5, function()
         else
             f.tick=math.min(now+.1,finish-(math.ceil(left)-1))
         end
-        f:Show()
+        if not f:IsShown() then f:Show() end
     end
 
     local function tick()
         local now=GetTime()
         if this.tick and this.tick>now then return end
         if not this.cooldown:IsShown() then stop(this) return end
-        update(this,now)
+        update(this,now,P:SharedTimerStyle())
     end
     local function create(cd)
         local parent=cd:GetParent()
@@ -258,20 +257,22 @@ DFUI:NewMod("Cooldowns", 5, function()
             if f then f.start=nil stop(f) end
             return
         end
-        if not f and duration<=1.5 and not P:SharedTimerStyle() then return end
+        local shared=P:SharedTimerStyle()
+        if not f and duration<=1.5 and not shared then return end
         local kind=source(cd)
         local db=DFUI.tempDB.Cooldowns
-        local shared=P:SharedTimerStyle()
         if not f and (not db.showText or (shared and
             ((kind=="foreign" and not shared.foreignText) or (kind=="blizzard" and not shared.blizzardText)))) then return end
         -- The client can return an unsigned, wrapped millisecond timestamp.
-        if start>GetTime()+2147483.648 then start=start-4294967.296 end
+        local now=GetTime()
+        if start>now+2147483.648 then start=start-4294967.296 end
         f=f or create(cd)
         f.start,f.duration,f.kind,f.tick=start,duration,kind,nil
-        update(f)
+        update(f,now,shared)
     end)
     local function refresh()
-        for _,f in ipairs(all) do update(f) end
+        local now,shared=GetTime(),P:SharedTimerStyle()
+        for _,f in ipairs(all) do update(f,now,shared) end
     end
     P.refreshTimers=refresh
     DFUI:NewCallbacks("Cooldowns",{showText=refresh,fontSize=refresh,minDuration=refresh,lastSecondTenths=refresh,
