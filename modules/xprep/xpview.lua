@@ -235,11 +235,21 @@ local function estimate(bar,fs,tex,inset)
     fs:Show() tex:Show()
 end
 
+-- A calibrated count is still a forecast. The tag describes the XP per kill
+-- used by all three views, including the post-quest forecast.
+local function killText(s,kills,after)
+    if not kills then return "—" end
+    if s.tentative then return fmt(L.tagged,L.tentative,number(kills)) end
+    return fmt(after and L.more or L.kills,number(kills))
+end
+
 function XP.Header(s,eta)
     local h=s.caption
     put(h.progress,pct(s.value,s.cap))
     if s.rest>0 then put(h.bonus,L.rested.." "..pct(s.rest,s.cap)) end
-    put(h.mobs,number(s.kills))
+    local source=s.tentative and L.tentative or s.measured and L.measured
+    local mobs=s.kills and number(s.kills) or "—"
+    put(h.mobs,source and source.." "..mobs or mobs)
     put(h.eta,eta and eta>=60 and fmt("%.1fh",eta/60) or duration(eta))
 
     -- Center the estimates in the final two divisions when they fit.
@@ -248,6 +258,11 @@ function XP.Header(s,eta)
     local room=s.width-6-length(h.progress)-6
     local time=length(h.eta)+h.clockWidth+2.5
     local kills=length(h.mobs)+h.skullWidth+3
+    if source and room<6+time+8+kills then
+        -- Keep time and count legible on narrow bars. The panel retains the full source.
+        put(h.mobs,s.tentative and "≈"..mobs or mobs)
+        kills=length(h.mobs)+h.skullWidth+3
+    end
     local timeInset,killInset
     if math.max(time,kills)+7<=cell and room>=cell*2 then
         timeInset=(cell-time)/2+1
@@ -285,8 +300,9 @@ local function rule(p,y)
     backing(p,PAD,y,WIDTH-PAD*2,1,.68,.59,.42,.31)
 end
 local function entry(p,y,name,color,share)
-    label(p,PAD,y,14,T.soft,name,share and 112 or 170)
+    local title=label(p,PAD,y,14,T.soft,name,share and 112 or 170)
     local n=label(p,share and VALUE or RIGHT,y,14,color,nil,share and 151 or 155,true)
+    n.title=title
     if share then n.share=label(p,RIGHT,y,13,share,nil,56,true) end
     return n
 end
@@ -469,8 +485,9 @@ local function preview(s, q)
     elseif s.unknown>0 then
         put(q.result,s.ready>0 and fmt("≥ %.1f%%",math.floor((s.value+s.ready)*1000/cap)/10) or L.unknown)
     else
-        local mobs=XP.Kills(s.level,s.left-s.ready,s.rest)
-        put(q.result,"|cff66ff66"..pct(s.value+s.ready,cap).."|r  ·  "..fmt(L.more,number(mobs)))
+        local mobs=XP.Kills(s.level,s.left-s.ready,s.rest,s.modes,s.mult,s.measured)
+        local progress="|cff66ff66"..pct(s.value+s.ready,cap).."|r"
+        put(q.result,mobs and progress.."  ·  "..killText(s,mobs,true) or progress)
     end
 end
 
@@ -504,22 +521,40 @@ local function detail(s)
     put(p.current.share,pct(s.value,s.cap))
     put(p.left,number(s.left))
     put(p.left.share,pct(s.left,s.cap))
-    put(p.kills,fmt(L.kills,number(s.kills)))
+    local m=s.modes
+    put(p.reserve.title,m.exhausted and L.exhausted or L.reserve)
+    put(p.kills.title,m.war and (m.slow and L.both or L.outdoor) or (m.slow and L.slow or L.mobs))
+    put(p.kills,killText(s,s.kills))
     local bonus=s.rest<=0 and L.none or (s.rest>=s.left and L.through or L.partial)
-    if p.lvl~=s.level or p.bonus~=bonus then
-        p.lvl,p.bonus=s.level,bonus
+    local samples=s.samples and s.samples.count or 0
+    if p.lvl~=s.level or p.bonus~=bonus or p.normal~=s.normal or p.mult~=s.mult
+        or p.measured~=s.measured or p.samples~=samples or p.tentative~=s.tentative then
+        p.measured,p.samples,p.tentative=s.measured,samples,s.tentative
+        p.lvl,p.bonus,p.normal,p.mult=s.level,bonus,s.normal,s.mult
         put(p.level,fmt(L.level,s.level).." → "..fmt(L.level,s.level+1))
-        local each=number(s.normal)
-        if bonus==L.through then
-            each=each.." × 2 = |cff99d9ff"..number(2*s.normal).."|r"
+        local each=s.normal and tostring(s.normal)
+        if s.measured and each then
+            local total=s.measured.total
+            if s.measured.extra>0 then each=each.." → "..number(total) end
+            each=L.measured.." "..each.." ("..pct(total,XP.BaseKill(s.level))..")"
+            if bonus==L.through then bonus=fmt(L.through,s.level+1) end
+        elseif not each then
+            bonus=L.unknown
+        elseif bonus==L.through then
+            local total=s.normal*s.mult
+            local op=total==math.floor(total) and " = " or " ≈ "
+            each=each.." × "..s.mult..op.."|cff99d9ff"..number(total).."|r"
             bonus=fmt(L.through,s.level+1)
         elseif bonus==L.partial then
-            each=each.." / "..number(s.normal*2)
+            each=each.." / "..number(s.normal*s.mult)
         end
-        put(p.each,fmt(L.per,each))
+        if s.tentative then bonus=L.sampling.." "..samples.."/3" end
+        put(p.each,each and (s.measured and each or fmt(L.per,each)) or "—")
         put(p.coverage,bonus)
     end
-    put(p.earned,number(s.earned))
+    local net=XP.Net(s)
+    put(p.earned.title,(s.lost or 0)>0 and L.net or L.earned)
+    put(p.earned,net<0 and "-"..number(-net) or number(net))
 end
 
 function XP.Draw(s, clockOnly)

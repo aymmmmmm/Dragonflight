@@ -1,7 +1,7 @@
 DFUI:NewDefaults("Xprep", {
     enabled = { true },
     xprepDarkMode = {0, "slider", {0, 1, 0.1}, nil, "外观", 1, "调整深色模式强度", nil, nil},
-    xprepColor = {{1, 1, 1}, "colour", nil, nil, "外观", 2, "更改经验/声望颜色", "仅调整边框颜色。紫色表示当前经验，蓝色表示双倍储备。", nil},
+    xprepColor = {{1, 1, 1}, "colour", nil, nil, "外观", 2, "更改经验/声望颜色", "仅调整边框颜色。紫色表示当前经验，蓝色表示休息储备。", nil},
     bgAlpha = {0.5, "slider", {0, 1, 0.1}, nil, "外观", 3, "调整经验和声望条的背景透明度", nil, nil},
     showXpBar = {true, "checkbox", nil, nil, "经验条", 4, "显示或隐藏经验条", "60 级时自动隐藏。", nil},
     showXpText = {true, "checkbox", nil, "showXpBar", "经验条", 5, "显示或隐藏经验条上的经验文字", nil, nil},
@@ -169,6 +169,7 @@ DFUI:NewMod("Xprep", 1, function()
             local value,cap=UnitXP("player"),UnitXPMax("player")
             local playerLevel=tonumber(level) or UnitLevel("player")
             local previous,from,provisional=s.lastLevel,s.lastValue,s.provisional
+            s.slow=XP.modes.slow
             local valid=XP.Sample(s,playerLevel,value,cap,gained,settled)
             local capped=s.reported>=60
             if valid or capped then
@@ -189,13 +190,28 @@ DFUI:NewMod("Xprep", 1, function()
             if not show or not s.start then self.xpBar:Hide() end
             if not show or not valid or previous~=s.lastLevel then XP.StopGain(s) end
             if not valid then
+                XP.ClearPair(s)
                 s.schedule()
                 return
             end
 
             s.value,s.cap=value,cap
             s.left,s.rest=cap-value,math.max(0,GetXPExhaustion() or 0)
-            s.kills,s.normal=XP.Kills(s.level,s.left,s.rest)
+            if XP.modes.exhausted then s.rest=0 end
+            local mult=s.rest>0 and XP.RestMultiplier() or 1
+            if previous~=s.level or s.mult~=mult or s.modes~=XP.modes then
+                XP.ResetKills(s)
+            end
+            s.mult,s.modes=mult,XP.modes
+            if previous==s.level and from and value<from then
+                XP.ClearPair(s)
+                XP.StopGain(s)
+            end
+            if gained and not settled and previous==s.level and not provisional and value>from
+                and event=="PLAYER_XP_UPDATE" then
+                XP.RecordKill(s,value-from)
+            end
+            XP.Estimate(s)
             if previous~=s.lastLevel or (gained and s.count+s.unknown+s.todo+s.missing>0) then
                 s.invalidate()
             end
@@ -299,6 +315,7 @@ DFUI:NewMod("Xprep", 1, function()
             self:UpdateRepBar()
         end
 
+        XP.RefreshModes()
         Setup:Run()
 
         -- expose
@@ -309,6 +326,7 @@ DFUI:NewMod("Xprep", 1, function()
         local callbacks = {}
 
         callbacks.showXpBar = function()
+            if not Setup.xp.visible then XP.RefreshModes() end
             Setup:UpdateXPBar()
             Setup.xp.refreshText()
         end
@@ -430,12 +448,18 @@ DFUI:NewMod("Xprep", 1, function()
             end
         end
 
+        f:RegisterEvent("SPELLS_CHANGED")
         f:RegisterEvent("PLAYER_XP_UPDATE")
         f:RegisterEvent("PLAYER_LEVEL_UP")
         f:RegisterEvent("UPDATE_FACTION")
         f:RegisterEvent("UPDATE_EXHAUSTION")
         f:SetScript("OnEvent", function()
-            if event == "UPDATE_FACTION" then
+            if event == "SPELLS_CHANGED" then
+                if XP.RefreshModes() then
+                    Setup:UpdateXPBar()
+                    Setup.xp.invalidate()
+                end
+            elseif event == "UPDATE_FACTION" then
                 Setup:UpdateRepBar()
             elseif event == "CHAT_MSG_COMBAT_FACTION_CHANGE" then
                 TrackGain(arg1)

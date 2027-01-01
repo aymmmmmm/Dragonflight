@@ -12,8 +12,8 @@ function XP.Attach(setup)
     s.fighting=inCombat()
     local tick
     local function schedule()
-        local timed=s.visible and s.start and (s.open or (s.caption:IsShown() and s.earned>0))
-        local shouldRun=s.retry or (s.visible and (s.gainStart or timed or s.fade or (s.dirty and not s.fighting)))
+        local timed=s.visible and s.start and (s.open or (s.caption:IsShown() and XP.Net(s)>0))
+        local shouldRun=s.retry or (s.visible and (s.verify or s.gainStart or timed or s.fade or (s.dirty and not s.fighting)))
         if shouldRun and not s.running then
             s.running=true
             driver:SetScript("OnUpdate",tick)
@@ -67,6 +67,13 @@ function XP.Attach(setup)
                 if not MouseIsOver(s.bar) then s.leaveBar() end
             end
         end
+        if s.verify then
+            s.verify=s.verify-dt
+            if s.verify<=0 then
+                if XP.VerifyKill(s,true) then XP.Estimate(s) XP.Draw(s) end
+                schedule()
+            end
+        end
         if s.retry then
             s.retry=s.retry-dt
             if s.retry<=0 then
@@ -81,7 +88,7 @@ function XP.Attach(setup)
                 schedule()
             end
         end
-        if s.visible and (s.open or (s.caption:IsShown() and s.earned>0)) then
+        if s.visible and (s.open or (s.caption:IsShown() and XP.Net(s)>0)) then
             s.timer=(s.timer or 0)+dt
             if s.timer>=1 then
                 s.timer=0
@@ -158,6 +165,10 @@ function XP.Attach(setup)
     s.close=close
     driver:SetScript("OnEvent",function()
         if event=="QUEST_LOG_UPDATE" then s.invalidate()
+        elseif event=="CHAT_MSG_COMBAT_XP_GAIN" then
+            if XP.RecordKill(s,nil,arg1) then XP.Estimate(s) XP.Draw(s) end
+        elseif event=="PLAYER_TARGET_CHANGED" then
+            if s.pair then XP.ClearPair(s) schedule() end
         elseif event=="PLAYER_REGEN_DISABLED" then
             s.fighting=true
             if s.dirty then discardPrediction() end
@@ -169,6 +180,8 @@ function XP.Attach(setup)
             schedule()
         elseif event=="PLAYER_ENTERING_WORLD" then
             s.fighting=inCombat()
+            XP.ResetKills(s)
+            XP.RefreshModes()
             setup:UpdateXPBar(nil,true)
             s.invalidate()
             schedule()
@@ -176,6 +189,8 @@ function XP.Attach(setup)
     end)
     function s.watch(watch)
         if watch then
+            driver:RegisterEvent("CHAT_MSG_COMBAT_XP_GAIN")
+            driver:RegisterEvent("PLAYER_TARGET_CHANGED")
             driver:RegisterEvent("QUEST_LOG_UPDATE")
             driver:RegisterEvent("PLAYER_REGEN_DISABLED")
             driver:RegisterEvent("PLAYER_REGEN_ENABLED")
@@ -183,6 +198,7 @@ function XP.Attach(setup)
             s.fighting=inCombat()
             s.invalidate()
         else
+            XP.ResetKills(s)
             driver:UnregisterAllEvents()
             s.dirty,s.lookup=nil,nil
             s.ready,s.count,s.pending,s.todo,s.unknown,s.missing=0,0,0,0,0,0

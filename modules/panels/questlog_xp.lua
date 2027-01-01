@@ -76,7 +76,9 @@ local function resolve(index,title,level,lookup,playerLevel,inline)
         return id,"money",entry[3] or 0
     end
     if type(entry[1])=="number" and entry[1]>=0 then
-        return id,"xp",scaleXP(entry[1],playerLevel,level or entry[2])
+        local xp=scaleXP(entry[1],playerLevel,level or entry[2])
+        if DFUI.XPTracker then xp=DFUI.XPTracker.QuestReward(xp,playerLevel) end
+        if xp then return id,"xp",xp end
     end
     return id
 end

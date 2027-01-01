@@ -591,7 +591,9 @@ local function experience(scene,d,mode)
     end
     local gain=not scene.static and mode==3
     s.value,s.cap,s.rest=gain and 39200 or 36800,56000,11200
-    s.kills=XP.Kills(42,s.cap-s.value,s.rest)
+    -- Fixed preview character. Live challenges must not change this sample.
+    s.modes=s.modes or {}
+    s.kills=XP.Kills(42,s.cap-s.value,s.rest,s.modes)
     XP.Resize(s,d)
     local x=-s.width/2
     local offset=s.width*2/563

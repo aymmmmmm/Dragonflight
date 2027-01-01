@@ -1,5 +1,24 @@
 local log=print
 -- Offline Lua 5.0.3. Reuse the isolated TOC loader without entering a game.
+if arg[2]=="xp-fix" then DFUI_TEST_TOC="Dragonflight-Fix.toc" end
+-- Local OCTO combat strings, English fallback and a reordered fixture.
+if arg[1]=="zhCN" then
+    COMBATLOG_XPGAIN_FIRSTPERSON="%s死亡，你获得%d点经验值。"
+    COMBATLOG_XPGAIN_EXHAUSTION1="%s死亡，你获得了%d点经验值。（%s点经验值的%s奖励）"
+elseif arg[1]=="deDE" then
+    COMBATLOG_XPGAIN_FIRSTPERSON="%s stirbt, Ihr erhaltet %d Erfahrung."
+    COMBATLOG_XPGAIN_EXHAUSTION1="%s stirbt, Ihr erhaltet %d Erfahrung. (%s EP %s-Bonus)"
+elseif arg[1]=="esES" then
+    COMBATLOG_XPGAIN_FIRSTPERSON="%s muere, ganas %d de experiencia."
+    COMBATLOG_XPGAIN_EXHAUSTION1="%s muere, ganas %d de experiencia. (%s exp %s bonus)"
+elseif arg[1]=="ruRU" then
+    COMBATLOG_XPGAIN_FIRSTPERSON="%s погибает, вы получаете %d ед. опыта."
+    COMBATLOG_XPGAIN_EXHAUSTION1="%1$s погибает, вы получаете %2$d ед. опыта (%4$s: %3$s)."
+else
+    COMBATLOG_XPGAIN_FIRSTPERSON="%s dies, you gain %d experience."
+    COMBATLOG_XPGAIN_EXHAUSTION1="%s dies, you gain %d experience. (%s exp %s bonus)"
+end
+COMBATLOG_XPGAIN_EXHAUSTION2="%2$d XP / %1$s (%4$s +%3$s)"
 local file=assert(io.open("tests/native.lua"))
 local src=file:read("*a") file:close()
 local stop=assert(string.find(src,"local N=DFUI.Tweaks",1,true))
@@ -691,6 +710,36 @@ do
     end
     for i,e in ipairs(entries) do check(i,e[1],e[2],e[3].." XP") end
     check(4,"The Slavemakers",33,"2950 XP")
+    do
+        local oldBook,oldRest,oldDead=GetSpellName,GetRestState,UnitIsDeadOrGhost
+        local book={{"龟速模式",50000}}
+        function GetSpellName(i) if book[i] then return book[i][1],"",book[i][2] end end
+        function GetRestState() return 1,"Rested",1.75 end
+        xpEvent("SPELLS_CHANGED") step(.2)
+        assert(s.normal==110 and s.ready==3700 and s.pending==22590)
+        assert(string.find(s.panel.each.text,"110 × 1.75",1,true))
+        UnitIsDeadOrGhost=function() return true end
+        xp=20000 xpEvent("PLAYER_XP_UPDATE")
+        assert(bar.value==20000 and s.lastValue==20000 and s.earned==0)
+        assert(s.lost==1280 and s.panel.earned.text=="-1,280" and s.panel.eta.text=="—")
+        assert(s.panel.earned.title.text==DFUI.XPTracker.labels.net and not s.gain.visible)
+        UnitIsDeadOrGhost=oldDead
+        xp=21280 xpEvent("PLAYER_XP_UPDATE")
+        assert(s.earned==1280 and s.panel.earned.text=="0" and s.panel.rate.text=="—")
+        book={{"War Mode",50008}}
+        xpEvent("SPELLS_CHANGED") step(.2)
+        assert(s.normal==253 and s.ready==4256 and s.panel.kills.title.text==DFUI.XPTracker.labels.outdoor)
+        book={{"Trial of Heroism",57846}}
+        xpEvent("SPELLS_CHANGED") step(.2)
+        assert(s.kills==nil and s.panel.kills.text=="—" and s.unknown==2)
+        book={{"Exhaustion",50004}}
+        xpEvent("SPELLS_CHANGED") step(.2)
+        assert(s.rest==0 and not s.rested.visible and s.panel.coverage.text==DFUI.XPTracker.labels.none)
+        book={}
+        xpEvent("SPELLS_CHANGED") step(.2)
+        assert(s.rest==rest and s.normal==220 and s.ready==3700)
+        GetSpellName,GetRestState=oldBook,oldRest
+    end
     check(10,"污秽的本质",30,"2600 XP")
     check(1,"展示",42,"3200 XP")
     -- Positive XP, explicit zero and an unknown reward must remain distinct.
@@ -703,6 +752,32 @@ do
     invoke(bar,"OnLeave") step(.21)
     pfQuest,GetNumQuestLogEntries,GetQuestLogTitle=nil,nil,nil
     log("PASS: Octo rewards 13 rows, ready 3700, pending 22590, translation fallback, zero and unknown")
+end
+-- Reproduce the submitted screenshot through the bar, tooltip and quest preview.
+do
+    local book,totals,restState=GetSpellName,DFUI.XPQuestTotals,GetRestState
+    level,xp,xpMax,rest=37,2354,76100,85613
+    DFUI.XPQuestTotals=function() return 2100,2,31400,13,0,0 end
+    newCharacter()
+    step(.2)
+    invoke(bar,"OnEnter")
+    local p=s.panel
+    assert(p.reserve.share.text=="112.5%" and s.kills==184 and s.caption.mobs.text=="184")
+    assert(string.find(p.quests.result.text,"179",1,true))
+    GetSpellName=function(i) if i==1 then return "龟速模式" end end
+    xpEvent("SPELLS_CHANGED") step(.2)
+    assert(s.kills==367 and s.normal==115 and s.caption.mobs.text=="367")
+    assert(p.quests.ready.text=="+2,100" and p.quests.pending.text=="31,400")
+    assert(string.find(p.quests.result.text,"357",1,true))
+    assert(string.find(p.each.text,"115 × 1.75",1,true))
+    GetRestState=function() return 1,"Rested",1.5 end
+    xpEvent("UPDATE_EXHAUSTION")
+    assert(s.kills==428 and string.find(p.each.text,"115 × 1.5",1,true))
+    GetSpellName=function() end
+    xpEvent("SPELLS_CHANGED")
+    GetSpellName,DFUI.XPQuestTotals,GetRestState=book,totals,restState
+    invoke(bar,"OnLeave") step(.21)
+    log("PASS: OCTO level 37 rested 184/179, slow 367/357, live multiplier change")
 end
 local scans,ready,count,todo,pending,unknown=0,0,0,0,0,0
 DFUI.XPQuestTotals=function()
@@ -733,7 +808,7 @@ xpEvent("PLAYER_XP_UPDATE")
 assert(not s.caption:IsShown() and not s.panel and not DFUI.activeScripts.XpGainTimerScript)
 invoke(bar,"OnEnter")
 local p=assert(s.panel)
-assert(s.earned==9163 and s.left==20575 and s.kills==47 and s.normal==220)
+assert(s.earned==9163 and s.left==20575 and s.kills==54 and s.normal==220)
 assert(p.h==239 and not p.quests and p:IsShown() and not p.mouse and not p.close:IsShown())
 assert(p.current.text=="46,525 / 67,100" and p.current.share.text=="69.3%" and p.left.text=="20,575")
 assert(p.reserve.share.text=="138.3%" and string.find(p.rate.text,"7,944",1,true))
@@ -744,7 +819,7 @@ assert(s.rested.uv[4]==s.atlas[17148][5])
 assert(s.caption.progress.text=="69.3%" and s.caption.bonus.text==DFUI.XPTracker.labels.rested.." 138.3%" and s.caption.bonus:IsShown())
 assert(s.caption.clock:IsShown() and s.caption.eta:IsShown() and s.caption.eta.text=="2.6h")
 assert(s.caption.clock.path==path and s.caption.skull.path==path)
-assert(s.caption.skull:IsShown() and s.caption.mobs:IsShown() and s.caption.mobs.text=="47")
+assert(s.caption.skull:IsShown() and s.caption.mobs:IsShown() and s.caption.mobs.text=="54")
 do
     local h=s.caption
     assert(p.bg.h==239 and p.bg.gradient[5]==.58 and p.bg.gradient[9]==.72)
@@ -773,7 +848,7 @@ do
 end
 if GetLocale()=="zhCN" then
     assert(p.level.text=="35级 → 36级")
-    assert(p.eta.text=="2小时36分" and p.duration.text=="1小时09分" and p.kills.text=="约 47 只")
+    assert(p.eta.text=="2小时36分" and p.duration.text=="1小时09分" and p.kills.text=="约 54 只")
 end
 invoke(bar,"OnMouseDown","LeftButton")
 assert(not s.pinned and not p.mouse)
@@ -824,7 +899,7 @@ assert(scans==2 and p.h==317 and p.quests:IsShown())
 assert(not s.turnin and near(s.rested.point[4],552*46525/67100))
 local restAnchor=s.rested.point
 assert(p.quests.ready.text=="+8,600" and p.quests.pending.text=="12,400")
-assert(string.find(p.quests.result.text,"82.2%",1,true) and string.find(p.quests.result.text,"28",1,true))
+assert(string.find(p.quests.result.text,"82.2%",1,true) and string.find(p.quests.result.text,"32",1,true))
 local created=table.getn(made)
 ready=30000 notify("QUEST_LOG_UPDATE") step(.2)
 assert(s.rested.point==restAnchor and s.rested.visible and near(s.rested.w,552*20575/67100))
@@ -936,3 +1011,148 @@ invoke(bar,"OnEnter")
 xpEvent("PLAYER_LEVEL_UP",60)
 assert(not bar:IsShown() and not p:IsShown() and not s.driver:GetScript("OnUpdate"))
 log("PASS: XP 35/36 two layouts, pin, drag, options, capped and unknown rewards, 700 quest events, combat deferral")
+
+-- All rates below are simulated receipts, not observations from a realm.
+do
+    level,xp,xpMax,rest,now=37,2354,76100,85613,3000
+    local target,kind,mobLevel,dead,party,raid,inside,serial="Wolf","normal",37,true,0,0,false,0
+    function UnitName(unit) if unit=="target" then return target end return "Hero" end
+    function UnitExists(unit) return true,unit..serial end
+    function UnitClassification() return kind end
+    function UnitLevel(unit) if unit=="target" then return mobLevel end return level end
+    function UnitIsPlayer() return false end
+    function UnitIsDead() return dead end
+    function GetNumPartyMembers() return party end
+    function GetNumRaidMembers() return raid end
+    function IsInInstance() return inside,inside and "party" or "none" end
+    function GetSpellName(i)
+        if i==1 then return "Slow & Steady","",50000 end
+        if i==2 then return "War Mode","",50008 end
+    end
+    DFUI.XPQuestTotals=function() return 2415,2,0,0,0,0 end
+    newCharacter()
+    DFUI:SetTempDB("Xprep","showXpText",true)
+    step(.2) invoke(bar,"OnEnter")
+    local p=s.panel
+    local labels=DFUI.XPTracker.labels
+    assert(s.driver.CHAT_MSG_COMBAT_XP_GAIN and s.tentative and s.kills==319 and string.find(p.coverage.text,"0/3"))
+    assert(p.kills.title.text==labels.both and p.kills.text==string.format(labels.tagged,labels.tentative,"319"))
+    assert(s.caption.mobs.text==labels.tentative.." 319")
+    assert(string.find(p.quests.result.text,string.format(labels.tagged,labels.tentative,"309"),1,true))
+    assert(string.find(p.quests.result.text,"6.3%",1,true))
+    if GetLocale()=="zhCN" then
+        assert(p.kills.text=="暂估 319 只" and p.coverage.text=="单杀校准 0/3")
+        assert(string.find(p.each.text,"132.25 × 1.75",1,true))
+    end
+    local function checkSource(source)
+        local gui=DFUI.tempDB["GUI-Dragonflight"]
+        local font,w,h,u,b=gui.guiFontScale,UIParent.GetWidth,UIParent.GetHeight,UIParent.GetEffectiveScale,bar.GetEffectiveScale
+        for _,screen in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440}}) do
+            for _,zoom in ipairs({.8,1}) do
+                local pixels=screen[2]/768*zoom
+                function UIParent:GetWidth() return screen[1]/pixels end
+                function UIParent:GetHeight() return screen[2]/pixels end
+                function UIParent:GetEffectiveScale() return zoom end
+                bar.GetEffectiveScale=UIParent.GetEffectiveScale
+                for scale=7,15 do
+                    gui.guiFontScale=scale/10
+                    DFUI.XPTracker.Draw(s)
+                    assert(p.w==364 and p.h==317 and p.posX>=7.99 and p.posY>=7.99)
+                    assert(p.posX+p.w*p.zoom<=UIParent:GetWidth()-7.99 and p.posY+p.h*p.zoom<=UIParent:GetHeight()-7.99)
+                    assert(s.caption.mobs.text==source.." "..s.kills and s.caption.mobs:IsShown())
+                end
+            end
+        end
+        gui.guiFontScale,UIParent.GetWidth,UIParent.GetHeight,UIParent.GetEffectiveScale,bar.GetEffectiveScale=font,w,h,u,b
+    end
+    checkSource(labels.tentative)
+    local measure=s.caption.progress.GetStringWidth
+    function s.caption.progress:GetStringWidth() return 112 end
+    DFUI:SetTempDB("Xprep","xpBarWidth",200)
+    assert(s.caption.mobs.text=="≈319" and not s.caption.bonus:IsShown())
+    s.caption.progress.GetStringWidth=measure
+    DFUI:SetTempDB("Xprep","xpBarWidth",552)
+    assert(s.caption.mobs.text==labels.tentative.." 319")
+    local function chat(text)
+        event="CHAT_MSG_COMBAT_XP_GAIN"
+        invoke(s.driver,"OnEvent",text)
+    end
+    local function gain(amount)
+        xp=xp+amount
+        xpEvent("PLAYER_XP_UPDATE")
+    end
+    local function restedText(name,amount,bonus)
+        if GetLocale()=="ruRU" then
+            return name.." погибает, вы получаете "..amount.." ед. опыта (Отдых: "..bonus..")."
+        end
+        return string.format(COMBATLOG_XPGAIN_EXHAUSTION1,name,amount,bonus,"Rested")
+    end
+    local function kill(amount,bonus,first,text)
+        now=now+2
+        serial=serial+1
+        notify("PLAYER_TARGET_CHANGED")
+        text=text or (bonus and restedText(target,amount,bonus)
+            or string.format(COMBATLOG_XPGAIN_FIRSTPERSON,target,amount))
+        if first then chat(text) gain(amount) else gain(amount) chat(text) end
+    end
+    gain(2100) chat("You gain 2100 experience.")
+    party=1 kill(231,99) party=0
+    raid=5 kill(231,99,true) raid=0
+    inside=true kill(231,99) inside=false
+    mobLevel=36 kill(231,99) mobLevel=37
+    kind="elite" kill(231,99) kind="normal"
+    kill(231,99,true,restedText("Other",231,99))
+    kill(500,99,false,restedText(target,231,99))
+    kill(231,nil)
+    kill(231,99,true,"Wolf dies, you gain 231 experience. (99 exp Rested bonus, +2 group bonus)")
+    dead=false kill(231,99,true) step(.25) dead=true
+    chat(restedText(target,231,99))
+    now=now+2 gain(231)
+    assert(not s.samples and not s.measured and s.tentative and s.kills)
+    kill(231,99,true)
+    assert(s.samples.count==1 and s.tentative and s.kills and string.find(p.coverage.text,"1/3"))
+    gain(231) chat(restedText(target,231,99))
+    assert(s.samples.count==1)
+    kill(231,99,false,"231 XP / Wolf (Rested +99)")
+    assert(s.samples.count==2 and s.tentative and s.kills)
+    dead=false kill(231,99) notify("PLAYER_TARGET_CHANGED") dead=true step(.25)
+    assert(s.samples.count==2 and not s.verify)
+    dead=false kill(231,99) dead=true step(.25)
+    assert(s.measured and s.normal==132 and s.kills==math.ceil((xpMax-xp)/231))
+    assert(not s.tentative and s.caption.mobs.text==labels.measured.." "..s.kills)
+    assert(string.find(p.each.text,labels.measured,1,true) and string.find(p.each.text,"100.4%",1,true))
+    assert(not string.find(p.kills.text,labels.tentative,1,true))
+    assert(not string.find(p.quests.result.text,labels.tentative,1,true))
+    assert(string.find(p.quests.result.text,tostring(math.ceil((xpMax-xp-2415)/231)),1,true))
+    assert(s.earned==xp-2354)
+    checkSource(labels.measured)
+    log("PASS: dual modes, estimated 319/309 to measured, compact caption and 144 source layouts")
+    rest=462 xpEvent("UPDATE_EXHAUSTION")
+    assert(s.kills==2+math.ceil((xpMax-xp-462)/132))
+    rest=10 kill(140,8)
+    assert(s.samples.total==231)
+    rest=0 xpEvent("UPDATE_EXHAUSTION")
+    assert(not s.samples and not s.measured and s.tentative and s.kills)
+    for i=1,3 do kill(132) end
+    assert(s.normal==132 and s.kills==math.ceil((xpMax-xp)/132))
+    kill(100) assert(s.normal==132)
+    kill(132) kill(132) assert(s.normal==132)
+    kill(100) assert(s.normal==132)
+    kill(100) assert(s.tentative and s.kills and not s.measured)
+    kill(100) assert(s.normal==100)
+    inside=true notify("PLAYER_ENTERING_WORLD") step(.2)
+    assert(not s.tentative and s.normal==115 and not s.measured and p.kills.title.text==labels.slow)
+    inside=false notify("PLAYER_ENTERING_WORLD") step(.2)
+    assert(s.tentative and s.kills and not s.measured and p.kills.title.text==labels.both)
+    for i=1,3 do kill(132) end
+    assert(s.measured)
+    GetSpellName=function() end
+    xpEvent("SPELLS_CHANGED")
+    assert(not s.measured and s.normal==230)
+    for i=1,3 do kill(229) end
+    assert(s.normal==229)
+    level,xp,xpMax=38,20,80800
+    xpEvent("PLAYER_LEVEL_UP",38)
+    assert(not s.measured and s.normal==235)
+    log("PASS: XP calibration, paired solo kills, exclusions, delayed death, updates, resets and hand-in")
+end
