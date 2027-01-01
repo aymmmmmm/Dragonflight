@@ -173,7 +173,7 @@ CreateFrame("Button","MainMenuBarBackpackButton")
 CreateFrame("Texture","MainMenuBarBackpackButtonIconTexture")
 CreateFrame("Texture","MainMenuBarBackpackButtonNormalTexture")
 CreateFrame("Button","KeyRingButton")
-SetItemButtonTexture=noop
+function SetItemButtonTexture(button,path) _G[button:GetName().."IconTexture"]:SetTexture(path) end
 HasKey=function() return true end
 ContainerIDToInventoryID=function(i) return i end
 GetInventoryItemTexture=function(_,i) if i<4 then return "bag"..i end end
@@ -215,6 +215,22 @@ SetItemButtonCount=original
 SetPortraitToTexture=nil
 loadModule("Bags")
 fireEvent("PLAYER_ENTERING_WORLD")
+do
+    local main=MainMenuBarBackpackButtonIconTexture
+    assert(string.find(main.path,"bagslots2x.blp",1,true))
+    assert(main.uv[1]==1/512 and main.uv[2]==97/512 and main.uv[3]==1/128 and main.uv[4]==97/128)
+    for _,key in ipairs({"Highlight","Pushed","Checked"}) do
+        local tex=MainMenuBarBackpackButton["Get"..key.."Texture"]()
+        assert(tex.path==main.path and tex.uv[1]==99/512 and tex.uv[2]==195/512)
+        assert(tex.uv[3]==main.uv[3] and tex.uv[4]==main.uv[4])
+    end
+    registered.Bags.bagColor({1,1,1})
+    assert(not MainMenuBarBackpackButton.Border:IsShown())
+    registered.Bags.bagColor({.6,.7,.8})
+    assert(MainMenuBarBackpackButton.Border:IsShown())
+    registered.Bags.bagColor({1,1,1})
+    log("PASS: backpack 10.1 atlas and highlight states")
+end
 local pic=CharacterBag0SlotIconTexture
 assert(pic.path=="bag1" and pic.w*math.sqrt(2)<=22.001 and pic.uv[1]==4/64)
 assert(KeyRingButton.Icon.w==pic.w and KeyRingButton.Icon.path)

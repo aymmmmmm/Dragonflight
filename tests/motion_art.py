@@ -1,4 +1,4 @@
-"""Pack unmodified 10.1 and missing 71346 sprites into 1.12 texture pages.
+"""Pack 10.1 and missing 71346 sprites into 1.12 texture pages.
 Run without arguments to verify every page, or with --write to rebuild.
 """
 import csv
@@ -6,7 +6,7 @@ import hashlib
 import struct
 import sys
 from pathlib import Path
-from PIL import Image
+from PIL import Image, ImageChops
 
 repo = Path(__file__).resolve().parents[1]
 base = repo.parents[2]
@@ -15,7 +15,7 @@ forever = base / "_references/forever_ui/client_71346"
 dest = repo / "media/tex/motion"
 write = "--write" in sys.argv
 if write:
-    dest.mkdir(exist_ok=True)
+    dest.mkdir(exist_ok=True,parents=True)
 
 def table(path):
     with path.open(encoding="utf-8-sig") as f:
@@ -25,7 +25,8 @@ dragon = table(df / "db2_csv/UiTextureAtlasMember.csv")
 atlases = table(df / "db2_csv/UiTextureAtlas.csv")
 extra = table(forever / "members.csv")
 known = {r["CommittedName"].lower() for r in dragon.values()}
-files = {397908,1251991,4000331,4615764,4618666,457293,457294,1005293,4549775,4734301,4883270,4902602,5014178,5014219,5014232}
+files = {609618,1337565,235399,5014235,5014246,397908,1251991,4000331,4615764,4618666,457293,457294,1005293,4549775,4734301,4883270,4902602,5014178,5014219,5014232}
+files.add(5013775)  # UI-HUD-ExperienceBar-Fill-MASK
 manifest = (base / "_tools/wow.tools.local/manifests/10.1.0.50000.wtlm").read_bytes()
 keys = {i:k for i,k in struct.iter_unpack("<I16s",memoryview(manifest)[24:]) if i in files}
 paths = {}
@@ -38,7 +39,7 @@ cache = {}
 def original(n):
     if n not in cache:
         path = df / "_wtl_extract" / paths[n]
-        # IconAlert and LevelUpTex are absent from the partial export. Accept a local mirror
+        # Some originals are absent from the partial export. Accept a local mirror
         # only when the complete BLP matches the Dragonflight build key.
         if not path.exists():
             path = forever / "raw" / paths[n]
@@ -68,8 +69,10 @@ pages = set()
 def power(x):
     return 1 << (x-1).bit_length()
 
-def pack(i,cols=1,rows=1,count=1,parts=1):
+def pack(i,cols=1,rows=1,count=1,parts=1,region=None,mask=None):
     src = art(i)
+    if region:
+        src = src.crop(region)
     w,h = src.width//cols//parts,src.height//rows
     assert (cols*parts*w,rows*h)==src.size and max(w,h)<=512
     across = min(512//w,count)
@@ -81,7 +84,11 @@ def pack(i,cols=1,rows=1,count=1,parts=1):
             page = Image.new("RGBA",(width,height))
             for n in range(first,min(first+capacity,count)):
                 x,y = ((n%cols)*parts+part)*w,(n//cols)*h
-                page.paste(src.crop((x,y,x+w,y+h)),((n%across)*w,((n-first)//across)*h))
+                cell=src.crop((x,y,x+w,y+h))
+                if mask is not None:
+                    strip=mask.crop((part*w,0,(part+1)*w,h))
+                    cell.putalpha(ImageChops.multiply(cell.getchannel("A"),strip))
+                page.paste(cell,((n%across)*w,((n-first)//across)*h))
             path = dest / f"{i}-{part}-{first//capacity}.tga"
             pages.add(path)
             if write:
@@ -92,11 +99,22 @@ def pack(i,cols=1,rows=1,count=1,parts=1):
 for i in (14358,3550,3556,5003,17718,17722,17723,17725,17726,17727,17728,17729,17730,
           457293,32758,23720,24236,22223,22224,22225,22230,22234,22235):
     pack(i)
+# LootWonAlertFrameTemplate.Background, normal loot (not a quality upgrade).
+pack(609618,region=(289,148,565,244))
 pack(19975,6,3,17)
 pack(19523,8,3,20)
-pack(20882,4,7,28)
-for i in (20880,20881,20883):
-    pack(i,1,30,30,3)
+for i in (20882,20886,20888):
+    pack(i,4,7,28)
+# One continuous mask across all three tiles. The outer ends are feathered
+# inside the metal frame, never at the two internal joins.
+mask=original(5013775).getchannel("A").crop((0,503,1024,524)).resize((1128,21))
+for y in range(21):
+    for x in range(14):
+        k=max(0,min(1,(x-6*((y-10)/10)**2)/7))
+        for col in (x,1127-x):
+            mask.putpixel((col,y),round(mask.getpixel((col,y))*k*k*(3-2*k)))
+for i in (20880,20881,20883,20885,20887):
+    pack(i,1,30,30,3,mask=mask)
 pack(22064,5,10,50)
 pack(22058,5,2,10)
 pack(22057,6,2,12)
@@ -106,13 +124,15 @@ pack(457294)
 # LevelUpDisplay uses the LevelUpTex sheet directly, including its 418x7 gold lines.
 pack(397908)
 # Original 10.1 regions. The crafting wipe exceeds the 1.12 texture limit.
-for i in (12005,12010,15812,5103,14364,14359,14360,14361,14348,14349,14350,14366,18574,14966):
+for i in (5518,235399,15812,5103,14364,14365,14359,14360,14361,14348,14349,14350,14366,18574,14966):
     pack(i)
 pack(14352,parts=2)
 # 71346 supplements: exact cells of the 2x mail sheets, cooldown and aura art.
 pack(22445,4,5,20)
 pack(22446,4,3,12)
 pack(22210,2,11,22)
+pack(27221,4,2,8)   # BookCornerFlipbook
+pack(23552,6,4,21)  # NonThreat minimap signal
 for i in (35433,35435,35436,35437):
     pack(i)
 data = repo / "data/motion.lua"

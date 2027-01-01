@@ -28,177 +28,35 @@ DFUI:NewMod("GUI-Dragonflight", 4, function()
         DEFAULT_CHAT_FRAME:AddMessage("[DFUI] 无法打开设置首页，请在「诊断」中查看加载错误。")
         return
     end
-    local Setup = {
-        frame = nil,
-        button = nil,
-        timeText = nil,
-        dateText = nil,
-        donateText = nil,
-        closeBtn = nil,
-        minBtn = nil,
-        gamemenuBtn = nil,
-        animRan = false,
-        timeRan = false
-    }
-
+    local Setup = {}
     function Setup:Panel()
-        if not self.frame then
-            self.frame = CreateFrame("Frame", "DFUI_SupportFrame", Base.scrollChildren[1])
-            self.frame:SetWidth(100)
-            self.frame:SetHeight(0)
-            self.frame:SetPoint("CENTER", Base.scrollChildren[1], "BOTTOM", 2, 30)
-            self.frame:EnableMouse(true)
-            T.GradientLine(self.frame, "BOTTOM", 0)
-            self.button = CreateFrame("Button", nil, self.frame)
-            self.button:SetWidth(80)
-            self.button:SetHeight(35)
-            self.button:SetPoint("CENTER", self.frame, "CENTER", 0, 0)
-            -- self.button:SetScript("OnClick", function() Setup:Donate() end)
-
-            self.timeText = DFUI.tools.CreateFont(Base.scrollChildren[1], 24, "")
-            self.timeText:SetPoint("CENTER", Base.scrollChildren[1], "BOTTOM", 2, 90)
-            self.timeText:SetAlpha(0)
-            self.dateText = DFUI.tools.CreateText(Base.scrollChildren[1], "note")
-            self.dateText:SetPoint("TOP", self.timeText, "BOTTOM", 0, -10)
-            self.dateText:SetAlpha(0)
-            self.frame:Hide()
-            self.button:Hide()
+        local panel=Base.scrollChildren[1]
+        local work,skin=DFUI.gui.Workspace,DFUI.gui.SettingsSkin
+        local hint=DFUI.Typography.hint
+        skin.Divider(panel,8,10)
+        work:PageText(panel,"Dragonflight UI",170,58,20,280)
+        work:PageText(panel,DFUI.L("版本").."  "..tostring(DFUI:GetInfoOrCons("version")),170,102,13,280,hint)
+        local info=work:PageButton(panel,"信息",0,0,144,function() Base:SelectTab(2) end)
+        info:ClearAllPoints()
+        info:SetPoint("TOPRIGHT",panel,"TOPRIGHT",-12,-81)
+        skin.Divider(panel,8,190)
+        work:PageText(panel,"本地时间",10,205,14,420)
+        self.timeText=work:PageText(panel,"",26,253,20,200)
+        self.timeText:SetTextColor(unpack(DFUI:GetTempDB("GUI-Dragonflight","homeTimeColor")))
+        self.dateText=work:PageText(panel,"",250,259,13,300,hint)
+        panel.layoutSettings=function(width) panel:SetWidth(width) panel:SetHeight(312) end
+        local timer=CreateFrame("Frame",nil,panel)
+        local function update()
+            Setup.timeText:SetText(date("%H:%M"))
+            Setup.dateText:SetText(date("%d.%m.%Y"))
+            timer.nextTick=GetTime()+10
+            DFUI.activeScripts["GUI TimeScript"]=true
         end
-    end
-
-    function Setup:Animate()
-        if self.animRan then return end
-        self.animRan = true
-
-        if DFUI:GetTempDB("GUI-Dragonflight", "noDonation") then
-            local animFrame = CreateFrame("Frame", nil, Base.scrollChildren[1])
-            local script = function()
-                if Home.logoStarted then
-                    self.animComplete = true
-                    animFrame:SetScript("OnUpdate", nil)
-                end
-            end
-            animFrame:SetScript("OnUpdate", script)
-            self:Time()
-            return
-        end
-
-        self.animComplete = false
-
-        local started = false
-        local heightDone = false
-        local buttonDone = false
-        local time = 0
-        local animFrame = CreateFrame("Frame", nil, Base.scrollChildren[1])
-
-        local script = function()
-            if (this.tick or 0) > GetTime() then return end
-            this.tick = GetTime() + 0.01
-
-            if not started and Home.logoStarted then
-                started = true
-                self.frame:Show()
-            end
-
-            if started and not heightDone then
-                time = time + 0.01
-                local h = time * 150
-                if h >= 30 then
-                    h = 30
-                    heightDone = true
-                    UIFrameFadeIn(self.button, 0.2, 0, 1)
-                end
-                self.frame:SetHeight(h)
-            end
-
-            if heightDone and not buttonDone then
-                if self.button:GetAlpha() >= 1 then
-                    buttonDone = true
-                    animFrame:SetScript("OnUpdate", nil)
-                    self.animComplete = true
-                end
-            end
-        end
-
-        animFrame:SetScript("OnUpdate", script)
-        self:Time()
-    end
-
-    function Setup:Time()
-        if self.timeRan then return end
-        self.timeRan = true
-
-        local fadedIn = false
-        local fadeStarted = false
-        local timeFrame = CreateFrame("Frame", nil, Base.scrollChildren[1])
-        local lastUpdate = 0
-
-        local script = function()
-            if not Base.mainFrame:IsShown() then return end
-
-            if not self.animComplete then
-                return
-            end
-
-            DFUI.activeScripts["GUI TimeScript"] = true
-
-            local now = GetTime()
-
-            if not fadedIn then
-                if now - lastUpdate < 0.1 then
-                    return
-                end
-                lastUpdate = now
-
-                local time = date("%H:%M")
-                local dateStr = date("%d.%m.%Y")
-                self.timeText:SetText(time)
-                self.dateText:SetText(dateStr)
-
-                if not fadeStarted then
-                    UIFrameFadeIn(self.timeText, 0.3, 0, 1)
-                    UIFrameFadeIn(self.dateText, 0.3, 0, 1)
-                    fadeStarted = true
-                elseif self.timeText:GetAlpha() >= 1 then
-                    fadedIn = true
-                    lastUpdate = now
-                end
-            else
-                if now - lastUpdate < 10 then
-                    return
-                end
-                lastUpdate = now
-
-                local time = date("%H:%M")
-                local dateStr = date("%d.%m.%Y")
-                self.timeText:SetText(time)
-                self.dateText:SetText(dateStr)
-            end
-        end
-
-        timeFrame:SetScript("OnUpdate", script)
-    end
-
-    function Setup:Donate()
-        -- if not self.donateText then
-        --     self.donateText = DFUI.tools.CreateFont(Base.scrollChildren[1], 16, "greetings turtles =)\n\n\ni hope you like |cFFffd100dragonflight:|r reloaded,\n\nI'm a solo basement developer working on this addon.\nif you want to support me,\nyou can send me a Giftcard or paysafecard to my email.\n\n\n|cFFffd100guzruul.live @ gmail.com - Discord @Guzruul|r\n\n\notherwise - Enjoy |cFFffd100Dragonflight:|r Reloaded.\n\n\nsafe travels,\n\nGuzruul")
-        --     self.donateText:SetPoint("TOP", Base.scrollChildren[1], "TOP", 1, -50)
-        --     self.donateText:Hide()
-        -- end
-
-        -- if self.donateText:IsShown() then
-        --     self.donateText:Hide()
-        --     Home.logoTex:Show()
-        --     Home.logoText:Show()
-        --     Home.leftLine:Show()
-        --     Home.rightLine:Show()
-        -- else
-        --     self.donateText:Show()
-        --     Home.logoTex:Hide()
-        --     Home.logoText:Hide()
-        --     Home.leftLine:Hide()
-        --     Home.rightLine:Hide()
-        -- end
+        timer:SetScript("OnShow",update)
+        timer:SetScript("OnHide",function() DFUI.activeScripts["GUI TimeScript"]=false end)
+        timer:SetScript("OnUpdate",function()
+            if GetTime()>=(timer.nextTick or 0) then update() end
+        end)
     end
 
     local function reveal(frame)
@@ -314,8 +172,6 @@ DFUI:NewMod("GUI-Dragonflight", 4, function()
 
     function Setup:Run()
         Setup:Panel()
-        Setup:Animate()
-        Setup:Time()
         Setup:GameMenuButton()
         Setup:MinMaxClose()
     end

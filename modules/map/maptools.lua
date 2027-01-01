@@ -114,7 +114,7 @@ local function makeWaypoints(host, button, bar)
             else SetMapZoom(p.c,p.z) end
         end
         refresh()
-    end)
+    end,nil,T.dense)
     host.locatePin=locate
     HookScript(locate,"OnEnter",function()
         DFUI.tools.ShowPanelTip(locate,"ANCHOR_LEFT",DFUI.L("查看标点"),p and location() or DFUI.L("尚未标点"))
@@ -419,7 +419,7 @@ local function makeSummary(map,bar,preview,leave,host)
         local fs=rows[i]
         if not fs then
             fs=panel:CreateFontString(nil,"OVERLAY")
-            T.Apply(fs,i==1 and "groupTitle" or "body",nil,nil,T.body)
+            S.Text(fs,i==1 and "groupTitle" or "rowMain")
             fs:SetPoint("TOPLEFT",panel,"TOPLEFT",12,-10-(i-1)*20)
             rows[i]=fs
         end
@@ -777,7 +777,7 @@ local function makeSwitcher(host,reset)
     local anchor=CreateFrame("Frame",nil,host)
     anchor:SetWidth(99) anchor:SetHeight(23)
     anchor:SetFrameLevel(host:GetFrameLevel()+5)
-    local toggle,cover,menu=S.Filter(anchor,99,DFUI.L("切换区域"),420)
+    local toggle,cover,menu=S.Filter(anchor,99,DFUI.L("切换区域"),420,T.dense)
     toggle:SetAllPoints(anchor)
     toggle.label:SetText(DFUI.L("切换区域"))
     menu:ClearAllPoints()
@@ -811,7 +811,7 @@ local function makeSwitcher(host,reset)
                     b=DFUI.CreateSocialRow(menu,{onLeftClick=choose,onWheel=wheel,
                         columns={{name="label",offsetX=8}}})
                     b:SetHeight(23)
-                    T.Apply(b.label,"rowMain")
+                    S.Text(b.label,"rowMain")
                     b.sel:SetVertexColor(.86,.57,.16,.34)
                     b:SetPoint("TOPLEFT",menu,"TOPLEFT",12+math.mod(i-1,2)*200,-44-math.floor((i-1)/2)*24)
                     travelTip(b)
@@ -880,7 +880,7 @@ local function makeHeader(host,button,bar,toggle,pin,reset,refresh)
         reset()
         SetMapToCurrentZone()
         if WorldMapFrame_PingPlayerPosition then WorldMapFrame_PingPlayerPosition() end
-    end)
+    end,nil,T.dense)
     host.locatePlayer=player
     local switch,regionMenu=makeSwitcher(host,reset)
     pin:SetPoint("RIGHT",toggle,"LEFT",-6,0)
@@ -912,7 +912,7 @@ local function makeHeader(host,button,bar,toggle,pin,reset,refresh)
         SetMapZoom(btn.continent)
     end
     for i=1,3 do
-        local b=travelTip(S.Button(path,100,"",up,"crumb"))
+        local b=travelTip(S.Button(path,100,"",up,"crumb",T.dense))
         crumbs[i]=b
         if rail then S.NavSegment(b,i==1)
         elseif i>1 then
@@ -1032,7 +1032,7 @@ local function makeLegend(menu,cover,options,reset,supported)
     local y=12
     local function entry(text,asset,r,g,b)
         local label=page:CreateFontString(nil,"OVERLAY")
-        T.Apply(label,asset and "body" or "groupTitle")
+        S.Text(label,asset and "rowMain" or "groupTitle")
         label:SetText(text)
         label:SetPoint("TOPLEFT",page,"TOPLEFT",asset and 46 or 15,-y-3)
         if asset then
@@ -1070,7 +1070,7 @@ local function makeLegend(menu,cover,options,reset,supported)
             local b=S.Button(markers,81,title,function()
                 cover:Hide()
                 P.Click(key)
-            end)
+            end,nil,T.dense)
             b:SetPoint(point,markers,point,0,0)
             markers[key]=b
             HookScript(b,"OnEnter",function() DFUI.tools.ShowPanelTip(b,"ANCHOR_LEFT",tip) end)
@@ -1109,7 +1109,7 @@ end
 
 function N:MapTools(host)
     local map,button=WorldMapFrame,WorldMapButton
-    local toggle,cover,menu=S.Filter(host,82,DFUI.L("筛选"),188)
+    local toggle,cover,menu=S.Filter(host,82,DFUI.L("筛选"),188,T.dense)
     local bar=self:MapFooter(host)
     goalBar=bar
     local pinButton,resetPin,refresh=makeWaypoints(host,button,bar)
@@ -1127,7 +1127,7 @@ function N:MapTools(host)
         return cb
     end
     -- 放在标题栏，避开第二行的地名、侧栏开关和 pfQuest 下拉菜单。
-    local reveal=mapCheck(host,DFUI.L("显示未探索区域"),T.style.check.size)
+    local reveal=mapCheck(host,DFUI.L("显示未探索区域"),T.dense)
     host.revealToggle=reveal
     reveal:SetWidth(18) reveal:SetHeight(18)
     reveal:SetFrameLevel(host:GetFrameLevel()+9)
@@ -1174,7 +1174,7 @@ function N:MapTools(host)
         bar.syncReveal()
     end
     local function add(key,label,parentKey,localOption,module)
-        local cb=mapCheck(menu,label,T.style.check.size)
+        local cb=mapCheck(menu,label,T.dense)
         cb:SetPoint("TOPLEFT",menu,"TOPLEFT",14,-12-26*table.getn(options))
         DFUI.tools.CheckboxArea(cb,6,140,2)
         cb.key,cb.parentKey,cb.localOption,cb.module=key,parentKey,localOption,module or "WorldMap"

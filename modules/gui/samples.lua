@@ -7,6 +7,7 @@ local function profile() return P.profile or DFUI.tempDB end
 local Type=DFUI.Typography
 local root=DFUI:GetInfoOrCons("tex")
 local white="Interface\\Buttons\\WHITE8X8"
+local tipPath=DFUI.Motion.edges.."tip.tga"
 local icons={"Spell_Frost_FrostBolt02","Spell_Fire_FlameBolt","Spell_Holy_PowerWordShield",
     "Spell_Holy_Renew","Spell_Nature_Lightning","Spell_Arcane_Blink","Spell_Shadow_ShadowBolt",
     "Spell_Frost_FrostNova","Spell_Holy_HolyBolt","Spell_Nature_Rejuvenation","Spell_Fire_Immolation","Spell_Nature_Purge"}
@@ -35,11 +36,12 @@ local function tile(x,y,w,h,path,layer)
     t:SetAlpha(1)
     t:SetBlendMode("BLEND")
     t:SetDrawLayer(layer or "ARTWORK")
-    t:SetTexture(path or white)
+    local missingTip=path==tipPath and not DFUI.TrySetTexture(t,path)
+    if path~=tipPath then t:SetTexture(path or white) end
     t:SetVertexColor(1,1,1,1)
     t:SetTexCoord(0,1,0,1)
     place(t,x,y,w,h)
-    t:Show()
+    if missingTip then t:Hide() else t:Show() end
     return t
 end
 -- The stock spark uses black for zero light. Match the live cast and energy bars.
@@ -481,20 +483,40 @@ function P:Cast(mode)
     if d.showShadow and not target then tile(x,-h/2+5,w,h+9,media.."CastingBarFrameDropShadow.blp","BACKGROUND") end
     if target then box(x,h/2,w,h,.08,.08,.08,1,"BACKGROUND")
     else tint(tile(x,h/2,w,h,media.."CastingBarBackground.blp","BORDER"),d.castColor,d.castDarkMode) end
-    local fill=tile(x,h/2,w,h,not target and media.."CastingBarStandard3.tga" or nil,"ARTWORK")
-    if stopped then fill:SetVertexColor(.94,.16,.12)
-    elseif target then fill:SetVertexColor(.83,.48,.09)
-    else fill:SetVertexColor(1,.82,0) end
-    if not target then tint(tile(x,h/2,w,h,media.."CastingBarFrame.blp","OVERLAY"),d.castColor,d.castDarkMode) end
+    local fill=tile(x,h/2,w,h,not target and DFUI.Motion.castBase or nil,"ARTWORK")
+    if not target then
+        DFUI.Motion.bindCastDetail(fill,tile(x,h/2,w,h,nil,"ARTWORK"))
+    end
+    local kind=stopped and "failed" or reverse and "channel" or "cast"
+    if target then fill:SetVertexColor(.83,.48,.09) end
+    local border
+    if not target then
+        border=tile(x,h/2,w,h,media.."CastingBarFrame.blp","OVERLAY")
+        tint(border,d.castColor,d.castDarkMode)
+    end
     if target then DFUI.ItemArt.Icon(tile(x-h-1,h/2,h,h,icon(1)))
     elseif d.showIcon then
         DFUI.ItemArt.Icon(tile(x-21,9,18,18,icon(reverse and 6 or 1)))
         tile(x-22,10,20,20,root.."actionbars\\border.blp","OVERLAY")
     end
-    local spark,second
-    if not stopped and not target then
-        spark=sparkTile(x,h/2,25,h+15)
-        if direction=="center" then second=sparkTile(x,h/2,25,h+15) end
+    local spark,second,glow,tip
+    local pipWidth=DFUI.Motion.pipWidth
+    if not stopped then
+        if not target then
+            glow={host=border,layers={},preview=true}
+            for i=1,(direction=="center" and 2 or 1) do
+                local t=tile(0,0,1,1,nil,"ARTWORK")
+                t.edgeKey=nil
+                t.motionParent=border
+                glow.layers[i]=t
+            end
+        else tip=tile(0,0,1,1,DFUI.Motion.edges.."tip.tga","ARTWORK") end
+        spark=tile(x,h/2,pipWidth,h*1.25,nil,"OVERLAY")
+        DFUI.Motion.bindPip(spark)
+        if direction=="center" then
+            second=tile(x,h/2,pipWidth,h*1.25,nil,"OVERLAY")
+            DFUI.Motion.bindPip(second)
+        end
     end
     local time
     local title=stopped and "已中断" or (reverse and "奥术飞弹" or "寒冰箭")
@@ -528,9 +550,17 @@ function P:Cast(mode)
         if reverse then f=1-f end
         local left=direction=="center" and (1-f)/2 or direction=="right" and 1-f or 0
         place(fill,x+left*w,h/2,w*f,h)
-        fill:SetTexCoord(left,left+f,0,1)
-        if spark then place(spark,x+(direction=="right" and left or left+f)*w-12.5,(h+15)/2,25,h+15) end
-        if second then place(second,x+left*w-12.5,(h+15)/2,25,h+15) end
+        if target then fill:SetTexCoord(left,left+f,0,1)
+        else DFUI.Motion.castFill(fill,left,left+f,kind) end
+        if glow then DFUI.Motion.castGlow(glow,f,direction,kind) end
+        if tip then
+            local len=math.min(w*f,h*.5)
+            place(tip,x+w*f-len,h/2,len,h)
+        end
+        if spark then
+            place(spark,x+(direction=="right" and left or left+f)*w-pipWidth/2,h*.625,pipWidth,h*1.25)
+        end
+        if second then place(second,x+left*w-pipWidth/2,h*.625,pipWidth,h*1.25) end
         if time then time:SetText(string.format("%.1f",stopped and 1.1 or 3-elapsed)) end
     end
     tick(self.static and 1.86 or .03)
@@ -812,6 +842,10 @@ local function health(x,y,w,h,unit,d,fraction,overflow)
     local edge=x+w*fraction
     local top,fillH=DFUI.HealthFillBounds(h)
     local fillY=y-top
+    if unit~="party" and fraction>0 and fraction<1 then
+        local len=math.min(w*fraction,fillH*.5)
+        tile(edge-len,fillY,len,fillH,DFUI.Motion.edges.."tip.tga","ARTWORK")
+    end
     if predict.enabled and key and predict[key] and not overflow then
         local length=math.min(P.mode==12 and .4 or .16,1+predict.predictOverheal/100-fraction)*w
         local color=predict.predictColor
@@ -835,6 +869,10 @@ local function health(x,y,w,h,unit,d,fraction,overflow)
             local stripe=tile(edge,fillY,width,fillH,media.."shield-overlay.blp","ARTWORK")
             stripe:SetTexCoord(0,width/32,0,fillH/32)
             stripe:SetAlpha(sh.shieldAlpha)
+        end
+        if not overflow and width>=1 and edge+width<x+w then
+            local len=math.min(width,fillH*.5)
+            tile(edge+width-len,fillY,len,fillH,DFUI.Motion.edges.."tip.tga","ARTWORK"):SetAlpha(sh.shieldAlpha)
         end
     end
     if overflow and sh.shieldGlow then
@@ -898,12 +936,14 @@ local function mini(prefix)
     local tot=prefix=="tot"
     local x=tot and -16.5 or -19
     fit(128,64,scale)
-    box(x,18,w,21,.04,.05,.08,1,"BACKGROUND")
+    local totArt=tot and DFUI.UnitFrameArt("ToT")
+    if totArt and totArt.inset then tile(-56,28,112,56,media..totArt.inset,"BACKGROUND")
+    else box(x,18,w,21,.04,.05,.08,1,"BACKGROUND") end
     health(x,19,w,18,prefix,d,.66)
     mana(x,4,w,7,false)
     if tot then
         portrait(-50.5,22,32,prefix)
-        tint(tile(-56,28,112,56,media.."pet.blp"),d.miniColor,d.miniDarkMode)
+        tint(tile(-56,28,112,56,media..totArt.frame),d.miniColor,d.miniDarkMode)
     else
         if prefix=="pet" then portrait(-57.5,26,36,prefix)
         else portrait(-57.5,25.75,35,prefix) end
@@ -981,25 +1021,23 @@ function P:Unit(mode)
     local scale=d.frameScale
     local font=DFUI.env.GetFontPath(d.frameFont)
     local x,y=-128,43
-    local side=player and "" or "1"
+    local layout=DFUI.UnitFrameArt(player and "Player" or "Target",player and d.eliteBorder~="standard")
+    local mirror=layout.mirror
     local bx,w=player and -28 or -101,player and 130 or 129
     local art=DFUI.PlayerArt
     local frameHeight=player and art.BorderHeight(d.eliteBorder) or 86
     fit(256,mode==9 and math.max(112,frameHeight) or frameHeight,scale)
-    -- The player background is already left-handed. The border alone uses
-    -- PlayerFrameTexture's mirrored coordinates. Crop the transparent bottom.
-    local bg=tile(x,y,256,86,media.."UI-TargetingFrameDF"..side.."-Background.blp","BACKGROUND")
+    local bg=tile(x,y,256,86,media..layout.inset,"BACKGROUND")
     bg:SetTexCoord(0,1,0,86/128)
-    portrait(player and -86 or 26,player and 31 or 30,62,prefix)
+    local size=layout.size
+    -- Native PlayerPortrait keeps its TOPLEFT anchor when its size changes.
+    local cx,cy=player and 42+size/2 or layout.x,player and 12+size/2 or layout.y
+    portrait(x+cx-size/2,y-cy+size/2,size,prefix)
     health(bx,14,w,30,prefix,d,overflow and 1 or mode==12 and .94 or .664,overflow)
     mana(bx,-10,w,12,player)
-    local border=player and DFUI.PlayerBorderFile(d.eliteBorder) or "UI-TargetingFrameDF1.blp"
-    if player and d.eliteBorder=="standard" then
-        local p=art.seam
-        box(x+p.x,y-p.y,p.w,p.h,.06,.05,.04,1,"BACKGROUND")
-    end
+    local border=player and DFUI.PlayerBorderFile(d.eliteBorder) or layout.frame
     local frame=tile(x,y,256,frameHeight,media..border,"OVERLAY")
-    frame:SetTexCoord(player and 1 or 0,player and 0 or 1,0,frameHeight/128)
+    frame:SetTexCoord(mirror and 1 or 0,mirror and 0 or 1,0,frameHeight/128)
     tint(frame,d[prefix.."Color"],d[prefix.."DarkMode"])
     local nx=bx+(player and 3 or 26)
     if DFUI.Tweaks:On(8) then
@@ -1029,7 +1067,7 @@ function P:Unit(mode)
     end
     if player then
         local function part(p)
-            local t=tile(x+73+p.x,y-43-p.y,p.w,p.h,nil,"OVERLAY")
+            local t=tile(x+cx+p.x,y-cy-p.y,p.w,p.h,nil,"OVERLAY")
             art.Texture(t,p)
             return t
         end
@@ -1049,12 +1087,15 @@ function P:Unit(mode)
             if db.PVPIcon.pvpDark then badge:SetVertexColor(.1,.1,.1) end
             local value=art.PvPTime(89)
             local w=math.ceil(DFUI.MeasureWidth(value,Type.face,Type.small,""))+2
-            local left=x+73+p.x+p.w/2-(w+art.estimateWidth)/2
-            local top=y-43-p.y-p.h+2
+            local left=x+cx+p.x+p.w/2-(w+art.estimateWidth)/2
+            local top=y-cy-p.y-p.h+2
             text("≈",left,top,art.estimateWidth,13,Type.dense,art.estimateFont,"CENTER",""):SetTextColor(unpack(Type.gold))
             text(value,left+art.estimateWidth,top,w,13,Type.small,nil,"CENTER",""):SetTextColor(unpack(Type.gold))
         end
-        if combat and d.energyTick then sparkTile(bx+58,-4,17,25) end
+        if combat and d.energyTick then
+            local sw=DFUI.Motion.energySparkWidth
+            sparkTile(bx+66.5-sw/2,-4,sw,25)
+        end
         if resting then rest=part(art.rest) end
         if glow or rest then
             local elapsed,index=0,0

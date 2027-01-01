@@ -23,33 +23,73 @@ local function valid(e)
     return e.preview or ActionButton_GetPagedID(e.host)==e.data.slot
 end
 
-local function cast(e,t)
-    if not valid(e) then return true end
-    local a=e.data
-    local w=e.host:GetWidth()
-    local p=M.unit((e.preview and t or GetTime()-a.start)/a.length)
-    if a.channel then p=1-p end
-    M.sprite(e,1,22225,w,w,0,0,.85)
-    local fill=M.sprite(e,2,22223,math.max(.1,w*p),w,(p-1)*w/2,0,.8)
-    fill:SetTexCoord((1-p)*98/128,98/128,0,92/128)
+-- 10.1 ActionButtonTemplate uses IconFrame-Mouseover for CheckedTexture.
+-- The native button owns the checked state, including auto-repeat and paging.
+local checkedPath=DFUI:GetInfoOrCons("tex").."motion\\15812-0-0.tga"
+local function checked(texture,button)
+    texture:SetTexture(checkedPath)
+    -- The 46x45 region starts at the top left of a 45x45 button (2x atlas).
+    texture:SetTexCoord(.5/128,89.5/128,.5/128,89.5/128)
+    texture:SetBlendMode("BLEND")
+    texture:ClearAllPoints()
+    texture:SetAllPoints(button)
 end
 
-local function result(e,t)
-    if not valid(e) then return true end
-    local w=e.host:GetWidth()
-    if e.data.failed then
-        M.sprite(e,1,22230,w,w,0,0,1-M.unit((t-.45)/.25))
+-- 15812 has a six-texel bevel from (5,11) to (11,5) on its 90px crop.
+-- Follow that diagonal instead of cutting across it with a wide arc.
+local function perimeter(p)
+    local r=6/35
+    local straight=1-r
+    local side=straight*2+r*math.sqrt(2)
+    local q=math.floor(p*4)
+    local d=(p*4-q)*side
+    local x,y
+    if d<straight then x,y=d,1
+    elseif d>side-straight then x,y=1,side-d
     else
-        local size=math.max(1,w*2.2*(1-(1-t/.5)^2))
-        M.sprite(e,1,22224,size,size,0,0,1-M.unit((t-.26)/.24))
+        local step=(d-straight)/math.sqrt(2)
+        x,y=straight+step,1-step
     end
+    if q==1 then return y,-x end
+    if q==2 then return -x,-y end
+    if q==3 then return -y,x end
+    return x,y
 end
+
+function M.preview.cast(e,t)
+    if not valid(e) then return true end
+    local a=e.data
+    local length=a.length
+    local elapsed=e.preview and t or GetTime()-a.start
+    local p=M.unit(elapsed/length)
+    local fade=a.finished and t or e.preview and math.max(0,t-length) or 0
+    if a.finished then p=1 end
+    if a and a.channel then p=1-p end
+    local rim=M.layer(e,1)
+    if not e.ready then
+        checked(rim,e.host)
+        local light=M.layer(e,2)
+        light:SetTexture("Interface\\Cooldown\\star4")
+        light:SetBlendMode("ADD")
+        light:SetVertexColor(1,.8,.35)
+        e.ready=true
+    end
+    local alpha=1-M.unit(fade/M.castFade)
+    rim:SetAlpha((.7+.3*math.cos(4*math.pi*p))*alpha)
+    rim:Show()
+    local w=e.host:GetWidth()
+    local x,y=perimeter(p)
+    M.place(e.layers[2],w*.5,w*.5,x*w*.39,y*w*.39,alpha)
+end
+M.castFade=.24
 
 local function reticle(e,t)
     if not valid(e) or (not e.preview and not SpellIsTargeting()) then return true end
     local w=e.host:GetWidth()
     M.sprite(e,1,22234,w,w)
-    local tex=M.sprite(e,2,22235,w,w,0,0,.72)
+    local tex=M.edge(e,2,"target")
+    if not tex then return end
+    M.place(tex,w,w,0,0,.72)
     -- Rotate the sampling window within the 130px highlight, not the button.
     local angle=t*2*math.pi/5
     local a,b=math.cos(angle)*43/256,math.sin(angle)*43/256
@@ -73,7 +113,7 @@ local function proc(e,t)
     ants:SetTexCoord(x/256,(x+48)/256,y/256,(y+48)/256)
 end
 
-M.preview.cast,M.preview.result,M.preview.proc,M.preview.reticle=cast,result,proc,reticle
+M.preview.proc,M.preview.reticle=proc,reticle
 
 -- The independent tracker also needs the same direct-spell identity check.
 function M.inspectSpellButton(btn,scan)
@@ -101,7 +141,34 @@ N:Login(function()
     if not DFUI.tempDB.Bars.enabled then return end
     local scan=DFUI_Libs.libtipscan:GetScanner("motion")
     local index,buttons={},N.Actions.buttons
-    local current,aim,shadow,request
+    local aim,shadow,request,requestedAt,current
+    -- Vanilla starts the model's white star in sequence 1. Keep the original
+    -- swipe update, then retire only that final sequence on action buttons.
+    local function endSwipe()
+        local cd=this
+        if cd.stopping~=1 then return end
+        cd:Hide()
+        -- Direct spells already have a deadline tracker. For items and macros
+        -- only replace an actual native completion, never infer a spell.
+        if not M.enabled or not M.cooldownOn or not cd.duration or cd.duration<=1.5 then return end
+        local btn=cd:GetParent()
+        if not buttons[btn] or index[btn] or not btn:IsVisible() then return end
+        local slot=ActionButton_GetPagedID(btn)
+        if not slot or slot<=0 or not HasAction(slot) then return end
+        local start,length=GetActionCooldown(slot)
+        if start and length and (length<=1.5 or start+length<=GetTime()) then
+            M.play(btn,"cooldown",M.cooldownDuration,M.preview.cooldown,{slot=slot})
+        end
+    end
+    for btn in pairs(buttons) do
+        local t=btn:GetCheckedTexture()
+        if t then checked(t,btn) end
+        local name=btn:GetName()
+        local cd=name and _G[name.."Cooldown"]
+        if cd and cd:GetScript("OnUpdateModel") then
+            DFUI.env.HookScript(cd,"OnUpdateModel",endSwipe)
+        end
+    end
     local triggers={}
     local function inspect(btn)
         return M.inspectSpellButton(btn,scan)
@@ -150,7 +217,7 @@ N:Login(function()
                 if now-a.ends<.5 and index[btn]==a and btn:IsVisible()
                     and ActionButton_GetPagedID(btn)==a.slot and GetActionTexture(a.slot)==a.icon
                     and start and length and (length<=1.5 or start+length<=now) then
-                    M.play(btn,"cooldown",.75,M.preview.cooldown,a)
+                    M.play(btn,"cooldown",M.cooldownDuration,M.preview.cooldown,a)
                 end
                 pending[btn],a.ends=nil,nil
             elseif not nextDue or a.ends<nextDue then nextDue=a.ends end
@@ -175,20 +242,24 @@ N:Login(function()
         if nextDue then clock:SetScript("OnUpdate",tickCooldowns) end
     end
     function M.resetCooldowns()
-        for btn,a in pairs(index) do
+        for btn in pairs(buttons) do
             M.stop(btn,"cooldown")
-            pending[btn],a.ends=nil,nil
+            if pending[btn] then pending[btn].ends=nil pending[btn]=nil end
         end
         nextDue=nil
         clock:SetScript("OnUpdate",nil)
     end
+    local function stopCast()
+        if current then M.stop(current.btn,"cast") current=nil end
+    end
     local function reset()
+        stopCast()
         M.resetCooldowns()
         for btn in pairs(index) do
-            M.stop(btn,"cast") M.stop(btn,"proc") M.stop(btn,"reticle")
+            M.stop(btn,"proc") M.stop(btn,"reticle")
             index[btn],triggers[btn]=nil,nil
         end
-        current,aim,request=nil,nil,nil
+        aim,request=nil,nil
     end
     local function rebuild(changedSlot)
         local old=changedSlot and changedSlot>0 and find(nil,changedSlot)
@@ -215,62 +286,68 @@ N:Login(function()
         request=nil
         clearAim()
         if M.enabled and not SpellIsTargeting() then
-            local a=find(nil,slot)
-            if a then request={action=a,time=GetTime()} end
+            request=find(nil,slot)
+            requestedAt=GetTime()
         end
     end)
     N:After(_G,"UseAction",function(slot)
-        local a=request and request.action
+        local a=request
         if a and a.slot==slot and ground[a.name] and SpellIsTargeting() then
             aim=a
             M.play(a.btn,"reticle",nil,reticle,a)
         end
     end)
-    local function begin(name,ms,channel)
+    local function beginCast(name,ms,channel)
         clearAim()
-        if current then M.stop(current.btn,"cast") current=nil end
-        local a=request and GetTime()-request.time<.75 and request.action
+        stopCast()
+        local a=request
         request=nil
-        if not a or a.name~=name then a=find(name) end
-        if not a or not ms or ms<=0 then return end
-        current=a
-        a.channel,a.start,a.length,a.failed=channel,GetTime(),ms/1000,nil
-        M.play(a.btn,"cast",a.length+1,cast,a)
-    end
-    local function finish(failed)
-        local a=current
-        current=nil
+        if not ms or ms<=0 or not name or name=="" then return end
+        if not a or a.name~=name or GetTime()-requestedAt>.75 or not a.btn:IsVisible()
+            or ActionButton_GetPagedID(a.btn)~=a.slot then a=find(name) end
         if not a then return end
-        M.stop(a.btn,"cast")
-        if failed=="cancel" or GetTime()>a.start+a.length+1 then return end
-        a.failed=failed
-        M.play(a.btn,"cast",failed and .7 or .5,result,a)
+        current=a
+        a.start,a.length,a.channel,a.finished=GetTime(),ms/1000,channel,nil
+        M.play(a.btn,"cast",a.length+1,M.preview.cast,a)
+    end
+    local function adjustCast(ms,channel)
+        local a=current
+        if not a or a.finished or a.channel~=channel or not ms or ms<0 then return end
+        if channel then
+            if ms==0 then stopCast() return end
+            a.start=GetTime()+ms/1000-a.length
+        else
+            a.start=a.start+ms/1000
+        end
+        M.play(a.btn,"cast",math.max(.1,a.start+a.length-GetTime()+1),M.preview.cast,a)
+    end
+    local function endCast(channel)
+        local a=current
+        if not a or a.finished or a.channel~=channel then return end
+        if not M.castOnTime(a.start+a.length) then stopCast() return end
+        a.finished=true
+        M.play(a.btn,"cast",M.castFade,M.preview.cast,a,function() current=nil end)
     end
     local f=CreateFrame("Frame")
     for _,ev in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_LEAVING_WORLD","PLAYER_DEAD","PLAYER_ALIVE",
         "ACTIONBAR_SLOT_CHANGED","ACTIONBAR_PAGE_CHANGED","UPDATE_BONUS_ACTIONBAR","SPELLS_CHANGED",
         "ACTIONBAR_UPDATE_USABLE","ACTIONBAR_UPDATE_COOLDOWN","PLAYER_TARGET_CHANGED","PLAYER_AURAS_CHANGED",
-        "SPELLCAST_START","SPELLCAST_CHANNEL_START","SPELLCAST_CHANNEL_UPDATE","SPELLCAST_DELAYED",
-        "SPELLCAST_STOP","SPELLCAST_CHANNEL_STOP","SPELLCAST_INTERRUPTED","SPELLCAST_FAILED"}) do f:RegisterEvent(ev) end
+        "SPELLCAST_START","SPELLCAST_CHANNEL_START","SPELLCAST_DELAYED","SPELLCAST_CHANNEL_UPDATE",
+        "SPELLCAST_STOP","SPELLCAST_CHANNEL_STOP","SPELLCAST_FAILED","SPELLCAST_INTERRUPTED"}) do f:RegisterEvent(ev) end
     f:SetScript("OnEvent",function()
         if event=="PLAYER_LEAVING_WORLD" or event=="PLAYER_DEAD" then reset() return end
         if not M.enabled then return end
-        if event=="SPELLCAST_START" then begin(arg1,tonumber(arg2),false)
-        elseif event=="SPELLCAST_CHANNEL_START" then begin(arg2,tonumber(arg1),true)
-        elseif event=="SPELLCAST_DELAYED" or event=="SPELLCAST_CHANNEL_UPDATE" then
-            if current and tonumber(arg1) and tonumber(arg1)>0 then
-                if event=="SPELLCAST_DELAYED" then current.length=current.length+arg1/1000
-                else current.start=GetTime()+arg1/1000-current.length end
-                M.play(current.btn,"cast",math.max(.1,current.start+current.length-GetTime()+1),cast,current)
-            end
-        elseif event=="SPELLCAST_INTERRUPTED" then finish(true)
-        elseif event=="SPELLCAST_FAILED" then
-            local p=DFUI_Libs.libpredict
-            if current and not current.channel and not (p and p.IsRejectedRepeat and p:IsRejectedRepeat()) then finish("cancel") end
+        if event=="SPELLCAST_START" then beginCast(arg1,tonumber(arg2),false)
+        elseif event=="SPELLCAST_CHANNEL_START" then beginCast(arg2,tonumber(arg1),true)
+        elseif event=="SPELLCAST_DELAYED" then adjustCast(tonumber(arg1),false)
+        elseif event=="SPELLCAST_CHANNEL_UPDATE" then adjustCast(tonumber(arg1),true)
         elseif event=="SPELLCAST_STOP" or event=="SPELLCAST_CHANNEL_STOP" then
-            if current and current.channel==(event=="SPELLCAST_CHANNEL_STOP") then
-                finish(GetTime()+.12<current.start+current.length and "cancel" or nil)
-            end
+            endCast(event=="SPELLCAST_CHANNEL_STOP")
+        elseif event=="SPELLCAST_INTERRUPTED" then stopCast()
+        elseif event=="SPELLCAST_FAILED" then
+            local predictor=DFUI_Libs.libpredict
+            if current and not current.channel and not (predictor and predictor.IsRejectedRepeat
+                and predictor:IsRejectedRepeat()) then stopCast() end
         elseif event=="ACTIONBAR_UPDATE_COOLDOWN" then cooldowns()
         elseif event=="PLAYER_AURAS_CHANGED" then aura() refresh()
         elseif event=="ACTIONBAR_UPDATE_USABLE" or event=="PLAYER_TARGET_CHANGED" then refresh()

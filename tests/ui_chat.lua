@@ -26,6 +26,7 @@ function CreateFrame(kind,name,parent)
     function f:SetTexture(...) self.tex=arg end
     function f:SetFont(p,s,k) if p~=nil and s~=nil then self._needsFont=false end; self.font={p,s,k} end
     function f:GetFont() return unpack(self.font or {"User.ttf",14,""}) end
+    if kind=="EditBox" then function f:SetSpacing(v) self.gap=v end end
     function f:SetFocus() self.focused=true end
     function f:ClearFocus() self.focused=false end
     function f:HighlightText(a,b)
@@ -89,10 +90,18 @@ function ChatFrame1Background:GetLeft() return ChatFrame1:GetLeft()+self.points[
 function ChatFrame1Tab:GetLeft() return ChatFrame1Background:GetLeft()+2 end
 local function borderLeft() return ChatFrame1Background:GetLeft()-2 end
 place(35)
+function ChatFrame1:GetSpacing() return self.gap or 0 end
+function ChatFrame1:SetSpacing(gap) self.gap=gap end
+ChatFrame2.GetSpacing,ChatFrame2.SetSpacing,ChatFrame2.gap=ChatFrame1.GetSpacing,ChatFrame1.SetSpacing,4
 ChatFrame2:Hide()
 DEFAULT_CHAT_FRAME=ChatFrame1
 SELECTED_DOCK_FRAME=ChatFrame1
 ChatFrameMenuButton=CreateFrame("Button","ChatFrameMenuButton",UIParent)
+ChatFrameMenuButton:SetWidth(32) ChatFrameMenuButton:SetHeight(32)
+ChatFrame1UpButton:SetWidth(32)
+function ChatFrameMenuButton:GetBottom() return ChatFrame1UpButton:GetTop() end
+local bubble=ChatFrameMenuButton:CreateTexture()
+function ChatFrameMenuButton:GetNormalTexture() return bubble end
 ChatFrameMenuButton:SetPoint("BOTTOM",ChatFrame1UpButton,"TOP",0,0)
 ChatFrameEditBox=CreateFrame("EditBox","ChatFrameEditBox",UIParent)
 local edit=ChatFrameEditBox
@@ -121,6 +130,11 @@ function MouseIsOver() return hover end
 function SendChatMessage() error("unexpected message") end
 function ChatFrame_RemoveMessageGroup() error("subscription removed") end
 function SetItemRef() end
+-- Turtle's spell handler consumes these before SetItemRef can see them.
+function ChatFrame_OnHyperlinkShow(link,text,button)
+    if string.sub(link,1,6)=="spell:" then return "spell",link,text,button end
+    return "ref",link,text,button
+end
 local scrollbar,opts=DFUI.CreateMinimalScrollbar
 function DFUI.CreateMinimalScrollbar(p,f,o)
     opts=o
@@ -176,6 +190,45 @@ d:Refresh()
 assert(ChatFrame1:GetLeft()==28 and writes==1 and clears==1)
 place(35) d:Refresh()
 local function set(k,v) DFUI:SetTempDB("Chat",k,v) end
+do
+    local savedQuest,savedDB,rich=pfQuest,pfDB,DFUI.tempDB.Chat.richLinks
+    pfQuest={}
+    pfDB={quests={data={[19]={lvl=25},[169]={lvl=26}}}}
+    local function check(raw,title,button,route,expected)
+        local text="|cffffff00|H"..raw.."|h["..title.."]|h|r"
+        local dest,link,caption,key=ChatFrame_OnHyperlinkShow(raw,text,button)
+        assert(dest==route and link==(expected or raw) and caption==text and key==button,raw)
+    end
+    local first="spell:19:fquest:Teacher:0:"
+    for _,enabled in ipairs({false,true}) do
+        set("richLinks",enabled)
+        for _,button in ipairs({"LeftButton","RightButton"}) do
+            check(first,"Tharil'zun",button,"ref","quest:19:25")
+            check("spell:169:fquest:Teacher:0:","Wanted: Gath'Ilzogg",button,"ref","quest:169:26")
+            check("spell:19:spell:Teacher:0:","Spell",button,"spell")
+            check("spell:0:fquest:Teacher:0:","Invalid",button,"spell")
+            check("spell:19:fquest::0:","Incomplete",button,"spell")
+            check("spell:19:fquest_extra:Teacher:0:","Other",button,"spell")
+            check("quest:19:25","Tharil'zun",button,"ref")
+            check("item:2447:0:0:0","Item",button,"ref")
+            check("player:Teacher","Teacher",button,"ref")
+        end
+    end
+    local shift,visible=IsShiftKeyDown,edit.IsVisible
+    IsShiftKeyDown=function() return true end
+    edit.IsVisible=IsShiftKeyDown
+    check(first,"Tharil'zun","LeftButton","spell")
+    IsShiftKeyDown,edit.IsVisible=shift,visible
+    pfDB=nil
+    check(first,"Tharil'zun","RightButton","ref","quest:19:0")
+    pfQuest=nil
+    check(first,"Tharil'zun","RightButton","ref","quest:19:0")
+    set("richLinks",false)
+    check(first,"Tharil'zun","RightButton","spell")
+    pfQuest,pfDB=savedQuest,savedDB
+    set("richLinks",rich)
+    log("PASS: fquest links before Turtle spell dispatch, native links and optional quest providers")
+end
 do
     local menu=ChatFrameMenuButton
     set("dockStyle",false)
@@ -267,6 +320,7 @@ do
     assert(s:IsShown() and s.source==ChatFrame1 and s.point[2]==ChatFrame1)
     local _,fontSize=ChatFrame1:GetFont()
     assert(s.edit:GetWidth()==ChatFrame1:GetWidth() and s.edit.font[2]==fontSize)
+    assert(s.edit.gap==2 and s.line==fontSize+2)
     assert(s.edit.focused and not s.edit.selected and not edit:IsShown() and not d.copyPanel)
     assert(s.edit:GetText()=="[Test] 拖选复制" and edit:GetText()==draft)
     ChatFrame1:AddMessage("new")
@@ -450,12 +504,22 @@ assert(d.scroll.lastOffset==60 and d.last:IsShown() and d.skins[ChatFrame2].acti
 opts.onScrollAbs(.5) assert(ChatFrame2.index==45 and ChatFrame1.index==0)
 opts.onScrollAbs(0) assert(ChatFrame2.index==90)
 opts.onScrollAbs(1) assert(ChatFrame2.index==0)
+assert(opts.textures and opts.textures==DFUI.MinimalScrollAtlas and opts.disabledAlpha==.6)
 ChatFrame2.index=30
 call(d.last,"OnClick","LeftButton") assert(ChatFrame2.index==0)
 hover=false d:Refresh() assert(not d.holder:IsShown() and ChatFrame2Tab.alpha==.4 and ChatFrame1Tab.alpha==.2)
 set("dockStyle",false)
 assert(ChatFrame1Background:IsShown() and ChatFrame1UpButton:IsMouseEnabled() and ChatFrameMenuButton.point[2]==ChatFrame1UpButton)
+assert(ChatFrame1:GetSpacing()==0 and ChatFrame2:GetSpacing()==4)
+assert(ChatFrameMenuButton:GetWidth()==32 and bubble.point[4]==0)
 set("dockStyle",true)
+assert(ChatFrame1:GetSpacing()==2 and ChatFrame2:GetSpacing()==4)
+do
+    ChatFrame1:SetHeight(75) ChatFrame1:SetScale(.8) d:Refresh()
+    assert(d.buttonSize==19 and d.copyButton:GetHeight()-d.copyButton.point[5]<=69)
+    assert(d.menuSocket.point[5]==-24 and d.menuSocket:GetHeight()==19)
+    ChatFrame1:SetHeight(120) ChatFrame1:SetScale(1) d:Refresh()
+end
 local function checkControls(expected)
     local rail,menu=d.rail,ChatFrameMenuButton
     assert(rail.point[2]==ChatFrame1 and d.soundButton.point[2]==rail and menu.point[2]==rail)
@@ -467,7 +531,11 @@ local function checkControls(expected)
     assert(rail.point[1]=="BOTTOMRIGHT" and rail.point[3]=="BOTTOMLEFT")
     assert(rail.point[4]==-2 and left*scale-2-rail:GetWidth()>=-.01)
     assert(writes==clears)
-    assert(d.soundButton.point[1]=="TOP" and menu.point[3]=="TOP" and menu.point[5]==-32)
+    local k=menu:GetEffectiveScale()/rail:GetEffectiveScale()
+    assert(d.soundButton.point[1]=="TOP" and menu.point[3]=="TOP" and math.abs(menu.point[5]*k+29)<.01)
+    assert(math.abs(menu:GetWidth()*k-24)<.01 and math.abs(menu:GetHeight()*k-24)<.01)
+    assert(math.abs(bubble.point[4]*k-3)<.01 and d.menuSocket.point[5]==-29)
+    assert(d.soundButton.point[5]==-2 and d.soundButton:GetHeight()==24)
     for _,bg in ipairs({ChatFrame1Background,ChatFrame2Background}) do
         assert(bg.points[1][4]==-2 and bg.points[3][4]==-2)
         assert(bg.points[2][4]==2 and bg.points[4][4]==3)
@@ -588,7 +656,7 @@ do
 end
 do
     assert(d.copyButton:IsVisible() and d.copyButton.point[2]==d.rail)
-    assert(d.copyButton.point[5]==-58 and d.copyButton:GetHeight()==22)
+    assert(d.copyButton.point[5]==-56 and d.copyButton:GetHeight()==24)
     assert(d.clickTarget.allPoints==ChatFrame2 and not ChatFrame1:IsMouseEnabled())
     local expected={}
     for i=1,105 do

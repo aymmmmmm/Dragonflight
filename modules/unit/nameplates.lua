@@ -85,7 +85,7 @@ local function identify(p,d,name,guid,level)
     d.unit,d.target=unit,target and not d.dead
     if not d.target and d.arrowAnchor and d.arrowAnchor.Arrow then d.arrowAnchor.Arrow:Hide() end
 end
-local function full(p,d,name,guid,level)
+local function full(p,d,name,guid,level,pixelBase)
     local unit=d.unit
     local r,g,b=d.health:GetStatusBarColor()
     local friend=r<.2 and (b>.9 or g>.9)
@@ -116,7 +116,7 @@ local function full(p,d,name,guid,level)
     local c=DFUI.Plates.active.config
     c.matchScale=DFUI.tempDB.Nameplates.matchScale
     c.classColor=DFUI.tempDB.Nameplates.classColor
-    P:Render(d,c)
+    P:Render(d,c,pixelBase)
     P:UpdateCombat(d,c)
 end
 local function buttonGuid(p,name,level)
@@ -151,7 +151,7 @@ function P:OwnsButton(d,c)
     local guid,invalid=buttonGuid(p,d.name,level)
     return not invalid and guid==d.guid and not (guid and UnitIsDead and UnitIsDead(guid))
 end
-local function bind(p,d,mode,name)
+local function bind(p,d,mode,name,pixelBase)
     local level=tonumber(d.levelLabel:GetText()) or -1
     local guid,invalid,token=buttonGuid(p,name,level)
     if not d.reset then d.reset=function(keepArt) if d.mode then reset(d,keepArt) end end end
@@ -164,7 +164,7 @@ local function bind(p,d,mode,name)
     if d.unit and byUnit[d.unit]==d then byUnit[d.unit]=nil end
     identify(p,d,name,guid,level)
     if d.unit then byUnit[d.unit]=d end
-    if mode=="full" then full(p,d,name,guid,level)
+    if mode=="full" then full(p,d,name,guid,level,pixelBase)
     else
         if d.dead then P:ClearDead(d) end
         basic(p,d,name,guid)
@@ -207,9 +207,15 @@ function P:Refresh()
             end
         end
     end
+    -- Only resolution is shared during this synchronous pass. Sample
+    -- effective scale, unit identity and health on each plate as before.
+    local pixelBase
     for p,d in pairs(plates) do
         if d.currentName and d.currentName~="" then
-            bind(p,d,mode,d.currentName)
+            if mode=="full" and not pixelBase and DFUI.Plates.active.config.plateLayout=="dragonflight" then
+                pixelBase=self:PlatePixel(1)
+            end
+            bind(p,d,mode,d.currentName,pixelBase)
         else
             if d.reset then d.reset(mode=="full") end
             if mode=="full" and p:IsVisible() then self:BeginReveal(d) end

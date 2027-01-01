@@ -114,6 +114,9 @@ function XP.Bar(bar)
     s.atlas = DFUI.LoadXPHud(s.bg)
     local background = s.atlas[17112]
     s.bg:SetTexCoord(background[2],background[3],background[4],background[5])
+    s.join=bar:CreateTexture(nil,"ARTWORK")
+    s.joinReady=DFUI.TrySetTexture(s.join,DFUI.Motion.edges.."xp.tga")
+    s.join:Hide()
     s.shade = sprite(bar,"ARTWORK",s.atlas[17145])
     -- Keep the new section visibly purple even ahead of a large gain.
     s.shade:SetGradientAlpha("HORIZONTAL",.85,.85,1,.25,.52,.52,.8,.7)
@@ -147,7 +150,21 @@ end
 function XP.Paint(s)
     local cap,cur,w=s.cap,s.value,s.width
     segment(s.fill,s.atlas[17145],s.bg,w,0,cur,cap)
-    segment(s.rested,s.atlas[17148],s.bg,w,cur,math.min(cap,cur+s.rest),cap)
+    local stop=math.min(cap,cur+s.rest)
+    segment(s.rested,s.atlas[17148],s.bg,w,cur,stop,cap)
+    -- Both source fills keep their exact values. Blend across the seam only
+    -- where both are visible and never paint beyond the rested amount.
+    local h=s.height*9/13
+    local x=w*cur/cap
+    local half=math.min(h*.39,x,w*(stop-cur)/cap)
+    if s.joinReady and half>=1 then
+        local n=math.floor(cur/cap*31+.5)
+        local u,v=math.mod(n,8)*32,math.floor(n/8)*32
+        place(s.join,s.bg,x-half,0,2*half,h)
+        s.join:SetTexCoord((u+.5)/256,(u+31.5)/256,(v+.5)/128,(v+31.5)/128)
+        s.join:Show()
+    else s.join:Hide() end
+    DFUI.Motion.tip(s.bar,stop/cap,w,h,s.bg)
     if s.gainStart then XP.AnimateGain(s) end
 end
 

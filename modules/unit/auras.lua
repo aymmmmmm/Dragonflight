@@ -2782,7 +2782,9 @@ local function buildAuras(roots)
     end
 
     local function BB_UpdateTimerPosition(btn)
-        local inside = BB_GetSetting("buffBarTimerInside")
+        local inside = BB_GetSetting("buffBarTimerInside") and true or false
+        if btn.timerInside == inside then return end
+        btn.timerInside = inside
         btn.duration:ClearAllPoints()
         if inside then
             btn.duration:SetPoint("CENTER", btn, "CENTER", 0, 0)
@@ -2808,14 +2810,13 @@ local function buildAuras(roots)
         if btn.buffIndex and btn.buffIndex >= 0 then
             local count = GetPlayerBuffApplications(btn.buffIndex)
             if count > 1 then
-                btn.count:SetText(count)
-                btn.count:Show()
-            else
-                btn.count:Hide()
+                if btn.lastApplications~=count then btn.count:SetText(count) end
+                btn.lastApplications=count
+                if not btn.count:IsShown() then btn.count:Show() end
+                return
             end
-        else
-            btn.count:Hide()
         end
+        if btn.count:IsShown() then btn.count:Hide() end
     end
 
     local function BB_UpdateDuration(btn, timeLeft)
@@ -2868,6 +2869,7 @@ local function buildAuras(roots)
     local function BB_UpdateButton(btn, aura)
         if not aura then
             if btn.buffIndex and GameTooltip:IsOwned(btn) then GameTooltip:Hide() end
+            if not btn.buffIndex and not btn:IsShown() then return end
             btn.buffIndex, btn.cdTotalDur = nil, nil
             if DFUI.Motion then DFUI.Motion.stop(btn,"expiry") end
             btn:Hide()
@@ -2876,8 +2878,8 @@ local function buildAuras(roots)
         local changed = btn.buffIndex ~= aura.index or btn.texture ~= aura.texture
         btn.aura = aura
         btn.buffIndex, btn.texture, btn.isPermanent = aura.index, aura.texture, aura.permanent
-        btn.icon:SetTexture(aura.texture)
-        btn:Show()
+        if changed then btn.icon:SetTexture(aura.texture) end
+        if not btn:IsShown() then btn:Show() end
         if changed then
             btn.cdTotalDur = nil
             if GameTooltip:IsOwned(btn) then

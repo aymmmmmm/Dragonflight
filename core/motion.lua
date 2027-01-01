@@ -4,6 +4,29 @@ local M={enabled=true}
 DFUI.Motion=M
 local root=DFUI:GetInfoOrCons("tex").."motion\\"
 M.edges=DFUI:GetInfoOrCons("tex").."edges\\"
+-- The cast marker is centred on the measured value. The stock energy
+-- spark has wide black margins, so its additive texture needs a wider box.
+M.pipWidth=3
+M.energySparkWidth=8
+-- Bind once when the region is created. A reload can see the Lua files
+-- before the client can resolve a new texture name.
+function M.bindPip(t)
+    t:SetWidth(M.pipWidth)
+    if DFUI.TrySetTexture(t,M.edges.."pip.tga") then
+        t:SetTexCoord(0,1,0,1)
+        t:SetAlpha(.82)
+        t:SetBlendMode("BLEND")
+    else
+        t:SetTexture("Interface\\CastingBar\\UI-CastingBar-Spark")
+        t:SetTexCoord(.25,.75,0,1)
+        t:SetAlpha(1)
+        t:SetBlendMode("ADD")
+    end
+end
+function M.rowPath()
+    local path=M.edges.."row.tga"
+    return DFUI.HUDTextureReady(path) and path or "Interface\\Buttons\\WHITE8X8"
+end
 local driver=CreateFrame("Frame")
 local playing={}
 local function stop(e)
@@ -99,6 +122,18 @@ function M.tip(host,ratio,width,height,track,offsetY)
     tip:Show()
 end
 
+-- Edge pages are precomposited through masks by tests/motion_edges.py.
+function M.edge(e,n,key)
+    local tex=M.layer(e,n)
+    if tex.edgeKey~=key then
+        tex.edgeMissing=not DFUI.TrySetTexture(tex,M.edges..key..".tga")
+        if tex.edgeMissing then tex:Hide() end
+        tex.edgeKey=key
+        tex.motionID=nil
+    end
+    if not tex.edgeMissing then return tex end
+end
+
 -- Texture regions, never additional clickable frames. Reuse layers on replay.
 function M.layer(e,n)
     local t=e.layers[n]
@@ -120,6 +155,10 @@ function M.place(t,w,h,x,y,alpha)
     return t
 end
 
+-- Only the newly paged art needs a compatibility path. Clear a rejected
+-- page explicitly, otherwise a recycled region may retain the last sprite.
+local paged={[20885]=true,[20886]=true,[20887]=true,[20888]=true,
+    [235399]=true,[23552]=true,[27221]=true,[5518]=true,[609618]=true}
 function M.sprite(e,n,id,w,h,x,y,alpha,phase,part)
     local t=M.layer(e,n)
     local a=DFUI.MotionArt[id]
@@ -129,7 +168,16 @@ function M.sprite(e,n,id,w,h,x,y,alpha,phase,part)
     if t.motionID~=id or t.motionIndex~=index or t.motionPart~=part then
         local page=math.floor(index/a[4])
         if t.motionID~=id or t.motionPage~=page or t.motionPart~=part then
-            t:SetTexture(root..id.."-"..part.."-"..page..".tga")
+            local path=root..id.."-"..part.."-"..page..".tga"
+            t.pageMissing=nil
+            if not paged[id] then t:SetTexture(path)
+            elseif not DFUI.TrySetTexture(t,path) then
+                t.pageMissing=true
+                if id==5518 or id==609618 then t:SetTexture(.055,.038,.02,.93)
+                elseif id==23552 then t:SetTexture("Interface\\Cooldown\\star4")
+                else t:SetTexture(nil) end
+            end
+            t.edgeKey=nil
         end
         t.motionID,t.motionPage,t.motionIndex,t.motionPart=id,page,index,part
         local cell=math.mod(index,a[4])
@@ -137,6 +185,18 @@ function M.sprite(e,n,id,w,h,x,y,alpha,phase,part)
         -- Sample inside the original cell to avoid the adjacent flipbook frame.
         t:SetTexCoord((left+.5)/a[6],(left+a[1]-.5)/a[6],(top+.5)/a[7],(top+a[2]-.5)/a[7])
     end
+    if t.pageMissing then
+        if id==5518 then return M.place(t,216,60,42,0,alpha) end
+        if id==609618 then return M.place(t,258,70,0,0,alpha) end
+        if id==23552 then
+            t:SetTexCoord(0,1,0,1)
+            t:SetBlendMode("ADD")
+            return M.place(t,w*.52,h*.45,x,y,alpha)
+        end
+        t:Hide()
+        return t
+    end
+    if id==23552 then t:SetBlendMode("BLEND") end
     return M.place(t,w,h,x,y,alpha)
 end
 
@@ -225,18 +285,38 @@ end
 
 local function sweep(e,t)
     -- The 1128px source is split horizontally for 512px clients.
+    local xp=e.host.xpDisplay
     local w,h=e.host:GetWidth()/3,e.host:GetHeight()
+    if xp then h=h*9/13 end
     for i=1,3 do
-        M.sprite(e,i,e.data,w,h,(i-2)*w,0,.88*(1-M.unit((t-1)*2)),t,i-1)
+        local light=M.sprite(e,i,e.data,w,h,(i-2)*w,0,.88*(1-M.unit((t-1)*2)),t,i-1)
+        light:SetDrawLayer("ARTWORK")
+        light:SetBlendMode("ADD")
     end
 end
 function M.sweep(bar,id) M.play(bar,"sweep",1.5,sweep,id) end
 
 local function gain(e,t)
     local bar=e.host
-    M.sprite(e,1,20882,57,math.max(10,bar:GetHeight()+3),bar:GetWidth()*(e.data-.5),0,1,t/.9)
+    local id=e.data.id
+    local w,h=bar:GetWidth(),bar:GetHeight()
+    local right=math.min(w,w*e.data.ratio+1)
+    local width=math.min(32.5,right)
+    local light=M.sprite(e,1,id,width,h,right-width/2-w/2,0,1,t/.9)
+    light:SetDrawLayer("ARTWORK")
+    light:SetBlendMode("ADD")
+    local n=light.motionIndex
+    local x,y=math.mod(n,4)*114,math.floor(n/4)*20
+    light:SetTexCoord((x+113.5-113*width/32.5)/512,(x+113.5)/512,(y+.5)/256,(y+19.5)/256)
+end
+-- Retail ReputationBar uses separate flares and fill sheets for ranks 1-3, 4 and 5-8.
+function M.reputationArt(standing)
+    if standing and standing>=1 and standing<=3 then return 20886,20885 end
+    if standing==4 then return 20888,20887 end
+    return 20882,20881
 end
 function M.reputation(bar,changed,standing,value,low,high)
+    local flare,fill=M.reputationArt(standing)
     local last,rank=bar.dfWatchedValue,bar.dfStanding
     bar.dfWatchedValue,bar.dfStanding=value,standing
     if changed or not last or value<last then
@@ -244,9 +324,9 @@ function M.reputation(bar,changed,standing,value,low,high)
         M.stop(bar,"gain")
     elseif rank and standing and standing>rank then
         M.stop(bar,"gain")
-        M.sweep(bar,20881)
+        M.sweep(bar,fill)
     elseif value>last and high>low then
-        M.play(bar,"gain",.9,gain,M.unit((value-low)/(high-low)))
+        M.play(bar,"gain",.9,gain,{id=flare,ratio=M.unit((value-low)/(high-low))})
     end
 end
 

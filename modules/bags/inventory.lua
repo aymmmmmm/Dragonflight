@@ -121,31 +121,45 @@ function I:Read(bag,slot,prior)
     s.group=category(kind,s.quality,equip)
     return s
 end
-function I:Scan(ids,previous)
-    local unchanged=previous and previous.complete and not previous.pendingInfo
+-- Always verify every live physical slot, including locks and random
+-- properties. Allocate a replacement and recount only on the first change.
+local function appendSlot(list,s)
+    table.insert(list,s)
+    if s.incomplete then list.complete=false end
+    if not s.icon then list.free=list.free+1
+    elseif s.id then list.counts[s.id]=(list.counts[s.id] or 0)+s.count
+    else list.complete=false end
+end
+local function newScan(previous,prefix)
     local list={free=0,counts={},sizes={},complete=true}
+    if previous then
+        for bag,size in pairs(previous.sizes) do list.sizes[bag]=size end
+        for i=1,prefix do appendSlot(list,previous[i]) end
+    end
+    return list
+end
+function I:Scan(ids,previous)
+    local list,pos=nil,0
+    if not previous or not previous.complete or previous.pendingInfo then list=newScan() end
     for _,bag in ipairs(ids) do
         local n=GetContainerNumSlots(bag) or 0
         -- A bank bag may become available before the main bank. Zero primary
         -- slots means data is pending, even if some extra bags already have items.
-        if (bag==0 and n==0) or (bag==-1 and n<(NUM_BANKGENERIC_SLOTS or 1)) then
-            list.complete=false
+        local partial=(bag==0 and n==0) or (bag==-1 and n<(NUM_BANKGENERIC_SLOTS or 1))
+        if not list and (partial or n~=previous.sizes[bag]) then list=newScan(previous,pos) end
+        if list then
+            if partial then list.complete=false end
+            list.sizes[bag]=n
         end
-        if unchanged and n~=previous.sizes[bag] then unchanged=false end
-        list.sizes[bag]=n
         for slot=1,n do
-            local prior=previous and previous[table.getn(list)+1]
+            local prior=previous and previous[pos+1]
             local s=self:Read(bag,slot,prior)
-            if s~=prior then unchanged=false end
-            table.insert(list,s)
-            if s.incomplete then list.complete=false end
-            if not s.icon then list.free=list.free+1
-            elseif s.id then list.counts[s.id]=(list.counts[s.id] or 0)+s.count
-            else list.complete=false end
+            if not list and s~=prior then list=newScan(previous,pos) end
+            if list then appendSlot(list,s) end
+            pos=pos+1
         end
     end
-    if unchanged then return previous end
-    return list
+    return list or previous
 end
 function I:Matches(s,query)
     if not query or query=="" then return true end

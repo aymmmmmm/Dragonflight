@@ -978,10 +978,81 @@ do
     end
     cachedInboxUpdate=function() fire(inbox,"MAIL_INBOX_UPDATE") end
     CheckInbox()
+    fire(inbox,"MAIL_SHOW")
     assert(MiniMapMailFrame:IsVisible(),"a cached empty list hid a newer notification")
     cachedInboxUpdate=nil
     fire(inbox,"MAIL_INBOX_UPDATE")
     assert(not MiniMapMailFrame:IsVisible(),"fresh empty list did not clear the icon")
     DEFAULT_CHAT_FRAME.AddMessage,MiniMapMailFrame,GetInboxItem=chat,icon,getItem
     log("PASS: inbox overlap, retry, pending lock, same subject and cache versus fresh notification")
+end
+
+-- 模拟原生信封独立的未读状态。批量领取只对刚确认到账的末封触发关窗复查。
+do
+    local savedIcon,oldText,oldHas=MiniMapMailFrame,GetInboxText,HasNewMail
+    local icon,reads,unread=CreateFrame(),0,true
+    MiniMapMailFrame=icon
+    function HasNewMail() return unread end
+    function GetInboxText(i)
+        assert(i==1 and mail[1].subject=="Final" and not mail[1].item and not mail[1].money)
+        reads=reads+1
+        fire(inbox,"MAIL_INBOX_UPDATE") -- 重入不得重复读信
+        return ""
+    end
+    local function start(two)
+        now=now+9 -- 独立场景，上一笔的防重期限已过。
+        MailFrame:Show()
+        fire(inbox,"MAIL_SHOW")
+        mail,claims,reads,unread={{sender="A",subject="Final",item=1}},{},0,true
+        if two then table.insert(mail,{sender="B",subject="Earlier",item=1}) end
+        icon:Show()
+        fire(inbox,"MAIL_INBOX_UPDATE")
+        buttons[DFUI.L("全部打开")]()
+        tick(inbox,.31)
+    end
+    local function close()
+        MailFrame:Hide()
+        fire(inbox,"MAIL_CLOSED")
+    end
+    local function update() fire(inbox,"MAIL_INBOX_UPDATE") end
+    local function notice()
+        icon:Show()
+        fire(inbox,"UPDATE_PENDING_MAIL")
+    end
+    for _,newer in ipairs({false,true}) do
+        start(true)
+        mail[2].item=nil update() tick(inbox,.31)
+        assert(reads==0 and table.concat(claims,",")=="item2,item1")
+        table.remove(mail,2) update()
+        assert(reads==0)
+        mail[1].item=nil update() update()
+        assert(reads==1)
+        close()
+        if newer then notice() end
+        table.remove(mail,1) update()
+        assert(icon:IsVisible()==newer,"late removal lost the pending notification")
+    end
+    start(false)
+    mail[1].item=nil update()
+    table.remove(mail,1) update() tick(inbox,.31)
+    assert(reads==1 and not icon:IsVisible())
+    notice() update()
+    assert(icon:IsVisible(),"a stale empty list hid a newer pending event")
+    table.insert(mail,{sender="New",subject="Unread",item=1}) update()
+    assert(reads==1 and icon:IsVisible() and table.getn(claims)==1)
+    close()
+    for _,kind in ipairs({"different","sameNotice","unchanged","cod","gm"}) do
+        start(false)
+        if kind=="different" then mail[1]={sender="B",subject="New"}
+        elseif kind=="sameNotice" then notice() mail[1].item=nil
+        elseif kind=="cod" then mail[1].item=nil mail[1].cod=1
+        elseif kind=="gm" then mail[1].item=nil mail[1].gm=true end
+        update()
+        assert(reads==0,kind)
+        assert(icon:IsVisible())
+        fire(inbox,"MAIL_FAILED")
+        close()
+    end
+    MiniMapMailFrame,GetInboxText,HasNewMail=savedIcon,oldText,oldHas
+    log("PASS: native unread recheck, overlap closure, true new mail, receipt identity and no duplicate reads")
 end

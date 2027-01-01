@@ -363,7 +363,7 @@ DFUI:NewMod("SpellBook", 5, function()
     -- Cache only tooltip reads. Resolve buttons, pages, bindings and placement
     -- from the current UI even when the spell book was prepared while hidden.
     local actions, passives = {}, {}
-    local opened, ready, filling, prepareBook, refreshBindings
+    local ready, filling, prepareBook, refreshBindings, preparePage
     local function finishOpen()
         local visiblePage = filling=="bindings"
         ready,filling=true,nil
@@ -372,16 +372,22 @@ DFUI:NewMod("SpellBook", 5, function()
     end
     local function fillBook()
         if not filling then return true end
+        if filling=="spells" and not spellbook.unplaced then
+            if not preparePage() then return end
+            filling="bindings"
+            spellbook:UpdateSpellDisplay()
+        end
         if prepareBook() then finishOpen() return true end
     end
-    -- OnShow / OnHide 音效
-    spellbook:SetScript("OnShow", function()
-        opened = true
-        PlaySound("igSpellBookOpen")
-        spellbook.filtered = nil
-        if not spellbook.selectedTabIndex then spellbook:CreateDynamicTabs() end
-        if DFUI.InvalidateUnlearnedCache then DFUI:InvalidateUnlearnedCache() end
+    local function stageBook()
         if not ready and DFUI:StagePanel(spellbook,fillBook) then
+            -- Reverse hover and quick binding also consult these maps. A
+            -- visible spell must never bind to the previous page or form.
+            spellbook.actionBindMap,spellbook.actionKeys,spellbook.actionButtons={},{},nil
+            spellbook.placed,spellbook.placedNames,spellbook.placedRanks={},{},nil
+            spellbook.currentActions=nil
+            if spellbook.ResetActionHover then spellbook:ResetActionHover() end
+            spellbook:UpdateActionMarks()
             -- With native passive flags, spells are usable before the hotkeys arrive.
             if IsSpellPassive and not spellbook.unplaced then
                 filling="bindings"
@@ -391,9 +397,16 @@ DFUI:NewMod("SpellBook", 5, function()
                 for _,btn in ipairs(spellbook.spellButtons) do btn:Hide() end
                 spellbook.pageText:SetText(DFUI.L("正在加载…"))
             end
-            return
+            return true
         end
-        finishOpen()
+    end
+    -- OnShow / OnHide 音效
+    spellbook:SetScript("OnShow", function()
+        PlaySound("igSpellBookOpen")
+        spellbook.filtered = nil
+        if not spellbook.selectedTabIndex then spellbook:CreateDynamicTabs() end
+        if DFUI.InvalidateUnlearnedCache then DFUI:InvalidateUnlearnedCache() end
+        if not stageBook() then finishOpen() end
     end)
     spellbook:SetScript("OnHide", function()
         if DFUI.Raid then DFUI.Raid.bindUntil=nil end
@@ -456,7 +469,7 @@ DFUI:NewMod("SpellBook", 5, function()
     -- 由 UpdateSpellDisplay/SPELLS_CHANGED 首次触发时 lazy 建立 → 首次安装时所有 spell 都算"已知"不闪。
     -- Read every slot on every notification, including same-size upgrades.
     -- Repeated identical snapshots need neither rank parsing nor a new set.
-    local lastNames,lastRanks,lastSet={},{},nil
+    local lastNames,lastRanks,lastSlots,lastSet={},{},{},nil
     local function BuildKnownSpellSet()
         local total,changed=0,not lastSet
         for tab = 1, (GetNumSpellTabs() or 0) do
@@ -466,6 +479,7 @@ DFUI:NewMod("SpellBook", 5, function()
                 local n, rank = GetSpellName(offset + i, BOOKTYPE_SPELL)
                 if not n then lastSet=nil return {} end
                 total=total+1
+                lastSlots[total]=offset+i
                 if lastNames[total]~=n or lastRanks[total]~=rank then
                     changed=true
                     lastNames[total],lastRanks[total]=n,rank
@@ -482,6 +496,35 @@ DFUI:NewMod("SpellBook", 5, function()
         end
         lastSet=set
         return set
+    end
+
+    -- Either event may arrive first. A rank change and a stale saved set are
+    -- never proof of a new skill. Only compare complete, in-session spell lists.
+    local session,added,learnAt,changeAt
+    local function watchLearning(set,confirmed)
+        if not DFUI.Motion or not DFUI.Motion.enabled then
+            session,added,learnAt=set,nil,nil
+            return
+        end
+        local now=GetTime()
+        if confirmed then learnAt=now end
+        if set and next(set) and set~=session then
+            if session and next(session) then
+                added={}
+                for i,name in ipairs(lastNames) do
+                    if not session[name] then added[name]=lastSlots[i] end
+                end
+                changeAt=now
+            end
+            session=set
+        end
+        if not added or not learnAt or now-learnAt>1 or now-changeAt>1 then return end
+        for name,slot in pairs(added) do
+            if GetSpellName(slot,BOOKTYPE_SPELL)==name then
+                DFUI.Motion.learned("skill",name,GetSpellTexture(slot,BOOKTYPE_SPELL))
+            end
+        end
+        added,learnAt=nil,nil
     end
 
     -- 角色级数据不随共享档案、导出串或切换档案流转。
@@ -589,7 +632,7 @@ DFUI:NewMod("SpellBook", 5, function()
                     MarkAction(getglobal("PetActionButton" .. i))
                 end
             end
-        elseif self.actionButtons then
+        elseif not filling and self.actionButtons then
             for button, key in pairs(self.actionButtons) do
                 if key == btn.bindingID or key == btn.bindingFallback then MarkAction(button) end
             end
@@ -784,6 +827,12 @@ DFUI:NewMod("SpellBook", 5, function()
     end
 
     local function UpdateBinding(btn)
+        if filling and btn.bookType~=BOOKTYPE_PET then
+            btn.keyText,btn.placementHint,btn.canPlace=nil,nil,nil
+            btn.bindKey:Hide()
+            btn.activeRim:Hide()
+            return
+        end
         local map = spellbook.actionBindMap
         local key = map[btn.bindingID] or map[btn.bindingFallback]
         local bindings = spellbook.actionKeys or {}
@@ -847,28 +896,61 @@ DFUI:NewMod("SpellBook", 5, function()
         return value
     end
 
-    local warmSlot, index, scanningTab = 1, 1
+    local function resolvePassive(spell)
+        if spell.pendingPassive then
+            spell.isPassive=ReadPassive(spell.index,BOOKTYPE_SPELL,spell.rank,spell.rawName)
+            spell.pendingPassive=nil
+        end
+        return spell.isPassive
+    end
+
+    local warmSlot, index, scanningTab, completedTab = 1, 1
+    local function prepareTab()
+        -- The native passive API needs no tooltip warmup.
+        if IsSpellPassive or type(spellbook.selectedTabIndex) ~= "number" or spellbook.bookType ~= BOOKTYPE_SPELL then return true end
+        if completedTab==spellbook.selectedTabIndex then return true end
+        if scanningTab ~= spellbook.selectedTabIndex then
+            scanningTab, index = spellbook.selectedTabIndex, 1
+        end
+        local _, _, offset, count = GetSpellTabInfo(spellbook.selectedTabIndex)
+        if not offset or not count then return true end
+        while index<=count do
+            local id = offset + index
+            index = index + 1
+            local name, rank = GetSpellName(id, BOOKTYPE_SPELL)
+            local entry = passives[id]
+            if name and not (entry and entry.name==name and entry.rank==rank) then
+                ReadPassive(id, BOOKTYPE_SPELL, rank, name)
+                return
+            end
+        end
+        completedTab=scanningTab
+        return true
+    end
+    -- The normal list is in book order. Only the visible page needs passive
+    -- flags before it is clickable. Active-only filtering needs the entire tab.
+    preparePage = function()
+        if IsSpellPassive or spellbook.bookType==BOOKTYPE_PET then return true end
+        if not filterShowPassive then return prepareTab() end
+        local rows=spellbook:GetFilteredSpells()
+        local page=math.min(spellbook.currentPage,math.max(1,math.ceil(table.getn(rows)/BUTTONS_PER_PAGE)))
+        for i=(page-1)*BUTTONS_PER_PAGE+1,page*BUTTONS_PER_PAGE do
+            local spell=rows[i]
+            if spell and spell.pendingPassive then resolvePassive(spell) return end
+        end
+        return true
+    end
     prepareBook = function()
+        if filling and not prepareTab() then return end
         if warmSlot <= ACTION_SLOTS then
             ReadAction(warmSlot, true)
             warmSlot = warmSlot + 1
             return
         end
-        -- The native passive API needs no tooltip warmup.
-        if IsSpellPassive or type(spellbook.selectedTabIndex) ~= "number" or spellbook.bookType ~= BOOKTYPE_SPELL then return true end
-        if scanningTab ~= spellbook.selectedTabIndex then
-            scanningTab, index = spellbook.selectedTabIndex, 1
-        end
-        local _, _, offset, count = GetSpellTabInfo(spellbook.selectedTabIndex)
-        if not offset or not count or index > count then return true end
-        local id = offset + index
-        local name, rank = GetSpellName(id, BOOKTYPE_SPELL)
-        if name then ReadPassive(id, BOOKTYPE_SPELL, rank, name) end
-        index = index + 1
+        return filling~=nil or prepareTab()
     end
     local function prepareHiddenBook()
-        if spellbook:IsShown() or (opened and not ready) then return true end
-        -- A previously usable book stays immediately usable if opened mid-scan.
+        if spellbook:IsShown() then return true end
         if table.getn(spellbook.spellButtons)<BUTTONS_PER_PAGE then
             spellbook:AddPageButton()
             return
@@ -877,11 +959,16 @@ DFUI:NewMod("SpellBook", 5, function()
     end
     DFUI:PreparePanel(prepareHiddenBook)
     local function resetWarmup(spellsChanged)
-        -- Page/form churn must never restart a cold foreground scan. A
-        -- cleared action cache is rechecked when the binding map is built.
-        if not spellsChanged and not ready then return end
-        warmSlot,index=1,1
-        if ready and not spellbook:IsShown() then DFUI:PreparePanel(prepareHiddenBook,true) end
+        -- A page/form change invalidates bindings, never the passive scan.
+        -- Restart the phased action walk instead of rescanning in finishOpen.
+        warmSlot=1
+        if spellsChanged then
+            ready,index,completedTab=nil,1,nil
+        end
+        if not spellbook:IsShown() then
+            ready=nil
+            DFUI:PreparePanel(prepareHiddenBook,true)
+        end
     end
 
     -- 收集技能数据
@@ -956,12 +1043,13 @@ DFUI:NewMod("SpellBook", 5, function()
                         variant = variant,
                         variantRank = variantRank,
                         texture = GetSpellTexture(spellIndex, BOOKTYPE_SPELL),
-                        isPassive = ReadPassive(spellIndex, BOOKTYPE_SPELL, spellRank, spellName),
+                        pendingPassive = true,
                         isRacial = isRacial,
                         tabIndex = tabIndex,
                         -- 已学法术若有更高未学 rank，标注其所需角色等级
                         nextRankLevel = unlearnedData and unlearnedData.nextRank[cleanName] or nil,
                     }
+                    if not filling or IsSpellPassive or not filterShowPassive or self.unplaced then resolvePassive(entry) end
                     names[spellName] = entry
                     table.insert(spellData, entry)
                 end
@@ -1423,7 +1511,7 @@ DFUI:NewMod("SpellBook", 5, function()
     pageText:SetPoint("BOTTOMRIGHT", spellbook, "BOTTOMRIGHT", -110, 38)  -- retail 精确
     spellbook.pageText = pageText
 
-    local prevBtn, nextBtn
+    local prevBtn, nextBtn, hoveredPage
 
     -- Only scan learned entries on explicit description searches. Keep this worker
     -- separate from the OnUpdate used to coalesce action slot notifications.
@@ -1504,8 +1592,8 @@ DFUI:NewMod("SpellBook", 5, function()
             end
             for _, spell in ipairs(rows) do
                 local name = spell.rawName or spell.name
-                if (filterShowPassive or not spell.isPassive) and (filterShowRanks or not spell.lowerRank)
-                    and (not onlyMissing or (not spell.isUnlearned and not spell.isPassive
+                if (filterShowPassive or not resolvePassive(spell)) and (filterShowRanks or not spell.lowerRank)
+                    and (not onlyMissing or (not spell.isUnlearned and not resolvePassive(spell)
                         and not self.placed[name] and not self.placed[spell.bindingID]
                         and (filterShowRanks or not self.placedNames[name]))) then
                     local priority = self:MatchPriority(spell, name, query)
@@ -1544,6 +1632,11 @@ DFUI:NewMod("SpellBook", 5, function()
     local formNames = {}
     function spellbook:UpdateSpellDisplay()
         if self.inProfessions then return end
+        if filling and self.unplaced and self.bookType==BOOKTYPE_SPELL then
+            filling="spells"
+            for _,btn in ipairs(self.spellButtons) do btn:Hide() end
+            self.pageText:SetText(DFUI.L("正在加载…"))
+        end
         if filling=="spells" then return end
         if self.ResetActionHover then self:ResetActionHover() end
         if self.locator then self.locator:Hide() end
@@ -1602,7 +1695,7 @@ DFUI:NewMod("SpellBook", 5, function()
                 if btn.markName and newSpells[btn.markName] then btn.newGlow:Show()
                 else btn.newGlow:Hide() end
 
-                btn.isPassive = spell.isPassive
+                btn.isPassive = resolvePassive(spell)
                 btn.isForm = formNames[btn.rawName]
                 -- 主动和被动共用金框，翻页复用时单独恢复悬停强度。
                 btn.highlight:SetAlpha(btn.isPassive and .26 or .65)
@@ -1685,6 +1778,11 @@ DFUI:NewMod("SpellBook", 5, function()
             nextBtn:Disable()
         else
             nextBtn:Enable()
+        end
+        if (hoveredPage==prevBtn and self.currentPage<=1) or
+            (hoveredPage==nextBtn and self.currentPage>=self.maxPages) then
+            hoveredPage=nil
+            DFUI.Motion.pageCorner(contentHost,false)
         end
     end
 
@@ -1955,6 +2053,25 @@ DFUI:NewMod("SpellBook", 5, function()
     nextBtn = CreatePageButton(contentHost, "next")
     nextBtn:SetPoint("BOTTOMRIGHT", spellbook, "BOTTOMRIGHT", -31, 26)  -- retail 精确
     nextBtn:SetScript("OnClick", function() TurnPage(1) end)
+    if DFUI.Motion then
+        for _,btn in ipairs({prevBtn,nextBtn}) do
+            btn:SetScript("OnEnter",function()
+                if this==prevBtn and spellbook.currentPage<=1 then return end
+                if this==nextBtn and spellbook.currentPage>=spellbook.maxPages then return end
+                hoveredPage=this
+                DFUI.Motion.pageCorner(contentHost,true)
+            end)
+            btn:SetScript("OnLeave",function()
+                if hoveredPage~=this then return end
+                hoveredPage=nil
+                DFUI.Motion.pageCorner(contentHost,false)
+            end)
+        end
+        contentHost:SetScript("OnHide",function()
+            hoveredPage=nil
+            DFUI.Motion.stop(contentHost,"corner")
+        end)
+    end
 
     -- 空闲时收起搜索，编辑和显示结果时为长查询留足空间。
     spellbook.query = ""
@@ -2309,6 +2426,7 @@ DFUI:NewMod("SpellBook", 5, function()
     if type(DFUI.Interaction)=="table" and type(DFUI.Interaction.Book)=="function" then DFUI.Interaction:Book(spellbook,contentHost) end
     DFUI.ReadProfessionPassive = ReadPassive
     EnsureBaseline()
+    session=lastSet or BuildKnownSpellSet()
     spellbook:CreateDynamicTabs()
     spellbook:Hide()
 
@@ -2321,6 +2439,7 @@ DFUI:NewMod("SpellBook", 5, function()
     spellbook:RegisterEvent("PET_BAR_UPDATE")
     spellbook:RegisterEvent("UNIT_PET")
     spellbook:RegisterEvent("SPELLS_CHANGED")
+    spellbook:RegisterEvent("LEARNED_SPELL_IN_TAB")
     spellbook:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
     spellbook:RegisterEvent("UPDATE_BINDINGS")
     spellbook:RegisterEvent("ACTIONBAR_PAGE_CHANGED")
@@ -2332,11 +2451,18 @@ DFUI:NewMod("SpellBook", 5, function()
             actions, passives = {}, {}
             resetWarmup(true)
             if event == "PLAYER_ENTERING_WORLD" then
+                session,added,learnAt=BuildKnownSpellSet(),nil,nil
                 RefreshBookIcon()
+                if spellbook:IsShown() then
+                    spellbook.filtered=nil
+                    if not stageBook() then finishOpen() end
+                end
                 return
             end
         elseif event == "ACTIONBAR_SLOT_CHANGED" then
-            if type(arg1) == "number" and arg1 > 0 then actions[arg1] = nil
+            if type(arg1) == "number" and arg1 > 0 then
+                actions[arg1] = nil
+                if not ready and arg1<warmSlot then warmSlot=arg1 end
             else actions = {} resetWarmup() end
         elseif event == "ACTIONBAR_PAGE_CHANGED" or event == "UPDATE_BONUS_ACTIONBAR"
             or event == "UPDATE_SHAPESHIFT_FORM" then
@@ -2352,6 +2478,8 @@ DFUI:NewMod("SpellBook", 5, function()
             end
         elseif event == "UNIT_LEVEL" then
             if arg1 == "player" and spellbook:IsShown() then spellbook:UpdateSpellDisplay() end
+        elseif event == "LEARNED_SPELL_IN_TAB" then
+            watchLearning(BuildKnownSpellSet(),true)
         elseif event == "CHARACTER_POINTS_CHANGED" then
             spellbook.filtered = nil
             if DFUI.InvalidateUnlearnedCache then DFUI:InvalidateUnlearnedCache() end
@@ -2375,10 +2503,9 @@ DFUI:NewMod("SpellBook", 5, function()
                     charSpells.knownSpells = knownSpells
                 end
             end
+            watchLearning(lastSet,false)
             if spellbook:IsShown() or not sameTabLayout() then spellbook:CreateDynamicTabs(true) end
-            if spellbook:IsShown() then
-                spellbook:UpdateSpellDisplay()
-            end
+            if spellbook:IsShown() and not stageBook() then finishOpen() end
         elseif event == "PET_BAR_UPDATE" or event == "UNIT_PET" then
             if event == "UNIT_PET" and arg1 ~= "player" then return end
             local wasPet = spellbook.bookType == BOOKTYPE_PET

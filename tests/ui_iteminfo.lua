@@ -36,12 +36,15 @@ CursorHasItem=noop
 local lines={}
 GameTooltip=CreateFrame(nil,"GameTooltip")
 function GameTooltip:NumLines() return self.n end
-function GameTooltip:AddDoubleLine(k,v)
+function GameTooltip:AddDoubleLine(k,v,r,g,b,vr,vg,vb)
     self.n=self.n+1
     local name="GameTooltipTextLeft"..self.n
     local row=_G[name] or CreateFrame(nil,name)
-    function row:GetText() return k end
+    row.value=k
+    function row:GetText() return self.value end
+    function row:SetText(text) self.value=text end
     lines[k]=v
+    if r then assert(r==.72 and g==r and b==r and vr==1 and vg==1 and vb==1,k) end
 end
 function GameTooltip:SetInventoryItem() self.n=1 return 1,nil,3 end
 function GameTooltip:SetBagItem() self.n=1 end
@@ -56,6 +59,7 @@ function GameTooltip:SetQuestItem() self.n=1 end
 function GameTooltip:SetAuctionSellItem() self.n=1 end
 function GameTooltip:SetSendMailItem() self.n=1 end
 function GameTooltip:SetInboxItem() self.n=1 end
+function GameTooltip:ClearLines() self.n=0 end
 function GetQuestLogRewardInfo(i) assert(i==1) return "Gear","icon",1,4,true end
 function GetQuestLogItemLink(kind,i)
     assert(kind=="reward" and i==1)
@@ -94,7 +98,7 @@ assert(owner.bank.slots[1].count==21 and owner.bags.slots[1].count==5)
 DFUI_InventoryDB.Invalid=1
 DFUI_InventoryDB.Partial={bank={slots={false,{id="765",count="?"}}},bags="bad"}
 GameTooltip:SetBagItem(0,1)
-assert(lines["库存合计"]=="26" and lines["物品 ID"]=="765" and not lines["商人收购价"])
+assert(lines[DFUI.L("库存合计")]=="26" and lines[DFUI.L("物品 ID")]=="765" and not lines[DFUI.L("商人收购价")])
 local saved=DFUI_InventoryDB
 DFUI_InventoryDB="unreadable"
 tick("BAG_UPDATE")
@@ -103,15 +107,32 @@ assert(DFUI_InventoryDB=="unreadable")
 DFUI_InventoryDB=saved
 local a,b,c=GameTooltip:SetInventoryItem("target",1)
 assert(a==1 and b==nil and c==3)
-assert(lines["装备等级"]=="76" and lines["附魔"]=="十字军")
+local level=string.format(DFUI.L("物品等级 %d"),76)
+assert(GameTooltipTextLeft2:GetText()==level and lines[DFUI.L("附魔")]=="十字军")
+do
+    -- A native two-column line follows the name. Neither it nor the later stats may be lost.
+    GameTooltip.n=1
+    GameTooltip:AddDoubleLine("Head","Plate")
+    local right=CreateFrame(nil,"GameTooltipTextRight2")
+    right.value="Plate"
+    function right:IsShown() return true end
+    function right:GetText() return self.value end
+    function right:SetText(s) self.value=s end
+    GameTooltip:AddLine("+5 Strength")
+    for i=1,2 do T:Append(GameTooltip,GetInventoryItemLink(),"SetInventoryItem") end
+    assert(GameTooltipTextLeft2:GetText()=="|cffffd100"..level.."|r\nHead" and right.value=="\nPlate")
+    assert(GameTooltipTextLeft3:GetText()=="+5 Strength" and GameTooltip:NumLines()==5)
+    GameTooltipTextRight2=nil
+end
+local questID=DFUI.L("物品 ID").."  |cffffffff16963|r"
 GameTooltip:SetQuestLogItem("reward",1)
-assert(GameTooltipTextLeft2:GetText()==DFUI.L("装等").."  76")
-assert(GameTooltipTextLeft3:GetText()==DFUI.L("物品 ID").."  16963")
+assert(GameTooltipTextLeft2:GetText()==level)
+assert(GameTooltipTextLeft3:GetText()==questID)
 T:Append(GameTooltip,GetQuestLogItemLink("reward",1),"SetQuestLogItem")
 assert(GameTooltip:NumLines()==3)
 uncached=true
 GameTooltip:SetQuestLogItem("reward",1)
-assert(GameTooltip:NumLines()==2 and GameTooltipTextLeft2:GetText()==DFUI.L("物品 ID").."  16963")
+assert(GameTooltip:NumLines()==2 and GameTooltipTextLeft2:GetText()==questID)
 uncached=false
 T.externalTips=true
 GameTooltip:SetQuestLogItem("reward",1)
@@ -122,7 +143,7 @@ GameTooltip:SetQuestLogItem("reward",1)
 assert(GameTooltip:NumLines()==1)
 lines={}
 GameTooltip:SetInventoryItem("target",1)
-assert(not lines["物品 ID"] and not lines["附魔"] and not lines["装备等级"])
+assert(not lines[DFUI.L("物品 ID")] and not lines[DFUI.L("附魔")] and GameTooltip:NumLines()==1)
 local who
 function UnitIsPlayer() return true end
 function UnitExists() return true end
@@ -228,4 +249,69 @@ do
     value,n=hover("SetAuctionSellItem","Cloth")
     assert(not value and n<20)
     log("PASS name-only prices: carried items, shared scan cooldown, later cache and ambiguous names")
+end
+
+-- Simulate preallocated 1.12 right columns and measure digit/space advances separately.
+do
+    local tip=GameTooltip
+    prefs.itemDetails,prefs.stockDetails,prefs.professionDetails=false,false,false
+    local id,count=3045,9
+    function GetContainerItemLink() if id then return "item:"..id..":0:0:0" end end
+    function GetContainerItemInfo() return "icon",count end
+    local size=13
+    local double=tip.AddDoubleLine
+    function tip:AddDoubleLine(k,v,...)
+        double(self,k,v,unpack(arg))
+        local name="GameTooltipTextRight"..self:NumLines()
+        local right=_G[name] or CreateFrame(nil,name)
+        function right:GetFont() return "body",size,"" end
+        function right:SetText(text) lines[k]=text end
+    end
+    function DFUI.MeasureWidth(text,font)
+        local _,spaces=string.gsub(text," ","")
+        return (spaces*.25+(string.len(text)-spaces)*.55)*size
+    end
+    local created=0
+    function tip:CreateTexture()
+        created=created+1
+        local icon={}
+        function icon:SetTexture(path) self.path=path end
+        function icon:SetPoint(_,target,_,x) self.target,self.x=target,x end
+        function icon:SetWidth(n) self.w=n end
+        function icon:SetHeight(n) self.h=n end
+        function icon:Show() self.shown=true end
+        function icon:Hide() self.shown=false end
+        icon.ClearAllPoints=noop
+        return icon
+    end
+    local stack=DFUI.L("整组").." × 9"
+    for _,height in ipairs({10,13,16,20}) do
+        size=height
+        tip:SetBagItem(0,1)
+        assert(string.find(lines[price],"^15 +73 +$") and string.find(lines[stack],"^1 +41 +57 +$"))
+        local icons=tip.dfPriceIcons
+        assert(not icons[1] and created==5)
+        for i=2,6 do
+            local icon=icons[i]
+            local coin=({"gold","silver","copper"})[math.mod(i-1,3)+1]
+            assert(icon.shown and icon.path==I.art..coin..".tga" and icon.w==size and icon.h==size)
+            assert(icon.target==(i<=3 and GameTooltipTextRight2 or GameTooltipTextRight3))
+            if i~=4 and i~=2 then assert(icon.x>icons[i-1].x+size) end
+        end
+    end
+    local icons=tip.dfPriceIcons
+    id,count=25,1
+    tip:SetBagItem(0,1)
+    assert(string.find(lines[price],"^7 +$") and icons[3].shown)
+    assert(not icons[2].shown and not icons[4].shown and not icons[5].shown and not icons[6].shown)
+    tip:ClearLines()
+    assert(not icons[3].shown)
+    tip:SetBagItem(0,1)
+    tip:GetScript("OnHide")()
+    assert(not icons[3].shown)
+    tip:SetBagItem(0,1)
+    id=nil
+    tip:SetBagItem(0,1)
+    assert(not icons[3].shown)
+    log("PASS native rows, gold/silver/copper, stack carry, font sizes, pooling, hide and reuse")
 end

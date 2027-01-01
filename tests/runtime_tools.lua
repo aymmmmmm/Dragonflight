@@ -30,6 +30,20 @@ assert(string.find(hover("Gilneas"),"~39–46",1,true))
 DFUI.tempDB.WorldMap.zoneLevels=false DFUI.ShowZoneLevels() assert(label:GetText()=="Gilneas")
 DFUI.tempDB.WorldMap.zoneLevels=true
 label:SetText("Other map addon") DFUI.ShowZoneLevels() assert(label:GetText()=="Other map addon")
+-- OCTO AreaTable names and the older client spellings must both work.
+for name,expected in pairs({
+    ["北风领"]="~28–34",["Northwind "]="~28–34",["巴洛"]="~29–34",
+    ["冷酷海岸"]="~33–38",["月语海岸"]="~52–58",["冰点岩"]="~45–48",
+    ["东瘟疫之地"]="ff665953–60",["西瘟疫之地"]="ff665951–58",
+    ["东部瘟疫之地"]="ff665953–60",["西部瘟疫之地"]="ff665951–58",
+    ["冬泉谷"]="ff665953–60",["逆风小径"]="ff665955–60",
+}) do
+    assert(string.find(hover(name),expected,1,true),name)
+end
+local winter=({zhTW="冬泉谷",deDE="Winterquell",frFR="Berceau-de-l'Hiver (Winterspring)",
+    esES="Cuna del Invierno",ruRU="Зимние Ключи",koKR="여명의 설원"})[GetLocale()] or "Winterspring"
+assert(string.find(hover(winter),"53–60",1,true),winter)
+assert(hover("暴风城")=="暴风城" and hover("北风领哨塔")=="北风领哨塔")
 assert(string.find(hover(localName),"ff665915–25",1,true))
 level=15 assert(string.find(hover("Redridge Mountains"),"79e69915–25",1,true))
 level=35 assert(string.find(hover("赤脊山"),"aaaaaa15–25",1,true))

@@ -102,7 +102,19 @@ do
         if string.find(path,"editmodeui",1,true) then checked=checked+1 return true end
         return probe(tex,path)
     end
+    -- Capture the actual client backdrop calls rather than trusting a style flag.
+    local create=CreateFrame
+    function CreateFrame(kind,name,parent,template)
+        local b=create(kind,name,parent,template)
+        if kind=="Button" or kind=="EditBox" then
+            function b:SetBackdrop(style) self.testBackdrop=style end
+            function b:SetBackdropColor(r,g,blue,a) self.testFill={r,g,blue,a} end
+            function b:SetBackdropBorderColor(r,g,blue,a) self.testEdge={r,g,blue,a} end
+        end
+        return b
+    end
     DFUI.gui.Settings:Jump({action="editor"})
+    CreateFrame=create
     DFUI.TrySetTexture=probe
     do
         local previous=assert(E.byId.PlayerFrame)
@@ -125,21 +137,33 @@ do
     assert(E.layoutButton:GetWidth()==220 and E.layoutButton:GetHeight()==32)
     assert(E.layoutButton.dfMenuArrow:GetWidth()==24 and E.layoutButton.dfMenuArrow:GetHeight()==24)
     local help=assert(E.managerHelp)
-    assert(help:IsVisible() and help:GetWidth()==64 and help:GetHeight()==64)
-    assert(help.tutorialRing:GetWidth()==64 and help.tutorialRing:GetHeight()==64)
-    assert(help.x==-20 and help.y==20 and help.body==E.editHelp.body and help.body)
+    assert(help:IsVisible() and help:GetWidth()==24 and help:GetHeight()==24)
+    assert(help.x==3 and help.y==1 and help.body==E.editHelp.body and help.body)
     call(help,"OnClick")
     call(I.root,"OnKeyDown","ESCAPE")
     assert(I.mode==E and not DFUI.tools.CloseHelp(help),"first Escape must only close help")
     assert(E.tools.dfHeading:GetText()==DFUI.L("HUD编辑模式") and E.saveButton.label:GetText()==DFUI.L("保存并退出"))
+    for _,panel in ipairs({E.tools,E.list,E.extra,E.quick}) do
+        assert(panel.Bg and table.getn(panel.edges)==8 and not panel.portrait)
+    end
+    assert(E.tools.dfHeading.anchorPoint=="CENTER" and E.tools.dfHeading.y==-DFUI.PANEL_TITLE_HEIGHT/2)
+    assert(not E.compactBorder:IsShown() and E.tools.edges[1]:IsShown())
+    for _,button in ipairs({E.listToggle,E.stepUndo,E.previewButton,E.expand,E.back,E.saveButton,
+                            E.returnBtn,E.resumeMoves,E.dropMoves,E.done,E.accept,E.rows[1],E.sizes[1],
+                            E.category,E.only,E.prevPage,E.nextPage,E.raidSize,E.inspector.reset,E.inspector.settings}) do
+        local bg=assert(button.testBackdrop)
+        assert(bg.edgeFile=="Interface\\Tooltips\\UI-Tooltip-Border" and bg.edgeSize==16)
+        assert(bg.bgFile=="Interface\\Buttons\\WHITE8X8" and button.testFill[1]==0 and button.testFill[4]==.5)
+        assert(button.testEdge[1]==.5 and not button.dfFace and button.dfHighlight)
+    end
+    assert(E.stepUndo.dfDisabled and E.stepUndo.dfOff and E.stepUndo.label:GetText()==DFUI.L("撤销"))
+    assert(E.previewButton.label:GetText()==DFUI.L("隐藏编辑工具") and E.previewButton.dfRole=="button")
+    assert(E.dropMoves.dfRole=="danger" and E.rows[1].dfRole=="rowMain")
+    assert(E.raidSize.dfMenuArrow and E.search.testFill[4]==.8 and not E.search.glass)
+    assert(E.search.x==60 and E.search.y==-36 and E.search.width==119)
     assert(E.choices[1].label:GetText()==DFUI.L("目标和焦点") and E.choices[6].label:GetText()==DFUI.L("增益效果和负面效果"))
-    -- The metal edge occupies pixels 16..49 in a 128px tile. A control
-    -- under this strip is clipped in the client even if its text fits.
-    local corner=E.tools.border.corners.tl
-    local inset=corner:GetHeight()*50/128-corner.y
-    assert(-E.tools.dfHeading.y>=inset+2,"metal border covers editor title")
     for _,button in ipairs({E.back,E.previewButton,E.saveButton}) do
-        assert(E.tools:GetHeight()+button.y-button:GetHeight()>=inset+2,"metal border covers footer")
+        assert(E.tools:GetHeight()+button.y-button:GetHeight()>=15,"footer crosses panel trim")
     end
     I:Open("editor")
     call(I.root,"OnKeyDown","ESCAPE")
@@ -166,12 +190,21 @@ assert(E.samples[1] and E.boxes[focus]:IsShown() and not focus:IsShown())
 assert(E.snap and E.gridSnap and not E.grid:IsShown() and not DFUI_CUR_PROFILE.__editPreview)
 do
     local height=E.tools:GetHeight()
+    local function footer()
+        local left,mid,right=E.listToggle,E.stepUndo,E.previewButton
+        assert(left.y==mid.y and right.y==mid.y and mid.height==32 and left.height==mid.height and right.height==mid.height)
+        assert(left.width==right.width and left.x==E.tools.width-right.x-right.width)
+        local gap=mid.x-left.x-left.width
+        assert(gap>4 and gap==right.x-mid.x-mid.width and -mid.y+mid.height < -E.back.y)
+    end
+    footer()
     assert(E.advancedCheck.x==255 and E.snapCheck.x==20 and E.snapCheck.y==-120)
     assert(E.gridCheck.y==-85 and E.gridCheck:GetWidth()==32 and E.gridCheck.areaGlow:GetWidth()==130)
     assert(E.gridSlider.x==168 and E.gridSlider:GetWidth()==264 and E.gridSlider:GetValue()==2)
     assert(E.gridLess.dfBlocked and E.gridMore.dfBlocked)
     call(E.advancedCheck,"OnClick")
     assert(height==373 and E.extraChecks[1]:IsShown() and E.tools:GetHeight()==height+96)
+    footer()
     call(E.advancedCheck,"OnClick")
     assert(not E.extraChecks[1]:IsShown() and E.tools:GetHeight()==height and not DFUI_CUR_PROFILE.__editPreview)
     call(E.gridCheck,"OnClick")
@@ -185,11 +218,20 @@ do
     assert(not E.grid:IsShown() and E.saveButton.dfDisabled)
     DFUI_CUR_PROFILE.__editPreview=nil
 end
-call(E.listToggle,"OnClick") call(E.listClose,"OnClick")
+call(E.listToggle,"OnClick")
+assert(E.prevPage.dfRole=="button" and E.nextPage.dfRole=="button")
+call(E.prevPage,"OnClick") assert(E.offset==0)
+E.search:SetText("___missing___") call(E.search,"OnTextChanged")
+call(E.nextPage,"OnClick") assert(not E.rows[1]:IsShown() and E.offset==0)
+E.search:SetText("") call(E.search,"OnTextChanged")
+assert(E.rows[1]:IsShown())
+call(E.listClose,"OnClick")
 assert(not E.list:IsShown() and I.mode==E)
 E:Select(E.boxes[player].item)
 assert(not E.managerHelp:IsShown())
+assert(E.compactBorder:IsShown() and not E.tools.edges[1]:IsShown())
 assert(E.tools:GetWidth()==416 and E.tools:GetHeight()==58 and E.expand:IsShown() and not E.gridSlider:IsShown())
+assert(E.expand.height==28 and E.previewButton.height==28 and E.previewButton.width==106)
 assert(E.saveButton.label:GetText()==DFUI.L("保存") and E.boxes[player].selection:IsVisible())
 assert(not E.gridCheck:IsShown() and not E.snapCheck:IsShown() and E.position:IsShown())
 assert(E.expand.x+E.expand:GetWidth()<=E.previewButton.x)
@@ -207,6 +249,8 @@ do
     assert(measured==220,"full undo label fitted against compact width")
 end
 assert(E.managerHelp:IsVisible())
+assert(not E.compactBorder:IsShown() and E.tools.edges[1]:IsShown())
+assert(E.previewButton.height==32 and E.previewButton.width==166)
 assert(E.selected.f==player and E.gridSlider:IsShown() and E.snapCheck.areaGlow:GetWidth()==230)
 assert(E.saveButton.label:GetText()==DFUI.L("保存"))
 log("PASS: edit manager, non-overlapping compact controls, grid steps and groups")
@@ -218,8 +262,9 @@ assert(not E.extra:IsShown() and not E.page)
 call(E.choices[1],"OnClick")
 call(E.gridCheck,"OnClick") call(E.snapCheck,"OnClick")
 assert(not E.samples[1] and E.grid:IsShown() and not E.snap and E.saveButton.dfDisabled)
-E:Preview(true) assert(not E.grid:IsShown())
-E:Preview(false) call(E.managerClose,"OnClick")
+call(E.previewButton,"OnClick") assert(not E.grid:IsShown() and E.returnBtn:IsVisible())
+call(E.returnBtn,"OnClick") assert(E.tools:IsVisible() and not E.returnBtn:IsShown())
+call(E.managerClose,"OnClick")
 assert(not I.mode and not DFUI_CUR_PROFILE.__layouts)
 SlashCmdList.DFUIEDIT()
 assert(not E.samples[1] and not E.boxes[focus]:IsShown() and E.grid:IsShown() and not E.snap)
@@ -266,7 +311,10 @@ assert(I.mode==E and player.x==300 and not E.drag)
 call(box,"OnMouseDown","LeftButton") cursorX=400
 call(box,"OnMouseUp","LeftButton")
 assert(player.x~=300 and not E.saveButton.dfDisabled and not E.inspector.reset.disabled)
-E:Undo() assert(player.x==300 and E.saveButton.dfDisabled and E.inspector.reset.disabled)
+call(E.expand,"OnClick")
+assert(not E.stepUndo.dfDisabled)
+call(E.stepUndo,"OnClick")
+assert(player.x==300 and E.saveButton.dfDisabled and E.inspector.reset.disabled)
 shift=true E:Key("DOWN") shift=false
 assert(player.y==-340)
 E:Zoom(1) assert(player.scale==1.1 and DFUI.tempDB.Player.frameScale==1)

@@ -142,7 +142,7 @@
 | 按键 | [Bindings.xml](../Bindings.xml) 由客户端独立加载，随插件打包一次，两份 TOC 均不将它作为界面 XML 加载。 |
 | 动画时钟与资源 | [core/motion.lua](../core/motion.lua)、[core/motion_extra.lua](../core/motion_extra.lua)、[data/motion.lua](../data/motion.lua) |
 | 动作条与拾取动效 | [modules/bars/motion.lua](../modules/bars/motion.lua)、[modules/loot/motion.lua](../modules/loot/motion.lua) |
-| 任务数据 | [data/octoquests.lua](../data/octoquests.lua) |
+| 任务与专业数据 | [data/octoquests.lua](../data/octoquests.lua)、[data/recipe_professions.lua](../data/recipe_professions.lua) |
 | 击杀经验校准 | [modules/xprep/xpcalibration.lua](../modules/xprep/xpcalibration.lua) |
 | 技能提醒数据 | [data/skill_locale.lua](../data/skill_locale.lua)、[data/skill_mapping.lua](../data/skill_mapping.lua)、[data/skill_spells.lua](../data/skill_spells.lua) |
 | 技能提醒与布局 | [modules/ui/skill_alerts.lua](../modules/ui/skill_alerts.lua)、[modules/ui/skill_hud.lua](../modules/ui/skill_hud.lua)、[modules/ui/skill_layout.lua](../modules/ui/skill_layout.lua)、[modules/ui/skill_share.lua](../modules/ui/skill_share.lua) |

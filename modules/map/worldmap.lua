@@ -21,22 +21,42 @@ local TEX = DFUI:GetInfoOrCons("tex")
 local lastName,lastLevel,lastText
 -- Map-only ranges, never used for the independent zone danger alarm.
 local more={}
--- Octo patch-9 WorldMapArea -> AreaTable names. Additional ranges are
+-- OCTO WorldMapArea (patch-4) -> AreaTable (patch-5). Additional ranges are
 -- estimates and do not affect danger warnings.
 local function range(en,cn,lo,hi,...)
     local r={min=lo,max=hi,estimate=en~="Moonglade"}
     more[en],more[cn]=r,r
     for _,name in ipairs(arg) do more[name]=r end
 end
-range("Moonglade","月光林地",1,60,"Лунная Поляна","Claro de la Luna")
-range("Thalassian Highlands","萨拉斯高地",1,10,"Thalassisches Hochland","Талассийские Высоты","Tierras Altas Thalassianas","Terras Altas Thalassianas")
-range("Gilneas","吉尔尼斯",39,46,"Гилнеас")
-range("Scarlet Enclave","血色领地",55,60,"Scharlachrote Enklave","Анклав Алого Ордена","Enclave Escarlata","Enclave Scarlet")
-range("Blackstone Island","黑石岛",1,10,"Schwarzstein Insel","Остров Черного Камня","Isla Piedra Negra","Ilha Negrito")
-range("Gillijim's Isle","吉利吉姆之岛",48,53,"Gillijims Insel","Остров Гиллиджима","Isla de Gillijim","Ilha de Gillijim")
-range("Lapidis Isle","拉匹迪斯之岛",48,53,"Insel des Doktor Lapidis","Остров Доктора Лапидиса","Isla Lapidis")
-range("Tel'Abim","泰拉比姆",54,60,"Тель'Абим")
-range("Hyjal","海加尔山",58,60,"Хиджал")
+range("Moonglade","月光林地",1,60,"Лунная Поляна","Claro de la Luna",
+    "달의 숲","Reflet-de-Lune (Moonglade)","Mondlichtung")
+range("Thalassian Highlands","萨拉斯高地",1,10,"Thalassisches Hochland","Талассийские Высоты","Tierras Altas Thalassianas","Terras Altas Thalassianas",
+    "탈라시안 고원","Hautes-terres thalassiennes","薩拉斯高地")
+range("Gilneas","吉尔尼斯",39,46,"Гилнеас",
+    "길니아스","Gilnéas","吉爾尼斯")
+range("Scarlet Enclave","血色领地",55,60,"Scharlachrote Enklave","Анклав Алого Ордена","Enclave Escarlata","Enclave Scarlet",
+    "붉은십자군 초소","Enclave Écarlate","血色領地")
+range("Blackstone Island","黑石岛",1,10,"Schwarzstein Insel","Остров Черного Камня","Isla Piedra Negra","Ilha Negrito",
+    "검은돌 섬","Ile de Pierre-Noire","黑石島")
+range("Gillijim's Isle","吉利吉姆之岛",48,53,"Gillijims Insel","Остров Гиллиджима","Isla de Gillijim","Ilha de Gillijim",
+    "길리짐의 섬","Ile de Gillijim","吉利吉姆之島")
+range("Lapidis Isle","拉匹迪斯之岛",48,53,"Insel des Doktor Lapidis","Остров Доктора Лапидиса","Isla Lapidis",
+    "라피디스 섬","Ile de Lapidis","拉匹迪斯之島")
+range("Tel'Abim","泰拉比姆",54,60,"Тель'Абим",
+    "텔아빔")
+range("Hyjal","海加尔山",58,60,"Хиджал",
+    "하이잘 산","海加爾山")
+range("Northwind","北风领",28,34,
+    "북새바람","Norsevent","Nordwind","Северный Ветер","Viento del Norte","北風領","Northwind ")
+range("Balor","巴洛",29,34,
+    "발로르","Балор","巴洛爾","巴洛尔")
+range("Grim Reaches","冷酷海岸",33,38,
+    "음산한 산마루","Confins sinistres","Düstere Weiten","Мрачные Пределы","Alcances Sombríos","格里姆旷野")
+-- Icepoint local chain 40321–40325; Moonwhisper uses the 1.18.1 quest range.
+range("Icepoint Rock","冰点岩",45,48,
+    "얼음곶 바위","Rocher de la Pointe-Glacée","Eisgipfel-Felsen","Ледяная Скала","Roca Punto de Hielo","冰點岩")
+range("Moonwhisper Coast","月语海岸",52,58,
+    "문위스퍼 해안","Côte Murmure-lunaire","Mondflüsterküste","Побережье Лунного Шепота","Costa Susurrolunar","月語海岸")
 function DFUI.ShowZoneLevels()
     local map,label=WorldMapFrame,WorldMapFrameAreaLabel
     if not map or not label then return end
@@ -260,7 +280,8 @@ DFUI:NewMod("WorldMap", 6, function()
         restyleTexts()
 
         -- 原生放大/缩小会在重新显示前改写标题锚点。
-        DFUI.StylePanelTitle(frame, WorldMapFrameTitle, nil, {centerY=11.5})
+        local titleLayout={centerY=11.5,size=S.sizes.windowTitle}
+        DFUI.StylePanelTitle(frame, WorldMapFrameTitle, nil, titleLayout)
 
         -- 顶栏、底栏和定位操作由 MapTools 共用同一套尺寸。
         local cf = CreateFrame("Frame")
@@ -290,7 +311,7 @@ DFUI:NewMod("WorldMap", 6, function()
             restyleTexts()
             refreshMinBtn()
             hideChrome()
-            DFUI.StylePanelTitle(frame, WorldMapFrameTitle, nil, {centerY=11.5})
+            DFUI.StylePanelTitle(frame, WorldMapFrameTitle, nil, titleLayout)
         end)
 
         DFUI.Tweaks:MapLayers(frame,window)

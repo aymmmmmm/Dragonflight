@@ -541,6 +541,24 @@ local function showBook()
     end
 end
 showBook()
+do
+    local function page(x)
+        return find(function(f)
+            return f.anchorPoint=="BOTTOMRIGHT" and f.anchorTarget==sb and f.x==x and f.y==26
+        end)
+    end
+    local prev,nextPage=page(-66),page(-31)
+    local host=nextPage.parent
+    call(prev,"OnEnter")
+    assert(not host.dfEffects or not host.dfEffects.corner)
+    call(nextPage,"OnEnter")
+    assert(host.dfEffects.corner.draw and host.dfEffects.corner.data.open)
+    call(nextPage,"OnLeave")
+    assert(not host.dfEffects.corner.draw)
+    call(nextPage,"OnEnter")
+    call(host,"OnHide")
+    assert(not host.dfEffects.corner.draw and sb.currentPage==1)
+end
 assert(sb.actionBindMap.Slot61 == "MULTIACTIONBAR1BUTTON1" and not sb.actionBindMap.Slot73)
 scans = 0
 call(sb,"OnMouseWheel",-1)
@@ -585,6 +603,40 @@ send(sb,"SPELLS_CHANGED")
 call(sb.Tabs[1],"OnClick")
 assert(first.spellName == "Cooking")
 log("PASS: hidden cooldown 0, pet removal by both events, empty and partial spell data")
+do
+    local learn,original=DFUI.Motion.learned,GetSpellName
+    local added={}
+    DFUI.Motion.learned=function(kind,name,icon)
+        assert(kind=="skill")
+        table.insert(added,{name,icon})
+    end
+    local current,level="TestSpell","Rank 1"
+    function GetSpellName(i,b)
+        if i==10 and b=="spell" then return current,level end
+        return original(i,b)
+    end
+    send(sb,"PLAYER_ENTERING_WORLD")
+    send(sb,"SPELLS_CHANGED")
+    assert(not added[1])
+    current="Learn A"
+    send(sb,"LEARNED_SPELL_IN_TAB")
+    send(sb,"SPELLS_CHANGED")
+    assert(added[1][1]==current and added[1][2]=="spell10" and not added[2])
+    level="Rank 2"
+    send(sb,"SPELLS_CHANGED")
+    send(sb,"LEARNED_SPELL_IN_TAB")
+    assert(not added[2])
+    current="Learn B"
+    send(sb,"SPELLS_CHANGED")
+    send(sb,"LEARNED_SPELL_IN_TAB")
+    assert(added[2][1]==current and not added[3])
+    current="Unconfirmed"
+    send(sb,"SPELLS_CHANGED")
+    assert(not added[3])
+    DFUI.Motion.learned,GetSpellName=learn,original
+    send(sb,"PLAYER_ENTERING_WORLD")
+    send(sb,"SPELLS_CHANGED")
+end
 rankMode, rank = true, "等级 1"
 send(sb,"SPELLS_CHANGED")
 call(labeled("显示法术等级"),"OnClick")
@@ -663,11 +715,46 @@ function GetCraftNumReagents() return have and 1 or 0 end
 function GetCraftReagentInfo() return "Dust","Icon",2,have end
 GetCraftDescription, GetCraftCooldown = GetTradeSkillDescription, GetTradeSkillCooldown
 function DoCraft(i) crafted = i end
-function SetPortraitToTexture(icon, path) icon:SetTexture(path); icon.round=true end
+function SetPortraitToTexture(icon, path) icon:SetTexture(path); icon.round=true; icon.roundPath=path end
 runWithTextures("TradeSkill")
 local prof = assert(DFUI_ProfessionFrame)
 checkPortrait(prof,58)
+do
+    local fmt=ERR_LEARN_RECIPE_S
+    ERR_LEARN_RECIPE_S="New recipe: %s."
+    local stew=({zhCN="丛林大杂烩",deDE="Dschungeleintopf",esES="Estofado de la Selva",ruRU='Похлебка "Джунгли"'})[GetLocale()] or "Jungle Stew"
+    assert(DFUI.RecipeProfession(stew)=="Cooking" and not DFUI.RecipeProfession(stew.." X"))
+    send(prof,"CHAT_MSG_SYSTEM","New recipe: "..stew..".")
+    local f=assert(DFUI.Motion.notices.recipe[1])
+    local expected=GetLocale()=="esES" and "Estofado de la\nSelva" or stew
+    assert(f:IsShown() and f.icon.roundPath=="Interface\\Icons\\INV_Misc_Food_15")
+    assert(f.nameLine:GetText()==expected,f.nameLine:GetText())
+    DFUI.Motion.stop(f,"notice")
+    ERR_LEARN_RECIPE_S=fmt
+end
 send(prof,"TRADE_SKILL_SHOW")
+do
+    local learn,fmt=DFUI.Motion.learned,ERR_LEARN_RECIPE_S
+    local count=0
+    DFUI.Motion.learned=function(kind,name,icon)
+        assert(kind=="recipe" and name=="Recipe1" and icon=="Interface\\Icons\\INV_Misc_Food_15",tostring(icon))
+        count=count+1
+    end
+    ERR_LEARN_RECIPE_S="New recipe: %s."
+    send(prof,"CHAT_MSG_SYSTEM","New item: Recipe1.")
+    send(prof,"CHAT_MSG_SYSTEM","New recipe: Recipe1.")
+    assert(count==1)
+    local info=GetItemInfo
+    function GetItemInfo(name) return name,nil,nil,nil,nil,nil,nil,nil,"cached" end
+    DFUI.Motion.learned=function(kind,name,icon)
+        assert(kind=="recipe" and name=="New potion" and icon=="cached")
+        count=count+1
+    end
+    send(prof,"CHAT_MSG_SYSTEM","New recipe: New potion.")
+    assert(count==2)
+    GetItemInfo=info
+    DFUI.Motion.learned,ERR_LEARN_RECIPE_S=learn,fmt
+end
 do
     local first,second=prof.Tabs[1],prof.Tabs[2]
     assert(first.x==22 and first.y==-30 and first.width==100 and second.x==1)
@@ -3068,14 +3155,14 @@ do
     icons=0
     reverse=false
     bags()
-    assert(icons==300 and button.recipeName=="Dish1" and button.selectedOverlay:IsShown())
+    assert(icons>0 and icons<=21 and button.recipeName=="Dish1" and button.selectedOverlay:IsShown())
     assert(not button.hoverOverlay:IsShown() and row(2).hoverOverlay:IsShown())
     icons=0
     send(prof,"BAG_UPDATE")
     send(prof,"TRADE_SKILL_UPDATE")
     send(prof,"BAG_UPDATE")
     tick(prof,0.15)
-    assert(icons==300)
+    assert(icons>0 and icons<=21)
     stock=6
     bags()
     call(labeled("有材料"),"OnClick")
@@ -4232,11 +4319,19 @@ do
         if kit=="default" then
             assert(not bar:GetScript("OnUpdate") and not flare:IsShown() and flare.texture=="")
         else
-            assert(flare:IsVisible() and flare.texture==fill.texture and fill.uvTop==1/512)
-            tick(bar,.12)
-            assert(fill.uvTop==21/512 and fill.uvBottom==39/512)
-            tick(bar,1.90)
-            assert(fill.uvTop==461/512 and not bar:GetScript("OnUpdate"))
+            assert(flare:IsVisible() and flare.texture==DFUI.Motion.edges.."rank.tga" and fill.uvTop==1/512)
+            assert(flare.uvRight<=1 and flare.uvTop>0 and flare.uvBottom<1)
+            local frames=kit=="enchanting" and 74 or kit=="jewelcrafting" and 44 or 60
+            local path=flare.texture
+            for i=0,frames-1 do
+                tick(bar,(i==0 and .5 or 1)*2/frames)
+                local page=math.floor(i/24)
+                local suffix=page==0 and "" or "-"..(page+1)
+                assert(string.find(fill.texture,"rank-"..kit..suffix..".tga",1,true))
+                assert(flare.texture==path and fill.uvTop==(1+math.mod(i,24)*20)/512 and fill.uvBottom==fill.uvTop+18/512)
+            end
+            tick(bar,.1)
+            assert(not bar:GetScript("OnUpdate"))
         end
     end
     school="Cooking"
@@ -4264,6 +4359,35 @@ do
     assert(flare:IsVisible() and flare.width==fill.width)
     send(prof,"TRADE_SKILL_CLOSE")
     assert(not bar:GetScript("OnUpdate") and fill.texture=="" and flare.texture=="")
+    -- Old file index after /reload. Every later page must retain the real
+    -- rank width and a valid page-one cell, including the final idle frame.
+    local load=DFUI.TrySetTexture
+    function DFUI.TrySetTexture(t,path)
+        if string.find(path,"rank%-%a+%-%d%.tga$") or string.find(path,"edges\\rank.tga",1,true) then
+            t:SetTexture(nil)
+            return false
+        end
+        return load(t,path)
+    end
+    rank,cap=30,100
+    for _,name in ipairs({"Alchemy","Blacksmithing","Cooking","Enchanting","Engineering",
+            "Fishing","Herbalism","Inscription","Jewelcrafting","Leatherworking","Mining",
+            "Skinning","Tailoring"}) do
+        school=name
+        send(prof,"TRADE_SKILL_SHOW")
+        local kit=string.lower(name)
+        local count=kit=="enchanting" and 74 or kit=="jewelcrafting" and 44 or 60
+        for i=1,count do
+            tick(bar,2/count)
+            assert(fill:IsVisible() and math.abs(fill.width-441*.3)<.001 and fill.uvRight==.3)
+            assert(string.find(fill.texture,"rank-"..kit..".tga",1,true) and not flare:IsShown())
+            if i>=25 then assert(fill.uvTop==1/512 and fill.uvBottom==19/512) end
+        end
+        tick(bar,.1)
+        assert(not bar:GetScript("OnUpdate") and fill:IsVisible() and fill.uvTop==1/512)
+        send(prof,"TRADE_SKILL_CLOSE")
+    end
+    DFUI.TrySetTexture=load
     log("PASS: 13 profession rank sheets, spell portraits, one-shot playback, flare fade, fallback, bounds and cleanup")
 end
 

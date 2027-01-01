@@ -15,8 +15,28 @@ local function left(t,i)
     local line=_G[t:GetName().."TextLeft"..i]
     return line and line:GetText()
 end
-local function add(t,title,text,r,g,b)
-    t:AddDoubleLine(title,tostring(text),.98,.82,.48,r or .9,g or .94,b or 1)
+local function add(t,title,text)
+    t:AddDoubleLine(title,tostring(text),.72,.72,.72,1,1,1)
+end
+
+-- 1.12 没有插行接口。沿用第二行的正文字体，保留标题、原生换行和钱币锚点。
+function T:ShowItemLevel(t,id)
+    if not id or not on("itemDetails") then return end
+    local level=self:Level(id)
+    if not level then return end
+    local text=string.format(DFUI.L("物品等级 %d"),level)
+    if t:NumLines()==1 then
+        t:AddLine(text,1,.82,0)
+        return
+    end
+    local name=t:GetName()
+    local line=_G[name.."TextLeft2"]
+    local original=line and line:GetText()
+    local prefix="|cffffd100"..text.."|r\n"
+    if not original or original==text or string.find(original,prefix,1,true)==1 then return end
+    line:SetText(prefix..original)
+    local right=_G[name.."TextRight2"]
+    if right and right:IsShown() and right:GetText() then right:SetText("\n"..right:GetText()) end
 end
 
 -- Snapshots are replaced atomically. Index each once and let old indices expire.
@@ -51,7 +71,7 @@ local function stock(t,id)
     end
     if total==0 then return end
     table.sort(rows)
-    add(t,"库存合计",total,.4,1,.75)
+    add(t,DFUI.L("库存合计"),total)
     local realm=GetRealmName().." / "
     for _,key in ipairs(rows) do
         local owner=DFUI_InventoryDB[key]
@@ -59,7 +79,7 @@ local function stock(t,id)
         if string.sub(key,1,string.len(realm))==realm then name=string.sub(key,string.len(realm)+1) end
         local bags=owner.bags and count(owner.bags,id) or "?"
         local bank=owner.bank and count(owner.bank,id) or "?"
-        add(t,name,"背包 "..bags.."  银行 "..bank,.65,.83,1)
+        add(t,name,DFUI.L("背包 ")..bags..DFUI.L("  银行 ")..bank)
     end
 end
 
@@ -76,32 +96,29 @@ function T:Append(t,link,method)
     end
     -- 任务物品的长说明会撑宽提示框，数值跟随标签，避免被推到最右端。
     local quest=method=="SetQuestLogItem" or method=="SetQuestItem"
-    local idLine=quest and (DFUI.L("物品 ID").."  "..id)
-    if details and not lines["物品 ID"] and not lines[idLine] then
+    local label=DFUI.L("物品 ID")
+    local idLine=quest and (label.."  |cffffffff"..id.."|r")
+    if details and not lines[label] and not lines[idLine] then
         local _,_,item=string.find(link,"(item:[^|]+)")
-        local _,_,q,_,_,_,limit,equip=GetItemInfo(item)
+        local _,_,_,_,_,_,limit,equip=GetItemInfo(item)
         if equip and equip~="" and equip~="INVTYPE_BAG" and equip~="INVTYPE_AMMO" then
-            local level=self:Level(id)
-            if level then
-                if quest then t:AddLine(DFUI.L("装等").."  "..level,.98,.82,.48)
-                else add(t,"装备等级",level,self:Color(q)) end
-            end
+            self:ShowItemLevel(t,id)
         end
         local effect,stone=self:Effect(link)
         if effect and not lines[effect] then
-            add(t,stone and "附魔 / 宝石效果" or "附魔",effect,.42,1,.55)
+            add(t,DFUI.L(stone and "附魔 / 宝石效果" or "附魔"),effect)
         end
-        if limit and limit>1 then add(t,"堆叠上限",limit) end
-        if quest then t:AddLine(idLine,.98,.82,.48)
-        else add(t,"物品 ID",id,.7,.76,.85) end
+        if limit and limit>1 then add(t,DFUI.L("堆叠上限"),limit) end
+        if quest then t:AddLine(idLine,.72,.72,.72)
+        else add(t,label,id) end
     end
     local groups=uses and self.uses[id]
     if groups then
         for i=1,table.getn(groups),2 do
-            if not lines[groups[i]] then add(t,groups[i],groups[i+1],.7,.8,1) end
+            if not lines[groups[i]] then add(t,groups[i],groups[i+1]) end
         end
     end
-    if counts and not lines["库存合计"] then stock(t,code) end
+    if counts and not lines[DFUI.L("库存合计")] then stock(t,code) end
 end
 
 function T:Gather(t)
@@ -127,7 +144,7 @@ function T:Gather(t)
         local name,_,_,rank=GetSkillLineInfo(i)
         if name==skill and rank then
             local ok=rank>=req
-            add(t,"采集需求",skill.." "..rank.." / "..req,ok and .4 or 1,ok and 1 or .35,.35)
+            t:AddDoubleLine("采集需求",skill.." "..rank.." / "..req,.72,.72,.72,ok and .4 or 1,ok and 1 or .35,.35)
             t:Show()
             return
         end

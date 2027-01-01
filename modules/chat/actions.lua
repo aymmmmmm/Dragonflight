@@ -210,6 +210,11 @@ function D:SelectChat(f)
     s.edit:SetWidth(f:GetWidth())
     s.edit:SetHeight(f:GetHeight())
     s.edit:SetFont(face or DFUI.tools.GUIFont(),s.line,flags or "")
+    if s.edit.SetSpacing then
+        local gap=f.GetSpacing and f:GetSpacing() or 0
+        s.edit:SetSpacing(gap)
+        s.line=s.line+gap
+    end
     if count==0 then s.empty:Show() else s.empty:Hide() end
     local offset=f.GetCurrentScroll and f:GetCurrentScroll() or 0
     local top=f.AtTop and f:AtTop() and not f:AtBottom()
@@ -222,20 +227,6 @@ function D:SelectChat(f)
         s:UpdateScrollChildRect()
         s:MoveTo(top and 0 or (s:GetVerticalScrollRange() or 0)-offset*s.line)
     end)
-end
-
-function D:DrawClipboard(button)
-    local function part(x,y,w,h,r,g,b)
-        local t=button:CreateTexture(nil,"ARTWORK")
-        t:SetTexture(r,g,b)
-        t:SetWidth(w) t:SetHeight(h)
-        t:SetPoint("TOPLEFT",button,"TOPLEFT",x,-y)
-    end
-    part(5,5,12,14,.85,.54,.10)
-    part(6,6,10,12,1,.87,.46)
-    part(8,3,6,4,.54,.31,.05)
-    part(9,3,4,3,1,.84,.15)
-    for i=0,2 do part(8,9+i*3,i==2 and 4 or 6,1,.40,.24,.05) end
 end
 
 local function createPanel()

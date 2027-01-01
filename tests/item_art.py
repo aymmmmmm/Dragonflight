@@ -56,10 +56,15 @@ def check_item_art(root):
         "checkbox-check-disabled", "checkbox-check", "checkbox-down", "checkbox-highlight",
         "checkbox-up", "collapse", "expand", "favorite", "rock", "row-active", "row-hover",
         "skill-high", "skill-low", "skill-medium"))
-    paths.extend(recipe / ("rank-" + key + ".tga") for key in (
-        "alchemy", "bg", "blacksmithing", "cooking", "default", "enchanting", "engineering",
-        "fishing", "frame", "herbalism", "inscription", "jewelcrafting", "leatherworking",
-        "mining", "skinning", "tailoring"))
+    paths.extend(recipe / ("rank-" + key + ".tga") for key in ("bg", "default", "frame"))
+    for kit in ("alchemy", "blacksmithing", "cooking", "enchanting", "engineering", "fishing",
+                "herbalism", "inscription", "jewelcrafting", "leatherworking", "mining", "skinning", "tailoring"):
+        pages = {"enchanting": 4, "jewelcrafting": 2}.get(kit, 3)
+        for page in range(1, pages + 1):
+            suffix = "" if page == 1 else "-" + str(page)
+            path = recipe / ("rank-" + kit + suffix + ".tga")
+            assert struct.unpack_from("<HHBB", path.read_bytes(), 12) == (512, 512, 32, 40), path
+            paths.append(path)
     battle = tex / "panels/df/battlegrounds"
     paths.append(battle / "tg-icon.tga")
     paths.extend(battle / (key + suffix) for key in ("wsg", "ab", "av", "arena", "alliance", "horde")

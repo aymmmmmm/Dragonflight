@@ -35,7 +35,7 @@ local art = {
     background = CAST_MEDIA .. "CastingBarBackground.blp",
     fill = CAST_MEDIA .. "CastingBarStandard3.tga",
     border = CAST_MEDIA .. "CastingBarFrame.blp",
-    spark = "Interface\\CastingBar\\UI-CastingBar-Spark",
+    spark = DFUI.Motion.edges.."pip.tga",
 }
 DFUI.Assist.AttackBarArt = art
 local SHOT_DEDUP_WINDOW  = 0.4
@@ -111,8 +111,8 @@ local function CreateBarRow(row, r, g, b)
     row.border:SetTexture(art.border)
 
     bar.spark = row:CreateTexture(nil, "OVERLAY")
-    bar.spark:SetTexture(art.spark)
-    bar.spark:SetBlendMode("ADD")
+    DFUI.Motion.bindPip(bar.spark)
+    bar.track=row
     bar.spark:SetPoint("CENTER", bar, "RIGHT", 0, 0)
     bar.spark:Hide()
 
@@ -140,14 +140,15 @@ local function SetBarFill(tex, progress)
     if w < 0.1 then w = 0.1 end   -- SetWidth(0) 在 1.12 行为异常，保留极小值
     tex:SetWidth(w)
     tex:SetTexCoord(0, progress, 0, 1)
+    DFUI.Motion.tip(tex.track,progress,BAR_WIDTH,tex.track.edgeHeight*.75)
     if progress > 0 and progress < 1 then tex.spark:Show() else tex.spark:Hide() end
 end
 
 local function StyleRow(row, bar, txt, h, multi, cast)
     row:SetHeight(h)
     bar:SetHeight(h)
-    bar.spark:SetWidth(multi and 20 or 25)
-    bar.spark:SetHeight(h + (multi and 8 or 15))
+    row.edgeHeight=h
+    bar.spark:SetHeight(h*1.25)
     local color, light = cast.castColor, 1 - cast.castDarkMode
     row.bg:SetVertexColor(color[1]*light, color[2]*light, color[3]*light)
     row.border:SetVertexColor(color[1]*light, color[2]*light, color[3]*light)

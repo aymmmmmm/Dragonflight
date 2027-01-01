@@ -892,7 +892,7 @@ local function layout(d,v,c)
     end
     v.topGap,v.bottomGap=upper,lower
 end
-function P:Render(d,c)
+function P:Render(d,c,basePixel)
     local v=d.view or create(d)
     -- Transfer ownership without briefly restoring native art between frames.
     if revealing[d] then
@@ -914,7 +914,8 @@ function P:Render(d,c)
         v:SetScale(scale)
         v.scale=scale
     end
-    v.platePixel=c.plateLayout=="dragonflight" and self:PlatePixel(v:GetEffectiveScale()) or nil
+    v.platePixel=c.plateLayout=="dragonflight" and
+        (basePixel or self:PlatePixel(1))/math.max(.01,v:GetEffectiveScale()) or nil
     local offset=v.platePixel and snap(c.verticalOffset,v.platePixel) or c.verticalOffset
     if v.offset~=offset then
         v.offset=offset
@@ -935,7 +936,10 @@ function P:Render(d,c)
     identify(d,v)
     -- 天怒图腾在此客户端缺图，沿用普通姓名板。保留 totemName 供隐藏图腾选项判断。
     v.totemIcon=c.totemIcons and v.totemName~="spell_fire_totemofwrath" and v.totemName or nil
-    if v.totemIcon then v.totem:SetTexture("Interface\\Icons\\"..v.totemIcon) end
+    if v.totemIcon and v.totemIcon~=v.drawnTotem then
+        v.totem:SetTexture("Interface\\Icons\\"..v.totemIcon)
+        v.drawnTotem=v.totemIcon
+    end
     shown(v.totem,v.totemIcon)
     v.nameOnly=not v.totemIcon and self:FriendlyNameOnly(d,c,hp,max)
     muted(v,d.cast,c.castbar or v.nameOnly)
@@ -951,6 +955,7 @@ function P:Render(d,c)
     styleBar(v,c)
     paint(d,v,c)
     if v.showHealth then
+        local hpText=c.showHP and P:HPText(d,c,hp,max) or ""
         if not (min and max and max>min and hp) then min,max,hp=0,1,0 end
         if v.hpMin~=min or v.hpMax~=max then
             v.health:SetMinMaxValues(min,max)
@@ -960,7 +965,6 @@ function P:Render(d,c)
             v.health:SetValue(hp)
             v.hpValue=hp
         end
-        local hpText=c.showHP and P:HPText(d,c) or ""
         if v.hpText~=hpText then
             v.hpText=hpText
             v.hp:SetText(hpText)

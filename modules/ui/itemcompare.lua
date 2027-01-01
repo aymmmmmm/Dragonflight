@@ -102,6 +102,7 @@ local function populate(t,source,row,plan)
             return
         end
     end
+    if row.item then DFUI.ItemInfo:ShowItemLevel(t,tonumber(DFUI.Inventory:ItemId(row.item))) end
     detail(t,row)
     if row==plan[1] and (plan.count or 0)>0 then
         local key=GetBindingKey and GetBindingKey("DFUI_COMPARE_CYCLE")
@@ -307,6 +308,7 @@ DFUI:NewMod("ItemCompare",5,function()
             item=nil
             for i=1,t:NumLines() do
                 local text=left(t,i)
+                if i==2 and text then text=string.gsub(text,"^|cffffd100[^\n]+|r\n","") end
                 if slots[text] then slot,kind=slots[text],types[text] break end
             end
         end

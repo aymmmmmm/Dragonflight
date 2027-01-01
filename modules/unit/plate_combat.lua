@@ -94,10 +94,13 @@ local function formatNumber(n,short)
     return tostring(n)
 end
 
-function P:HPText(d,c)
+function P:HPText(d,c,current,maximum)
     if not c.showHP then return "" end
-    local _,maximum=d.health:GetMinMaxValues()
-    local current=d.health:GetValue()
+    if maximum==nil then
+        local _,limit=d.health:GetMinMaxValues()
+        maximum=limit
+    end
+    if current==nil then current=d.health:GetValue() end
     if not maximum or maximum<=0 or not current then return "" end
     local mode=c.hpFormat
     local percent,absolute=nil,maximum~=100

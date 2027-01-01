@@ -113,6 +113,10 @@ local function raidPresets(card,parent)
         self.revert.text:SetText(self.draft and DFUI.L("取消预览") or DFUI.L("撤销预设"))
         if self.draft or self.undo then self.revert:Show() else self.revert:Hide() end
         self.compact.text:SetText(db.compact and DFUI.L("退出紧凑") or DFUI.L("紧凑"))
+        if S.base.workspace then
+            DFUI.gui.Workspace:Font(self.compact.text,13,self.compact:GetWidth()-12)
+            DFUI.gui.Workspace:Font(self.revert.text,13,self.revert:GetWidth()-12)
+        end
     end
     local function preview(values)
         card:PresetStatus()
@@ -165,6 +169,7 @@ local function raidPresets(card,parent)
             local stride=i<=4 and math.floor((width-26)/4) or step
             b:ClearAllPoints()
             b:SetWidth(stride-6)
+            if S.base.workspace then DFUI.gui.Workspace:Font(b.text,13,stride-18) end
             b:SetPoint("TOPLEFT",parent,"TOPLEFT",16+(i<=4 and i-1 or i-5)*stride,i<=4 and -12 or -213)
         end
         for i,k in ipairs({"headers","hidePower","prediction"}) do
@@ -183,6 +188,7 @@ local function raidRules(panel,y)
     local rows={}
     S.raidRules=rows
     local help=T.CreateText(panel,"note","光环名称用 / 分隔，回车保存。勾选缺失时，全部未命中才显示。","LEFT")
+    panel.hint=help
     help:SetWidth(354)
     help:SetPoint("TOPLEFT",panel,"TOPLEFT",18,-y-4)
     y=y+60
@@ -208,7 +214,7 @@ local function raidRules(panel,y)
         local color=T.CreateColour(panel,nil,"Raid",tint)
         color:SetWidth(120)
         color:SetPoint("TOPLEFT",panel,"TOPLEFT",184,-y-34)
-        rows[i]={input=input,missing=cb,color=color,sync=function()
+        rows[i]={y=y,label=label,input=input,missing=cb,color=color,sync=function()
             reset()
             cb:SetChecked(DFUI:GetTempDB("Raid",missing))
             color:RefreshValue(DFUI:GetTempDB("Raid",tint))
@@ -352,16 +358,24 @@ local function attachRaidSettings(child, nav, native, extra, panels, gap)
     card.importShagu:SetPoint("BOTTOMRIGHT",manage,"BOTTOMRIGHT",-18,20)
     local basic=panels[common]
     local fullHeight=basic:GetHeight()
-    function card:Columns(docked)
-        local width=docked and 396 or 800
+    function card:Columns(docked,room)
+        local width=room and room-20 or docked and 396 or 800
         if self.width==width then return end
         self.width=width
-        local x=docked and 10 or 25
-        child:SetWidth(docked and 406 or 800)
+        local x=(room or docked) and 10 or 25
+        child:SetWidth(room or (docked and 406 or 800))
         local function place(panel,y)
             panel:ClearAllPoints()
             panel:SetPoint("TOPLEFT",child,"TOPLEFT",x,-y)
             panel:SetWidth(width)
+            if room and panel.heading then
+                panel.heading:SetTextColor(unpack(DFUI.Typography.white))
+                panel.heading:ClearAllPoints()
+                panel.heading:SetPoint("TOPLEFT",panel,"TOPLEFT",7,-10)
+                panel.rule:ClearAllPoints()
+                panel.rule:SetPoint("TOPLEFT",panel,"TOPLEFT",6,0)
+                panel.rule:SetPoint("TOPRIGHT",panel,"TOPRIGHT",-6,0)
+            end
         end
         place(nav,10)
         place(native,top)
@@ -379,12 +393,49 @@ local function attachRaidSettings(child, nav, native, extra, panels, gap)
         for _,line in ipairs(steps) do line:SetWidth(width-36) end
         local editor=panels[auras].editor
         editor:SetWidth(width)
+        editor.hint:SetWidth(width-36)
+        local column=room and 152 or 83
         for _,row in ipairs(S.raidRules) do
-            row.input:SetWidth(width-108)
+            row.input:SetWidth(width-column-25)
+            local y=-row.y
+            row.input:ClearAllPoints()
+            row.input:SetPoint("TOPLEFT",editor,"TOPLEFT",column,y)
+            row.missing:ClearAllPoints()
+            row.missing:SetPoint("TOPLEFT",editor,"TOPLEFT",column,y-35)
+            row.color:ClearAllPoints()
+            row.color:SetPoint("TOPLEFT",editor,"TOPLEFT",column+(room and 184 or 101),y-34)
+            if room then
+                local work=DFUI.gui.Workspace
+                work:Field(row.input)
+                work:Font(row.label,13,column-26)
+                work:Font(row.missing.label,13,150)
+                DFUI.gui.SettingsSkin.FitCheckArea(row.missing,156,3)
+            end
         end
         self:SyncMaster()
         self:PresetStatus()
         if self.page then self:Layout() end
+    end
+    child.layoutSettings=function(width,work)
+        card:Columns(false,width)
+        work:Font(master.label,13,width-86)
+        DFUI.gui.SettingsSkin.FitCheckArea(master,width-80,3)
+        for id,cb in pairs(card.checks) do
+            cb.label:SetText(DFUI.L(N.sources[id][2]))
+            work:Font(cb.label,13,card.width-60)
+            DFUI.gui.SettingsSkin.FitCheckArea(cb,card.width-54,2)
+        end
+        for _,k in ipairs({"width","height","gap"}) do
+            local slider=card.quick[k]
+            slider:SetWidth(card.width-200)
+            work:Font(slider.label,13,114)
+        end
+        for _,k in ipairs({"headers","hidePower","prediction"}) do
+            local cb=card.quick[k]
+            work:Font(cb.label,13,math.floor((card.width-26)/3)-32)
+            DFUI.gui.SettingsSkin.FitCheckArea(cb,math.floor((card.width-26)/3)-26,4)
+        end
+        card:Refresh()
     end
     function card:Layout()
         local page=self.page
@@ -432,6 +483,7 @@ local function attachRaidSettings(child, nav, native, extra, panels, gap)
             b:SetWidth(width)
             b:SetPoint("TOPLEFT",nav,"TOPLEFT",16+(i-1)*(width+6),-65)
             DFUI.gui.Samples:MarkRaidChoice(b,key==page)
+            DFUI.gui.Workspace:Font(b.text,13,width-12)
             b:Show()
         end
         for key,panel in pairs(panels) do
@@ -522,6 +574,7 @@ local function attachRaidSettings(child, nav, native, extra, panels, gap)
         elseif count>0 then hint:SetText(string.format(DFUI.L("已改 %d 项，请确认后保存并重载。"),count))
         elseif not self.checks[50]:GetChecked() then hint:SetText(DFUI.L("Shagu 已关闭，子选项已保留。"))
         else hint:SetText(DFUI.L("修改后需在 Shagu 高级选项中确认。")) end
+        DFUI.gui.Workspace:Font(hint,12,extra:GetWidth()-34)
     end
     reset:SetScript("OnClick",function() card.pending={} card:Refresh() end)
     review:SetScript("OnClick",function()

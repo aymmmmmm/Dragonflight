@@ -260,12 +260,39 @@ local function motionScenes()
                 if t<.65 or t>=1.56 then row.check:SetWidth(16) row.check:SetHeight(16) end
             end
         elseif i==5 then
-            effect(p,meter(p,.42,.2,.78,123),paint.sweep,.55,1.5,20883)
-            effect(p,meter(p,.16,.4,.94,174),paint.sweep,.55,1.5,20880)
+            for j=1,2 do
+                local bar=at(CreateFrame("StatusBar",nil,p),p,0,j==1 and 123 or 174)
+                local xp=DFUI.XPTracker
+                local s=xp.Bar(bar)
+                xp.Resize(s,{xpBarWidth=352,xpBarHeight=20})
+                s.cap,s.value,s.rest=100,41,j==1 and 0 or 36
+                xp.Paint(s)
+                effect(p,bar,paint.sweep,.55,1.5,j==1 and 20883 or 20880)
+            end
         elseif i==6 then
-            local bar=meter(p,.2,.62,.38)
-            effect(p,bar,paint.gain,.4,.9,.75)
-            effect(p,bar,paint.sweep,1.55,1.5,20881)
+            for j,v in ipairs({{2,.8,.1,.08},{4,1,.82,0},{5,.2,.62,.38}}) do
+                local bar=host(p,316,14,0,82+j*34)
+                local art=DFUI.XprepArt
+                picture(bar,"Interface\\TargetingFrame\\UI-StatusBar"):SetVertexColor(.1,.1,.1,.8)
+                local segment=bar:CreateTexture(nil,"BORDER")
+                segment:SetTexture(art.fill)
+                segment:SetVertexColor(v[2],v[3],v[4])
+                segment:SetWidth(237)
+                segment:SetHeight(14)
+                segment:SetPoint("LEFT",bar,"LEFT",0,0)
+                M.tip(bar,.75,316,14)
+                local half,h,top=art.Layout(316,14)
+                for side=1,2 do
+                    local edge=bar:CreateTexture(nil,"OVERLAY")
+                    art.Border(edge,side==2)
+                    edge:SetPoint(side==1 and "TOPRIGHT" or "TOPLEFT",bar,"TOP",0,top)
+                    edge:SetWidth(half)
+                    edge:SetHeight(h)
+                end
+                local flare,fill=M.reputationArt(v[1])
+                effect(p,bar,paint.gain,.4,.9,{id=flare,ratio=.75})
+                effect(p,bar,paint.sweep,1.55,1.5,fill)
+            end
         elseif i==7 then
             local rows={}
             for j=1,3 do
@@ -288,18 +315,19 @@ local function motionScenes()
             picture(bag,icons.."INV_Misc_Bag_08")
             effect(p,bag,paint.fly,.5,1,icons..stock[1][1])
         elseif i==10 then
-            local toast=host(p,276,80)
-            toast.item=label(toast,40,"body","",22)
-            toast.item:SetWidth(170)
-            effect(p,toast,paint.toast,0,3,{name=DFUI.L(stock[1][2]),quality=stock[1][3],texture=icons..stock[1][1]})
+            local toast=at(M.lootPanel(p,false),p,0,149)
+            local drop=stock[2]
+            effect(p,toast,paint.toast,0,3,{name=DFUI.L(drop[2]),quality=drop[3],texture=icons..drop[1],count=drop[5]})
         elseif i==11 then
-            for j=1,2 do
-                local x=j==1 and -90 or 90
-                local button=spell(p,j==1 and "Spell_Frost_FrostBolt02" or "Spell_Frost_IceStorm",x)
-                label(p,208,"body",j==1 and text("成功","Success") or text("中断","Interrupted"),x)
-                local cast={length=1.5,channel=j==2,failed=j==2}
-                effect(p,button,paint.cast,.4,1.5,cast)
-                effect(p,button,paint.result,1.9,j==1 and .5 or .7,cast)
+            local button=host(p,54,54,0,187)
+            picture(button,icons.."Spell_Holy_FlashHeal")
+            local sample=DFUI.CreateCastSample(p)
+            at(sample.frame,p,0,105)
+            label(p,128,"body",text("圣光闪现","Flash of Light"))
+            effect(p,button,paint.cast,.4,1.5+M.castFade,{length=1.5})
+            effect(p,sample.frame,paint.finish,1.9,.5)
+            p.update=function(t)
+                sample:UpdateBarVisual(M.unit((t-.4)/1.5),t>=1.9 and "success" or "cast")
             end
         elseif i==12 then
             effect(p,spell(p,"Ability_Warrior_Overpower"),paint.proc,.4,2.3)
@@ -307,15 +335,13 @@ local function motionScenes()
             effect(p,spell(p,"Spell_Frost_IceStorm"),paint.reticle,0,5)
         elseif i==14 then
             local art=DFUI.LootRoll.art
-            local roll=host(p,276,80,0,142)
-            roll.item=label(roll,82,"body")
-            roll.number=label(roll,40,"groupTitle")
+            local roll=at(M.lootPanel(p,true),p,0,142)
             roll.dice=roll:CreateTexture(nil,"ARTWORK")
             roll.dice:SetTexture(art.dice)
             roll.dice:SetWidth(58)
             roll.dice:SetHeight(74)
             at(roll.dice,roll,0,40)
-            effect(p,roll,paint.reveal,1.47,3.4,{name=DFUI.L(stock[1][2]),number=87})
+            effect(p,roll,paint.reveal,1.47,3.4,{name=DFUI.L(stock[1][2]),quality=stock[1][3],number=87})
             p.update=function(t)
                 if t<1.47 then
                     roll:SetAlpha(1)
@@ -342,23 +368,21 @@ local function motionScenes()
             zone.title=label(zone,32,"groupTitle",text("艾尔文森林","Elwynn Forest").."    1–10")
             effect(p,zone,paint.zone,0,2)
         elseif i==19 or i==20 or i==21 then
-            local bar=meter(p,.95,.58,.08)
-            local fill=bar:CreateTexture(nil,"ARTWORK")
-            fill:SetTexture(DFUI.PlateSettings:BarPath(1))
-            fill:SetPoint("LEFT",bar,"LEFT",0,0)
-            fill:SetHeight(bar:GetHeight())
-            fill:SetVertexColor(.12,.53,.9)
+            local sample=DFUI.CreateCastSample(p)
+            local bar=at(sample.frame,p,0,149)
+            local mode=i==20 and "channel" or i==21 and "craft" or "cast"
             local caption=i==19 and text("火球术","Fireball") or i==20 and text("暴风雪","Blizzard") or text("亚麻布卷","Bolt of Linen Cloth")
-            label(bar,9,"barValue",caption)
+            label(bar,30,"barValue",caption)
             effect(p,bar,i==19 and paint.finish or i==20 and paint.channel or paint.craft,1.5,.5)
             p.update=function(t)
                 local v=M.unit(t/1.5)
-                fill:SetWidth(math.max(.1,bar:GetWidth()*(i==20 and 1-v or v)))
+                if v>=1 then sample:UpdateBarVisual(1,"success")
+                else sample:UpdateBarVisual(i==20 and 1-v or v,mode) end
             end
         elseif i==22 then
             local icon=spell(p,"Spell_Nature_Lightning")
             local count=label(icon,28,"groupTitle")
-            effect(p,icon,paint.cooldown,1.75,.75)
+            effect(p,icon,paint.cooldown,1.75,M.cooldownDuration)
             p.update=function(t)
                 count:SetText(t<1.75 and tostring(math.ceil(1.75-t)) or "")
             end
@@ -377,6 +401,31 @@ local function motionScenes()
             effect(p,buff,paint.expiry,0,3)
             effect(p,debuff,paint.expiry,0,3)
             p.update=function(t) count:SetText(tostring(math.ceil(3-t)).." s") end
+        elseif i==25 then
+            for j,kit in ipairs({"jewelcrafting","alchemy","enchanting"}) do
+                local y=80+j*34
+                label(p,y,"body",({"44","60","74"})[j],-203)
+                local row=host(p,352,18,14,y)
+                picture(row,tex.."panels\\df\\professions\\recipe\\rank-bg.tga")
+                effect(p,row,paint.profession,0,2.99,kit)
+            end
+        elseif i==26 or i==27 then
+            local recipe=i==26
+            local notice=M.learnPanel(p,recipe)
+            if not recipe then notice:SetScale(.75) end
+            at(notice,p,0,recipe and 152 or 178/.75)
+            M.learnIcon(notice,recipe,icons..(recipe and DFUI.SkillLineIcons.Cooking or "Spell_Frost_FrostBolt02"))
+            M.noticeText(notice.nameLine,recipe and text("丛林大杂烩","Jungle Stew") or text("寒冰箭","Frostbolt"),recipe and 182 or 191)
+            effect(p,notice,recipe and paint.recipe or paint.skill,0,recipe and 5.55 or 4)
+            p.update=function(t) if recipe and t>=5.55 then notice:SetAlpha(0) end end
+        elseif i==28 then
+            local corner=host(p,150,155,0,151)
+            effect(p,corner,paint.corner,.35,2.3)
+        elseif i==29 then
+            local map=host(p,144,144)
+            picture(map,"Textures\\Minimap\\8b89a1a8708c4fd57cf24ba14c79c755.blp")
+            effect(p,map,paint.ping,.45,.7,{map=map,x=-28,y=26,scale=.8})
+            effect(p,map,paint.ping,1.75,.7,{map=map,x=26,y=-20,scale=.8})
         end
     end
     return {
@@ -385,12 +434,12 @@ local function motionScenes()
         {build,text("施法打断","Interrupt"),text("红色外光轻震，断点短暂发亮","Brief shake and spark at the interruption point"),2},
         {build,text("任务完成","Quest complete"),text("勾号放大回落，文字上扫过一道光","Check mark and text sweep"),2},
         {build,text("经验升级","Level up"),text("上方为普通经验，下方为双倍经验","Normal XP above, rested XP below"),3},
-        {build,text("声望","Reputation"),text("先增加声望，再提升等级","Gain followed by a rank increase"),4},
+        {build,text("声望","Reputation"),text("敌对、中立、友善，先增长再晋级","Hostile, neutral, friendly: gain and rank up"),4},
         {build,text("自动拾取","Auto loot"),text("物品逐行滑出并淡去","Items slide out and fade"),2},
         {build,text("学习天赋","Talent learned"),text("战士职业纹样","Warrior crest"),2},
         {build,text("物品入包","Item received"),text("物品飞向背包按钮","Item flies into the backpack"),2},
-        {build,text("稀有掉落","Rare loot"),text("观察物品图标与提示扫光","Item icon and reward sweep"),3},
-        {build,text("动作条施法","Action buttons"),text("左侧施法成功，右侧引导中断","Cast succeeds on the left, channel interrupted on the right"),3},
+        {build,text("稀有掉落","Rare loot"),text("观察品质边框、堆叠数量和扫光","Quality border, stack count and sweep"),3},
+        {build,text("动作条施法","Action buttons"),text("光点沿按钮边框移动，圣光闪现读条完成时金线升起","The light circles the button as Flash of Light casts. Gold streaks rise on completion."),3},
         {build,text("技能触发","Ability ready"),text("按钮闪光后亮边流动","Flash followed by a moving border"),3},
         {build,text("选点准星","Ground targeting"),text("准星旋转一圈","One full turn"),5},
         {build,text("投骰揭晓","Loot roll"),text("示例点数 87","Sample roll of 87"),5},
@@ -401,9 +450,14 @@ local function motionScenes()
         {build,text("施法成功","Cast complete"),text("金色能量线和碎光上扬","Rising gold streaks and flakes"),3},
         {build,text("引导完成","Channel complete"),text("引导结束，星光消散","Sparkles fade as the channel ends"),3},
         {build,text("专业制作","Crafting"),text("制作完成时亮带扫过","Blue sweep on completion"),3},
-        {build,text("冷却结束","Cooldown"),text("图标闪光一次，公共冷却不触发","One flash when an individual cooldown ends"),3},
+        {build,text("冷却结束","Cooldown"),text("独立冷却结束时蓝色星光淡出","A blue star fades as an individual cooldown ends"),3},
         {build,text("新邮件","New mail"),text("先到信，再演示未读提醒","Arrival and unread reminder"),3},
-        {build,text("光环到期","Aura expiry"),text("增益与减益最后 3 秒的边缘流光","Aura border during the last 3 seconds"),3}
+        {build,text("光环到期","Aura expiry"),text("增益与减益最后 3 秒的边缘流光","Aura border during the last 3 seconds"),3},
+        {build,text("专业进度条","Profession rank"),text("珠宝、炼金、附魔，用两秒播放完整序列","Jewelcrafting, alchemy and enchanting in two seconds"),3},
+        {build,text("新学配方","New recipe"),text("配方横幅与图标扫光","Recipe banner and icon sweep"),6},
+        {build,text("新学技能","New skill"),text("新学技能的侧栏提示","Side notification for a new skill"),4},
+        {build,text("法术书翻页","Book corner"),text("悬停时卷起，移开时复原","Hover to curl the corner, leave to reverse"),3},
+        {build,text("小地图信号","Minimap ping"),text("两次队友信号，各播放 21 帧","Two party pings, 21 frames each"),3}
     }
 end
 
@@ -520,9 +574,9 @@ SlashCmdList.DFUICOMBATDEMO=function(msg)
         return
     end
     local index=tonumber(cmd)
-    local once=cmd=="" or cmd=="all" or cmd=="new"
+    local once=cmd=="" or cmd=="all" or cmd=="new" or cmd=="batch2" or cmd=="cast" or cmd=="alerts" or cmd=="edges"
     if not once and not scenes[index] then
-        DEFAULT_CHAT_FRAME:AddMessage("/dftest   ·   /dftest 1-4   ·   /dftest new   ·   /dftest all   ·   /dftest stop")
+        DEFAULT_CHAT_FRAME:AddMessage("/dftest   ·   /dftest 1-4   ·   /dftest cast   ·   /dftest alerts   ·   /dftest edges   ·   /dftest new   ·   /dftest batch2   ·   /dftest all   ·   /dftest stop")
         return
     end
     if UnitAffectingCombat and UnitAffectingCombat("player") then
@@ -536,11 +590,13 @@ SlashCmdList.DFUICOMBATDEMO=function(msg)
     panel:RegisterEvent("PLAYER_LEAVING_WORLD")
     if panel.current then panel.current:Hide() end
     panel.index=nil
-    panel.order=cmd=="new" and {15,16,17,18,19,20,3,21,22,23,24} or nil
+    panel.order=cmd=="edges" and {19,5,20,21,6,25,11,13,24} or cmd=="alerts" and {9,10,14,26,27}
+        or cmd=="cast" and {11} or cmd=="new" and {6,25,26,27,28,29}
+        or cmd=="batch2" and {15,16,17,18,19,20,3,21,22,23,24} or nil
     panel.once=once
     if once and not panel.motions then panel.motions=motionScenes() end
     panel.pages=once and panel.motionPages or panel.normalPages
-    panel.mode:SetLabel(once and L("战斗演示 · 4","Combat · 4") or L("动画连播 · 24","Play all · 24"))
+    panel.mode:SetLabel(once and L("战斗演示 · 4","Combat · 4") or L("动画连播 · 29","Play all · 29"))
     panel.demoTitle:SetText(once and L("DFUI  ·  动画演示","DFUI  ·  Animation preview")
         or L("DFUI  ·  战斗效果演示","DFUI  ·  Combat preview"))
     panel:Show()

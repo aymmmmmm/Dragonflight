@@ -11,7 +11,8 @@ local function pattern(fmt)
     fmt=string.gsub(fmt,"%%d","(%%d+)")
     return "^"..fmt.."$"
 end
-for _,key in ipairs({"LOOT_ITEM_SELF","LOOT_ITEM_SELF_MULTIPLE","LOOT_ITEM_PUSHED_SELF","LOOT_ITEM_PUSHED_SELF_MULTIPLE"}) do
+-- Match quantities first. The single-item %s can also swallow a trailing xN.
+for _,key in ipairs({"LOOT_ITEM_SELF_MULTIPLE","LOOT_ITEM_PUSHED_SELF_MULTIPLE","LOOT_ITEM_SELF","LOOT_ITEM_PUSHED_SELF"}) do
     if _G[key] then table.insert(receipts,pattern(_G[key])) end
 end
 for _,key in ipairs({"LOOT_ROLL_ROLLED_NEED_SELF","LOOT_ROLL_ROLLED_GREED_SELF","LOOT_ROLL_ROLLED_SELF",
@@ -29,13 +30,14 @@ function M.receipt(message)
         end
     end
     for _,pat in ipairs(receipts) do
-        if string.find(message,pat) then return "item",key,name end
+        local _,_,a,b=string.find(message,pat)
+        if a then return "item",key,name,tonumber(a) or tonumber(b) or 1 end
     end
 end
 
 local function fly(e,t)
     local icon=M.layer(e,1)
-    if t==0 then icon:SetTexture(e.data) end
+    if t==0 then icon:SetTexture(e.data) DFUI.ItemArt.Icon(icon) end
     local w=e.host:GetWidth()*(.2+.65*t)
     local left=not e.preview and e.host:GetCenter()
     local side=left and left<UIParent:GetWidth()/2 and 1 or -1
@@ -43,36 +45,76 @@ local function fly(e,t)
     M.place(icon,w,w,side*(30*u+45*u*u),60*u,t<.75 and t/.75 or 4*u)
 end
 
-local function label(parent,template,x,y,w)
+local function label(parent,template,x,y,w,h,align)
     local text=parent:CreateFontString(nil,"OVERLAY",template)
     text:SetWidth(w)
-    text:SetHeight(29)
+    text:SetHeight(h)
+    text:SetJustifyH(align or "CENTER")
+    text:SetJustifyV("MIDDLE")
     text:SetPoint("CENTER",parent,"CENTER",x,y)
     return text
+end
+
+local received={zhCN="你获得了",zhTW="你獲得了",enUS="You received",deDE="Ihr erhaltet",
+    frFR="Vous recevez",esES="Has recibido",ruRU="Вы получили",koKR="획득한 아이템"}
+function M.lootPanel(parent,roll)
+    local f=CreateFrame("Frame",nil,parent)
+    f:EnableMouse(false)
+    f:SetWidth(276)
+    f:SetHeight(roll and 80 or 96)
+    if roll then
+        f.item=label(f,"GameFontNormal",0,-49,244,32)
+        f.number=label(f,"GameFontNormalLarge",0,0,80,30)
+        DFUI.LootRoll.art.Font(f.number,true,21)
+        f.number:SetShadowColor(0,0,0,1)
+        f.number:SetShadowOffset(1,-1)
+    else
+        -- LootWonAlertFrameTemplate uses a 52px icon at (22,23).
+        f.title=label(f,"GameFontNormal",26.5,22,167,16,"LEFT")
+        f.title:SetText(YOU_RECEIVED_LABEL or received[GetLocale()] or received.enUS)
+        f.item=label(f,"GameFontNormal",29.5,-10.5,167,33,"LEFT")
+        f.count=label(f,"GameFontHighlight",-89,-13,42,18,"RIGHT")
+        DFUI.LootRoll.art.Font(f.count,true,14)
+        f.count:SetShadowColor(0,0,0,1)
+        f.count:SetShadowOffset(1,-1)
+    end
+    return f
+end
+
+local function itemName(f,info,w)
+    M.noticeText(f.item,info.name,w)
+    local color=ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[info.quality]
+    if color then f.item:SetTextColor(color.r,color.g,color.b)
+    else f.item:SetTextColor(1,.82,0) end
 end
 
 local function toast(e,t)
     local f=e.host
     local alpha=M.unit(t/.2)*M.unit((e.duration-t)/.7)
     if t==0 then
-        local bg=M.sprite(e,1,5003,276,96)
+        local bg=M.sprite(e,1,609618,276,96)
         bg:SetDrawLayer("BACKGROUND")
         local icon=M.layer(e,2)
         icon:SetTexture(e.data.texture)
-        M.place(icon,38,38,-90,0)
-        f.item:SetText(e.data.name)
-        local color=ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[e.data.quality]
-        if color then f.item:SetTextColor(color.r,color.g,color.b) end
+        DFUI.ItemArt.Icon(icon)
+        icon:SetDrawLayer("BORDER")
+        M.place(icon,52,52,-90,-1)
+        local rim=M.layer(e,3)
+        DFUI.LootRoll.art.Rim(rim,e.data.quality)
+        rim:SetDrawLayer("ARTWORK")
+        M.place(rim,58,58,-90,-1)
+        f.count:SetText(e.data.count and e.data.count>1 and tostring(e.data.count) or "")
+        itemName(f,e.data,167)
     end
     f:SetAlpha(alpha)
-    M.sprite(e,3,3550,286,109,0,0,.65*M.unit(1-(t-.2)/.5)):SetBlendMode("ADD")
-    M.sprite(e,4,3556,171,75,-85+165*M.unit(t/.525),0,.7*M.unit((.525-t)/.25)):SetBlendMode("ADD")
+    M.sprite(e,4,3550,286,109,0,0,M.unit(t/.2)*M.unit((.7-t)/.5)):SetBlendMode("ADD")
+    M.sprite(e,5,3556,171,75,-62.5+165*M.unit((t-.1)/.425),1.5,M.unit(t/.1)*M.unit((.525-t)/.25)):SetBlendMode("ADD")
 end
 
 local function sequence(e,i,id,x,y,start,length,t)
     if t>=start and t<start+length then
         local a=DFUI.MotionArt[id]
-        M.sprite(e,i,id,a[1],a[2],x,y,1,(t-start)/length)
+        M.sprite(e,i,id,a[1],a[2],x,y,1,(t-start)/length):SetDrawLayer("ARTWORK")
     else M.layer(e,i):Hide() end
 end
 
@@ -81,8 +123,11 @@ end
 local function reveal(e,t)
     local f=e.host
     if t==0 then
-        f.item:SetText(e.data.name)
+        itemName(f,e.data,244)
         f.number:SetText(tostring(e.data.number))
+        local shade=M.sprite(e,6,397908,268,42,0,-49,.8)
+        shade:SetDrawLayer("BACKGROUND")
+        shade:SetTexCoord(1/512,285/512,124/512,200/512)
     end
     f:SetAlpha(M.unit((e.duration-t)/.4))
     f.number:SetAlpha(M.unit((t-1.92)/.1))
@@ -95,13 +140,11 @@ end
 
 M.preview.fly,M.preview.toast,M.preview.reveal=fly,toast,reveal
 
-local pool={}
 local function hide(e) e.host:Hide() end
 local function notify(info)
     local roll=info.number~=nil
     local kind=roll and "roll" or "item"
-    if not pool[kind] then pool[kind]={} end
-    local frames=pool[kind]
+    local frames=M.notices[kind]
     local n=1
     for i=1,3 do
         if not frames[i] or not frames[i]:IsShown() then n=i break end
@@ -109,32 +152,22 @@ local function notify(info)
     end
     local f=frames[n]
     if not f then
-        f=CreateFrame("Frame",nil,UIParent)
-        f:EnableMouse(false)
+        f=M.lootPanel(UIParent,roll)
         f:SetFrameStrata("HIGH")
-        f:SetWidth(276)
-        f:SetHeight(80)
-        f.item=label(f,"GameFontNormal",roll and 0 or 22,roll and -42 or 0,roll and 244 or 170)
-        if roll then f.number=label(f,"GameFontNormalLarge",0,0,80) end
         frames[n]=f
     end
     M.stop(f,"notice")
     f.started=GetTime()
-    f:ClearAllPoints()
-    if roll then
-        f:SetPoint("BOTTOM",UIParent,"BOTTOM",0,160+(n-1)*98)
-    else
-        f:SetPoint("TOP",UIParent,"TOP",0,-85-(n-1)*80)
-    end
     f:Show()
+    M.layoutNotices()
     M.play(f,"notice",roll and 3.4 or 3,roll and reveal or toast,info,hide)
 end
 
 local pending={}
-local function receipt(key,name,retry)
+local function receipt(key,name,count,retry)
     local _,_,q,_,_,_,_,_,texture=GetItemInfo(key)
     if not texture or not q then
-        if not retry then pending[key]={name=name,untilTime=GetTime()+1.5} end
+        if not retry then pending[key]={name=name,count=count,untilTime=GetTime()+1.5} end
         return false
     end
     local bag=MainMenuBarBackpackButton
@@ -142,7 +175,7 @@ local function receipt(key,name,retry)
         and not (DFUIInventory and DFUIInventory:IsVisible()) then
         M.play(bag,"fly",1,fly,texture)
     end
-    if q>=3 then notify({name=name,texture=texture,quality=q}) end
+    if q>=3 then notify({name=name,texture=texture,quality=q,count=count}) end
     return true
 end
 local function allowed()
@@ -154,7 +187,7 @@ local function retry()
     if this.at and now<this.at then return end
     this.at=now+.15
     for key,data in pairs(pending) do
-        if not allowed() or now>=data.untilTime or receipt(key,data.name,true) then pending[key]=nil end
+        if not allowed() or now>=data.untilTime or receipt(key,data.name,data.count,true) then pending[key]=nil end
     end
     if not next(pending) then this:SetScript("OnUpdate",nil) end
 end
@@ -166,11 +199,15 @@ events:SetScript("OnEvent",function()
         pending={}
         this:SetScript("OnUpdate",nil)
     elseif allowed() and arg1 then
-        local kind,key,name,num=M.receipt(arg1)
+        local kind,key,name,value=M.receipt(arg1)
         if kind=="roll" then
-            notify({name=name,number=num})
+            local _,_,quality=GetItemInfo(key)
+            notify({name=name,number=value,quality=quality})
         elseif kind=="item" then
-            if receipt(key,name) then pending[key]=nil else this:SetScript("OnUpdate",retry) end
+            -- Multiple receipts can arrive before the first cache lookup succeeds.
+            local previous=pending[key]
+            if previous and GetTime()<previous.untilTime then value=value+previous.count end
+            if receipt(key,name,value) then pending[key]=nil else this:SetScript("OnUpdate",retry) end
         end
     end
 end)

@@ -1247,9 +1247,12 @@ local function previewTests()
             local seen=0
             for i=1,P.nt do
                 local t=P.textures[i]
-                if t.path=="Interface\\CastingBar\\UI-CastingBar-Spark" then
+                if t.path==DFUI.Motion.edges.."pip.tga" then
                     seen=seen+1
-                    assert(t.blend=="ADD" and t.drawLayer=="OVERLAY","opaque spark: "..P.kind.." "..P.mode)
+                    assert(t.blend=="BLEND" and t.drawLayer=="OVERLAY" and t.w==3 and t.opacity==.82)
+                elseif t.path=="Interface\\CastingBar\\UI-CastingBar-Spark" then
+                    seen=seen+1
+                    assert(t.blend=="ADD" and t.drawLayer=="OVERLAY" and t.w==8,"energy spark: "..P.kind.." "..P.mode)
                 end
             end
             assert(seen==n,"unexpected spark count")
@@ -1259,7 +1262,7 @@ local function previewTests()
             for mode=1,4 do
                 P:Select("Cast",mode)
                 if mode<=2 then arg1=.27 fire(P.canvas,"OnUpdate") end
-                verify(mode<=2 and (dir=="center" and 2 or 1) or 0)
+                verify(mode<=2 and (dir=="center" and 2 or 1) or mode==4 and 1 or 0)
                 if mode==4 or d.showIcon then
                     local pic=assert(findTexture(mode==2 and "Spell_Arcane_Blink" or "Spell_Frost_FrostBolt02"))
                     assert(pic.uv[1]==4/64 and pic.uv[4]==60/64)
@@ -1271,7 +1274,9 @@ local function previewTests()
                 end
                 if mode~=4 then
                     local bar=assert(findTexture("CastingBarStandard3.tga"))
-                    assert(bar.blend=="BLEND" and bar.w>0 and bar.rgb[1]>.9)
+                    assert(bar.castMode==({"cast","channel","failed"})[mode])
+                    assert(bar.blend=="BLEND" and bar.w>0 and bar.uv[3]==0 and bar.uv[4]==1)
+                    assert(bar.castDetail==findTexture("cast-fill.tga") and bar.castDetail.allPointsTarget==bar)
                 end
             end
         end
@@ -1288,19 +1293,20 @@ local function previewTests()
             end
             local state=assert(mode==9 and part(430) or findTexture("PlayerRest.tga"))
             local size=mode==9 and 16 or 20
-            assert(state.w==size and state.h==size and state.x==border.x+(mode==9 and 83 or 86))
-            assert(state.y==border.y-(mode==9 and 56 or 0))
+            local shift=p.eliteBorder=="standard" and 1 or 0
+            assert(state.w==size and state.h==size and state.x==border.x+(mode==9 and 83 or 86)-shift)
+            assert(state.y==border.y-(mode==9 and 56 or 0)+shift)
             assert((part(400)~=nil)==(mode==10))
             local badge=part(2,78)
             if mode==9 and DFUI.tempDB.PVPIcon.enabled then
-                assert(badge and badge.w==28 and badge.h==41 and badge.x==border.x+30 and badge.y==border.y-44)
+                assert(badge and badge.w==28 and badge.h==41 and badge.x==border.x+30-shift and badge.y==border.y-44+shift)
             else assert(not badge) end
             checkBounds("player status")
         end
         verify(DFUI.tempDB.Player.energyTick and 1 or 0)
         P:Select("Raid",3)
         for i=1,P.nt do assert(P.textures[i].blend=="BLEND","spark blend leaked into raid") end
-        log("PASS: additive cast and energy sparks, center pair, interrupted and target casts, pooled blend reset")
+        log("PASS: masked cast glow, native pip, additive energy spark, center pair, interruption and pooled blend reset")
     end
     local function geometry()
         base:SelectTab(14)
@@ -1410,14 +1416,15 @@ local function previewTests()
             d.eliteBorder=style
             P:Select("Unit",1)
             local frame=assert(findTexture(DFUI.PlayerBorderFile(style)))
-            local bg=assert(findTexture("DF-Background.blp"))
+            local standard=style=="standard"
+            local bg=assert(findTexture(standard and "PlayerInset.tga" or "DF-Background.blp"))
             local portrait=P.textures[2]
             local hp=assert(findTexture("healthDF2.tga"))
-            assert(frame.uv[1]==1 and frame.uv[2]==0 and bg.uv[1]==0 and bg.uv[2]==1,style)
+            assert(frame.uv[1]==(standard and 0 or 1) and frame.uv[2]==(standard and 1 or 0) and bg.uv[1]==0 and bg.uv[2]==1,style)
+            assert(portrait.w==(standard and 60 or 62),style)
             local tall=style=="dfui nebula" or style=="dfui evolved"
             assert(frame.h==(tall and 104 or 86) and frame.uv[4]==frame.h/128,style)
-            -- Stock art: portrait ring is at u=183/256, v=43/128.
-            assert(math.abs(portrait.x+portrait.w/2-(frame.x+73))<=2 and math.abs(portrait.y-portrait.h/2-(frame.y-43))<=2)
+            assert(portrait.x==frame.x+42 and portrait.y==frame.y-12)
             assert(hp.x==frame.x+100 and hp.y==frame.y-29)
             local shield=assert(findTexture("shield-fill"))
             local stripe=assert(findTexture("shield-overlay"))
@@ -1435,8 +1442,8 @@ local function previewTests()
         assert(glow.blend=="ADD" and not findTexture("shield-fill"))
         assert(glow.y==full.y-full.h*5/32 and glow.h==full.h*20/32)
         P:Select("Unit",2)
-        assert(findTexture("FrameDF1.blp").uv[1]==0 and not findTexture("shield-fill") and not hasText(hpText) and hasText("3.3k/5.0k"))
-        assert(math.abs(P.textures[2].x+31-(findTexture("FrameDF1.blp").x+185))<2)
+        assert(findTexture("TargetPortrait.tga").uv[1]==0 and findTexture("TargetInset.tga") and not findTexture("shield-fill") and not hasText(hpText) and hasText("3.3k/5.0k"))
+        assert(P.textures[2].w==58 and math.abs(P.textures[2].x+29-(findTexture("TargetPortrait.tga").x+183))<1)
         fire(P.pickers.Unit,"OnClick")
         for _,b in ipairs(frames) do
             if b.parent==P.pickers.Unit.popup and b.itemText=="焦点" then fire(b,"OnClick") break end
@@ -1444,6 +1451,7 @@ local function previewTests()
         assert(P.mode==7 and P.copy.hidden and P.pickers.Unit.popup.hidden)
         fire(P.previous,"OnClick")
         assert(P.mode==6 and S.selected.id=="Mini.totFrameScale")
+        assert(findTexture("ToTPortrait.tga") and findTexture("ToTInset.tga") and not findTexture("pet.blp"))
         base:SelectTab(5)
         P:Select("Raid",3)
         assert(P.docked and P.room==324 and P.limit==384 and base.scrollFrame:GetHeight()==530)
@@ -1482,7 +1490,7 @@ local function previewTests()
             S:Jump(S.entries[spec[1]])
             assert(P.kind==spec[2] and P.mode==spec[3],spec[1])
         end
-        log("PASS: unit and plate samples, seven mirrored player borders, aura rows, dropdown, enlarged view, min/max bounds and routing")
+        log("PASS: unit and plate samples, original and six mirrored player borders, aura rows, dropdown, enlarged view, min/max bounds and routing")
     end
     -- Compare actual drawing commands on a throwaway profile. The four
     -- nonvisual shield settings depend on combat events or debug output.
@@ -1568,7 +1576,9 @@ local function previewTests()
                 local edge=assert(findTexture(art.border))
                 local fill=assert(findTexture(art.fill))
                 assert(edge.w==200 and edge.h==16 and edge.w==findTexture(art.background).w)
-                assert(math.abs(fill.uv[2]-1.6/2.6)<.001 and findTexture(art.spark).blend=="ADD")
+                assert(math.abs(fill.uv[2]-1.6/2.6)<.001 and findTexture(art.spark).blend=="BLEND")
+                local pip=findTexture(art.spark)
+                assert(pip.w==3 and pip.opacity==.82 and math.abs(pip.x+pip.w/2-fill.x-fill.w)<.001)
                 checkBounds("Assist "..style.name)
             end
             P:Select("Assist",2)
@@ -1640,14 +1650,20 @@ local function previewTests()
         db.Items.itemDetails,db.Items.vendorPrice,db.Items.professionDetails,db.Items.stockDetails=true,true,true,true
         choose("Items.professionDetails")
         assert(P.kind=="Tips" and P.mode==2 and hasText("银叶草") and hasText("炼金术"))
-        assert(hasText("库存合计") and hasText("10 铜") and not P.bagFilter:IsShown())
+        assert(hasText("库存合计") and hasText("10") and not P.bagFilter:IsShown())
+        local copper
+        for i=1,P.nt do
+            local tex=P.textures[i]
+            if tex:IsShown() and tex.path==DFUI.Inventory.art.."copper.tga" then copper=tex end
+        end
+        assert(copper and not hasText("10 铜"))
         click(1)
-        assert(hasText("装备等级") and hasText("附魔") and not hasText("材料用途"))
+        assert(hasText("物品等级 63") and hasText("附魔") and not hasText("材料用途"))
         click(3)
         assert(hasText("强效治疗药水") and hasText("堆叠上限"))
         db.Items.itemDetails=false
         S:OnEdit("Items","itemDetails")
-        assert(not hasText("物品 ID") and hasText("单件售价"))
+        assert(not hasText("物品 ID") and hasText("商人收购价"))
         local previousTenths=db.Cooldowns.lastSecondTenths
         db.Cooldowns.lastSecondTenths=false
         choose("Cooldowns.showText")
@@ -1830,7 +1846,8 @@ local function previewTests()
                 local mask,applied=SetPortraitToTexture,0
                 SetPortraitToTexture=function(t,path) applied=applied+1 t:SetTexture(path) end
                 P:Select("Bags",1)
-                local main=assert(findTexture("bigbag.blp"))
+                local main=assert(findTexture("bagslots2x.blp"))
+                assert(main.uv[1]==1/512 and main.uv[2]==97/512 and main.uv[3]==1/128 and main.uv[4]==97/128)
                 local rim=assert(findTexture("bagslotCutout.blp"))
                 local arrow=assert(findTexture("expand.tga"))
                 assert(main.rgb[1]==1 and rim.rgb[1]==.4 and arrow.rgb[1]==.4)
@@ -1838,7 +1855,7 @@ local function previewTests()
                 local edges,pics=0,0
                 for i=1,P.nt do
                     local t=P.textures[i]
-                    if t.path and string.find(t.path,"bagslots2x.blp",1,true) then
+                    if t~=main and t.path and string.find(t.path,"bagslots2x.blp",1,true) then
                         edges=edges+1
                         assert(t.uv[1]==295/512 and t.rgb[1]==.4 and t:GetAlpha()==.6)
                         assert((t.drawLayer=="BACKGROUND" and t.uv[3]==64/128) or
@@ -1851,7 +1868,7 @@ local function previewTests()
                 assert(edges==8 and pics==4)
                 b.toggleBags=false
                 P:Select("Bags",1)
-                assert(not findTexture("bagslots2x.blp") and findTexture("expand.tga").uv[1]==1)
+                assert(findTexture("bagslots2x.blp").uv[1]==1/512 and findTexture("expand.tga").uv[1]==1)
                 b.showBags=false
                 P:Select("Bags",1)
                 assert(not findTexture("bagslotCutout.blp") and not findTexture("expand.tga"))
@@ -1961,7 +1978,8 @@ local function previewTests()
                     m.headerBelow,m.trackWaypoint=false,true
                     P:Select("Map",mode)
                     assert(findTexture(square and "map_dragonflight_square_shadow" or "uiminimapshadow").drawLayer=="BORDER")
-                    assert(findTexture(square and "map_dragonflight_square2" or "uiminimapborder").drawLayer=="ARTWORK")
+                    local rim=findTexture(square and "map_dragonflight_square2" or "MinimapRound")
+                    assert(rim.drawLayer=="ARTWORK" and rim.uv[1]==(square and 0 or 26/512))
                     assert(findTexture("MinimapArrow.blp").drawLayer=="OVERLAY")
                     local zoom=findTexture("ZoomIn32.tga")
                     assert(zoom.drawLayer=="OVERLAY" and P.mapButtons[1].allPointsTarget==zoom)
@@ -4735,7 +4753,8 @@ do
     local d=base.scrollChildren[16].diagnostics
     assert(base.selectedTab==16 and d.cbOnlyDFUI:GetParent()==d.toolbarFrame)
     assert(d.detailFrame.x+d.detailFrame.w<=820 and d.MAX_ROWS_VISIBLE==10)
-    assert(d.detailEdit.fontSize>=11 and d.clear.text.flags=="" and d.cbOnlyDFUI.label.fontSize>=11)
+    assert(d.detailEdit.fontSize==math.max(11,DFUI.tools.ScaledSize(DFUI.Typography.style.input.size)))
+    assert(d.clear.text.flags=="" and d.cbOnlyDFUI.label.fontSize>=11)
     DFUI.errors.prefs.onlyDFUI=false
     DFUI.errors.list={}
     for i=1,50 do

@@ -64,14 +64,27 @@ local function setupInbox(bg)
     -- 1.12 每封至多一件，钱和物品分别领取。倒序扫描，等上一笔实际变化才继续。
     local worker = CreateFrame("Frame", nil, InboxFrame)
     worker:RegisterEvent("MAIL_FAILED")
+    worker:RegisterEvent("MAIL_SHOW")
     worker:RegisterEvent("MAIL_CLOSED")
     worker:RegisterEvent("MAIL_INBOX_UPDATE")
     worker:RegisterEvent("UPDATE_PENDING_MAIL")
     local button, index, pending, nextTime, single
     -- 1.12 在查询冷却期内会在 CheckInbox 返回前同步重放缓存，空缓存不能否定新信通知。
-    local checkingInbox, lastClaimDeadline
+    local checkingInbox, lastClaim, confirmedEmpty, newerNotice
     hooksecurefunc("CheckInbox", function() checkingInbox=true end)
     hooksecurefunc("CheckInbox", function() checkingInbox=nil end, true)
+    -- 原生读信会让客户端在关窗时重新查询未读状态。只在「全部打开」最后一笔
+    -- 已到账、原信仍可核对时触发一次，不对失败、替换、新到或未领取的信调用。
+    local function recheckOnClose(p)
+        if p~=pending or p.rechecked or single or not index or not MailFrame:IsVisible()
+            or not GetInboxText or not HasNewMail or not HasNewMail() then return end
+        local _,_,sender,subject,money,cod,_,item,read,_,_,_,gm=GetInboxHeaderInfo(1)
+        if read or gm or not sender or not subject or sender~=p.sender or subject~=p.subject or (cod or 0)>0
+            or (money or 0)>0 or (item and item~=0) then return end
+        p.rechecked=true
+        local ok,err=pcall(GetInboxText,1)
+        if not ok then DFUI:ReportError("Mail/Unread",err) end
+    end
     local function attachment(i,item)
         if not item or item==0 then return end
         local name,texture,count=GetInboxItem(i)
@@ -206,8 +219,8 @@ local function setupInbox(bg)
                 if similar then
                     pending.needsReceipt=matchesAttachment(prev,pending.name,pending.tex,pending.n,pending.link)
                 end
-                -- 最后一封可能在关窗后才从列表移除。后续新信通知使这次记录失效。
-                lastClaimDeadline=count==1 and pending.deadline or nil
+                -- 倒序领到第 1 封时，先前的空信可能尚未移除，不能用总封数判断。
+                lastClaim=index==1 and not newerNotice and pending or nil
                 if cash then TakeInboxMoney(index) else TakeInboxItem(index) end
                 return
             end
@@ -277,17 +290,34 @@ local function setupInbox(bg)
         pending.failed=true
     end
     worker:SetScript("OnEvent", function()
+        if event == "MAIL_SHOW" then
+            lastClaim,confirmedEmpty,newerNotice=nil,nil,nil
+            return
+        end
         if event == "MAIL_CLOSED" then return stop(nil,true) end
         if event == "MAIL_FAILED" then return guarded(noteFailure) end
-        if event == "UPDATE_PENDING_MAIL" then lastClaimDeadline=nil; return end
+        if event == "UPDATE_PENDING_MAIL" then
+            -- 通知可能先于新信列表到达。旧信的延迟删除不能覆盖这次通知。
+            if lastClaim or confirmedEmpty or index or newerNotice then
+                newerNotice=not HasNewMail or HasNewMail()
+            end
+            lastClaim=nil
+            return
+        end
         if event == "MAIL_INBOX_UPDATE" and not checkingInbox then
             local count=GetInboxNumItems()
             if pending and pending.needsReceipt and count==pending.count then guarded(observeClaim) end
-            if count==0 and MiniMapMailFrame and (MailFrame:IsVisible()
-                or (lastClaimDeadline and GetTime()<=lastClaimDeadline)) then
-                MiniMapMailFrame:Hide()
+            if lastClaim and (GetTime()>lastClaim.deadline or count>lastClaim.count) then lastClaim=nil end
+            if confirmedEmpty and count>0 then newerNotice=nil end
+            confirmedEmpty=count==0
+            if confirmedEmpty then
+                if not newerNotice and MiniMapMailFrame and (MailFrame:IsVisible() or lastClaim) then
+                    MiniMapMailFrame:Hide()
+                end
+                lastClaim=nil
+            elseif count==1 and lastClaim then
+                recheckOnClose(lastClaim)
             end
-            if count~=1 then lastClaimDeadline=nil end
         end
     end)
     return inset

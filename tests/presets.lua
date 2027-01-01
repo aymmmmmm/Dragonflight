@@ -113,6 +113,32 @@ assert(justPlates.selection.classHints==nil)
 assert(justPlates.fields.width and not justPlates.meter and not justPlates.profile.Raid)
 assert(K:Import(DFUI:SerializeProfile("Default")))
 do
+    local names="真言术：韧|恢复"
+    local profile={Auras={watchNames=names}}
+    local s=assert(K:Export(nil,{profile=profile,plate={},meter={}}))
+    assert(not string.find(s,"|") and assert(K:Import(s)).profile.Auras.watchNames==names)
+    local bad,err=K:Import(s..s)
+    assert(not bad and err==K.L("分享码重复，请清空后只粘贴一次"))
+    local raw=DFUI:PackPreset(profile,{note="a|b%7C\n"})
+    local p,extension=DFUI:UnpackPreset(raw)
+    assert(not string.find(raw,"[|%c]") and p.Auras.watchNames==names and extension.note=="a|b%7C\n")
+    -- The outer checksum must pass before slicing the byte-counted extension.
+    local function wrap(inner,section)
+        local body=string.len(section).."~"..section..inner
+        local n=0
+        for i=1,string.len(body) do n=n+string.byte(body,i) end
+        return "DFUI2#"..math.mod(n,65536).."~"..body
+    end
+    local inner='DFUI1#5684~Auras:watchNames="真言术：韧|恢复"'
+    local old=wrap(inner,"{}")
+    local pasted=string.gsub(old,"|","||")
+    assert(assert(K:Import(pasted)).profile.Auras.watchNames==names)
+    local restored,extra=DFUI:UnpackPreset((string.gsub(wrap(inner,'{note="A|B"}'),"|","||")))
+    assert(restored.Auras.watchNames==names and extra.note=="A|B")
+    assert(not K:Import(pasted.."x"))
+    assert(not K:Import(wrap(inner.."x","{}")))
+end
+do
     local imported=K:Options(false)
     imported.scopes.other=true
     imported.code=DFUI:SerializeProfile(nil,{Raid={width=49},Collector={buttonOrder={"foreign"}}})

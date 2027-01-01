@@ -56,6 +56,8 @@ end
 local function resize(bar, left, right, width, height)
     bar:SetWidth(width)
     bar:SetHeight(height)
+    bar.trackWidth,bar.trackHeight=width,height
+    if bar.edgeRatio then DFUI.Motion.tip(bar,bar.edgeRatio,width,height) end
     local half, h, top = art.Layout(width, height)
     left:ClearAllPoints()
     right:ClearAllPoints()
@@ -265,6 +267,8 @@ DFUI:NewMod("Xprep", 1, function()
                 if max == min then max = min + 1 end
                 self.repBar:SetMinMaxValues(min, max)
                 self.repBar:SetValue(value)
+                self.repBar.edgeRatio=(value-min)/(max-min)
+                DFUI.Motion.tip(self.repBar,self.repBar.edgeRatio,self.repBar.trackWidth,self.repBar.trackHeight)
                 if DFUI.Motion then DFUI.Motion.reputation(self.repBar,changed,standing,value,min,max) end
 
                 if standing == 1 then

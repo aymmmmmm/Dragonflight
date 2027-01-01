@@ -157,7 +157,7 @@ DFUI:NewMod("Chat", 1, function()
 
             if ChatFrameMenuButton then
                 ChatFrameMenuButton:SetNormalTexture(menuTexture)
-                ChatFrameMenuButton:SetHighlightTexture(menuTexture)
+                ChatFrameMenuButton:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight","ADD")
                 ChatFrameMenuButton:SetPushedTexture(menuTexture)
                 ChatFrameMenuButton:SetScale(buttonScale)
             end

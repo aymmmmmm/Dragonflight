@@ -127,27 +127,45 @@ function DFUI.PaintMapCap(t,i)
     t:SetVertexColor(.08,.07,.055)
 end
 
--- 只改自己的叠加高光。鼠标离开后，展开的菜单仍保留选中态。
-function DFUI.MapButtonFeedback(button, layer)
+-- 14963 的圆心位于填充后 512 方图的中心。460 方窗使金边贴合 62/64 地形遮罩。
+function DFUI.PaintMapRim(t,square)
+    local path=DFUI:GetInfoOrCons("tex").."minimap\\"
+    local original=not square and DFUI.HUDTextureReady(path.."MinimapRound.tga")
+    t:SetTexture(path..(square and "map_dragonflight_square2.tga" or original and "MinimapRound.tga" or "uiminimapborder.tga"))
+    local inset=original and 26/512 or 0
+    t:SetTexCoord(inset,1-inset,inset,1-inset)
+end
+
+-- 鼠标离开后，展开的菜单仍保留选中态。
+local function mapButtonState(button, draw)
     local hook=DFUI.env.HookScript
-    local shine=button:CreateTexture(nil,layer or "ARTWORK")
-    shine:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-    shine:SetAllPoints(button)
-    shine:SetBlendMode("ADD")
-    shine:Hide()
     local over,down,open
-    local function paint()
-        if over or open then
-            shine:SetAlpha(down and .55 or open and .4 or .28)
-            shine:Show()
-        else shine:Hide() end
-    end
+    local function paint() draw(over,down,open) end
     hook(button,"OnEnter",function() over=true paint() end)
     hook(button,"OnLeave",function() over,down=false,false paint() end)
     hook(button,"OnHide",function() over,down,open=false,false,false paint() end)
     hook(button,"OnMouseDown",function() down=true paint() end)
     hook(button,"OnMouseUp",function() down=false paint() end)
-    return function(active) open=active paint() end
+    return function(active) open=active paint() end, paint
+end
+
+local function mapButtonGlow(button,layer)
+    local shine=button:CreateTexture(nil,layer or "ARTWORK")
+    shine:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+    shine:SetAllPoints(button)
+    shine:SetBlendMode("ADD")
+    shine:Hide()
+    return function(over,down,open)
+        if over or open then
+            shine:SetAlpha(down and .55 or open and .4 or .28)
+            shine:Show()
+        else shine:Hide() end
+    end
+end
+
+function DFUI.MapButtonFeedback(button,layer)
+    local select=mapButtonState(button,mapButtonGlow(button,layer))
+    return select
 end
 
 -- 原生 Minimap 继续播放声音和显示光圈。这里只读队伍成员的身份。
@@ -242,6 +260,7 @@ local function makeSignal()
     f.label=label
     local finish
     local function clear()
+        if DFUI.Motion then DFUI.Motion.stop(f,"ping") end
         f:SetScript("OnUpdate",nil)
         f:Hide()
     end
@@ -272,6 +291,7 @@ local function makeSignal()
         finish=GetTime()+3
         f:SetAlpha(1)
         f:Show()
+        if DFUI.Motion then DFUI.Motion.mapPing(f,Minimap,arg2,arg3) end
         f:SetScript("OnUpdate",fade)
     end)
     DFUI.env.HookScript(Minimap,"OnHide",clear)
@@ -459,7 +479,7 @@ DFUI:NewMod("Map", 1, function()
 
         function Setup:Minimap()
             self.minimapBorder = Minimap:CreateTexture("MinimapBorder", "OVERLAY")
-            self.minimapBorder:SetTexture(self.texpath .. "uiminimapborder.tga")
+            DFUI.PaintMapRim(self.minimapBorder, DFUI:GetTempDB("Map", "mapSquare"))
 
             self.caps = {}
             for i=1,4 do
@@ -634,9 +654,13 @@ DFUI:NewMod("Map", 1, function()
             MinimapZoomOut:SetPushedTexture(self.texpath.. "ZoomOut32-push.tga")
         end
 
-        function Setup:Mail()
+        function DFUI:AnchorMapMail()
             MiniMapMailFrame:ClearAllPoints()
             MiniMapMailFrame:SetPoint("TOPLEFT", self.topPanel, "BOTTOMLEFT", -2, -1)
+        end
+
+        function Setup:Mail()
+            DFUI:AnchorMapMail()
             MiniMapMailIcon:SetTexture(self.texpath .. "mail.tga")
             MiniMapMailIcon:SetWidth(32)
             MiniMapMailIcon:SetHeight(32)
@@ -674,7 +698,7 @@ DFUI:NewMod("Map", 1, function()
             end
             tracker:SetPoint("RIGHT", self.topPanel, "LEFT", 1 + trackerInset, -4)
             tracker:SetScript("OnShow", function() self:PositionZoneText() end)
-            tracker:SetScript("OnHide", function() self:PositionZoneText() end)
+            HookScript(tracker, "OnHide", function() self:PositionZoneText() end)
         end
 
         function Setup:PositionZoneText(clock)
@@ -1132,7 +1156,7 @@ DFUI:NewMod("Map", 1, function()
             Setup.minimapShadow:SetPoint("TOPLEFT", Minimap, "TOPLEFT", -offset, offset)
             Setup.minimapShadow:SetPoint("BOTTOMRIGHT", Minimap, "BOTTOMRIGHT", offset, -offset)
 
-            -- 方、圆边框都是 512 方图，顶部金箭头约 88 × 44 像素。
+            -- 补片和收放热区沿用 512 单位的边框坐标。
             local pixel = (value + 2 * offset) / 512
             positionCaps(DFUI:GetTempDB("Map", "mapSquare"), pixel)
             MinimapToggleButton:ClearAllPoints()
@@ -1227,12 +1251,11 @@ DFUI:NewMod("Map", 1, function()
         callbacks.mapSquare = function(value)
             local size = DFUI:GetTempDB("Map", "mapSize")
             positionCaps(value, (size + 2 * CalculateTexOffset(size)) / 512)
+            DFUI.PaintMapRim(Setup.minimapBorder, value)
             if value then
-                Setup.minimapBorder:SetTexture(Setup.texpath.. "map_dragonflight_square2.tga")
                 Setup.minimapShadow:SetTexture(Setup.texpath.. "map_dragonflight_square_shadow.tga")
                 Minimap:SetMaskTexture("Interface\\BUTTONS\\WHITE8X8")
             else
-                Setup.minimapBorder:SetTexture(Setup.texpath.. "uiminimapborder.tga")
                 Setup.minimapShadow:SetTexture(Setup.texpath.. "uiminimapshadow.tga")
                 Minimap:SetMaskTexture("Textures\\MinimapMask")
             end
@@ -1275,7 +1298,26 @@ DFUI:NewMod("Map", 1, function()
     tracker:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     tracker:Hide()
 
-    -- 沿用动作条的方框与金色高亮，暗底填满图标和金属边之间的缝隙。
+    -- 10.1 Minimap.xml 的 17×17 底板和 13×14 望远镜，保留原有 30×30 热区。
+    local trackingArt = DFUI:GetInfoOrCons("tex").."minimap\\tracking.tga"
+    local binoculars = DFUI.HUDTextureReady(trackingArt)
+    local plate = tracker:CreateTexture(nil, "BACKGROUND")
+    if binoculars then
+        plate:SetTexture(trackingArt)
+        plate:SetTexCoord(1/128,40/128,1/64,39/64)
+    else
+        plate:SetTexture(0.055,0.045,0.03,0.8)
+    end
+    plate:SetWidth(17)
+    plate:SetHeight(17)
+    plate:SetPoint("CENTER", tracker, "CENTER", 0, 0)
+    local lens = tracker:CreateTexture(nil, "ARTWORK")
+    lens:SetTexture(binoculars and trackingArt or "Interface\\WorldMap\\WorldMap-MagnifyingGlass")
+    lens:SetWidth(13)
+    lens:SetHeight(14)
+    lens:SetPoint("CENTER", plate, "CENTER", 0, 0)
+
+    -- 有追踪效果时仍显示当前技能，以便识别采集、职业和临时追踪。
     local actionTex = DFUI:GetInfoOrCons("tex").."actionbars\\"
     local backing = tracker:CreateTexture(nil, "BACKGROUND")
     backing:SetTexture(0.055, 0.045, 0.03, 1)
@@ -1289,16 +1331,44 @@ DFUI:NewMod("Map", 1, function()
     local border = tracker:CreateTexture(nil, "OVERLAY")
     border:SetTexture(actionTex .. "border.blp")
     border:SetAllPoints(tracker)
-    local lens = tracker:CreateTexture(nil, "ARTWORK")
-    lens:SetTexture("Interface\\WorldMap\\WorldMap-MagnifyingGlass")
-    lens:SetWidth(trackerSize)
-    lens:SetHeight(trackerSize)
-    lens:SetPoint("CENTER", icon, "CENTER", 1, -1)
+    border:SetVertexColor(1, 0.86, 0.6)
     local highlight = tracker:CreateTexture(nil, "HIGHLIGHT")
     highlight:SetTexture(actionTex .. "uiactionbariconframehighlight.tga")
     highlight:SetAllPoints(tracker)
     highlight:SetBlendMode("ADD")
-    highlight:SetAlpha(0.6)
+    local displayed, repaint
+    local glow = mapButtonGlow(tracker)
+    local function drawTracking(over, down, open)
+        if displayed then
+            glow(over, down, open)
+        elseif not binoculars then
+            lens:SetAlpha((down or open) and .65 or over and 1 or .85)
+        elseif down or open then
+            lens:SetTexCoord(43/128,75/128,32/64,62/64)
+        elseif over then
+            lens:SetTexCoord(77/128,107/128,1/64,29/64)
+        else
+            lens:SetTexCoord(43/128,73/128,1/64,29/64)
+        end
+    end
+
+    local function setTrackingIcon(image)
+        local previous = displayed
+        displayed = image
+        if image then
+            icon:SetTexture(image)
+            if previous then return end
+            plate:Hide() lens:Hide()
+            backing:Show() icon:Show() border:Show()
+            highlight:SetAlpha(0.6)
+        else
+            backing:Hide() icon:Hide() border:Hide()
+            highlight:SetAlpha(0)
+            glow(false)
+            plate:Show() lens:Show()
+        end
+        repaint()
+    end
 
     local menu = CreateFrame("Frame", "DFUI_TrackBtnMenu", UIParent, "UIDropDownMenuTemplate")
     local spells, byIcon = {}, {}
@@ -1398,7 +1468,6 @@ DFUI:NewMod("Map", 1, function()
         GameTooltip:Show()
     end
 
-    local displayed
     local function RefreshTracking(rescan)
         local active, texture = CurrentTracking()
         if table.getn(spells) == 0 and not texture then
@@ -1406,21 +1475,9 @@ DFUI:NewMod("Map", 1, function()
             tracker:Hide()
             return
         end
-        local image = active and active.texture or texture or "Interface\\Buttons\\WHITE8X8"
+        local image = active and active.texture or texture
         local changed = image ~= displayed
-        if changed then
-            displayed = image
-            icon:SetTexture(image)
-            if texture then
-                icon:SetVertexColor(1, 1, 1)
-                border:SetVertexColor(1, 0.86, 0.6)
-                lens:Hide()
-            else
-                icon:SetVertexColor(0.09, 0.075, 0.055)
-                border:SetVertexColor(0.79, 0.73, 0.62)
-                lens:Show()
-            end
-        end
+        if changed then setTrackingIcon(image) end
         if (changed or rescan) and GameTooltip:IsOwned(tracker) then ShowTrackingTip() end
         if not tracker:IsShown() then tracker:Show() end
     end
@@ -1546,7 +1603,9 @@ DFUI:NewMod("Map", 1, function()
         if tracker:IsShown() then ShowTrackingTip() end
     end)
     tracker:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    local showMenuState = DFUI.MapButtonFeedback(tracker)
+    local showMenuState
+    showMenuState, repaint = mapButtonState(tracker, drawTracking)
+    setTrackingIcon(nil)
     if DropDownList1 then
         HookScript(DropDownList1, "OnShow", function()
             showMenuState(UIDROPDOWNMENU_OPEN_MENU == menu:GetName())

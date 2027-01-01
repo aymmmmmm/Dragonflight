@@ -134,8 +134,13 @@ function P:BagButtons(d,w,top,scale)
         tint(t,d.bagColor,d.bagDarkMode)
         t:SetAlpha(d.bagAlpha)
     end
-    tile(w-b,top,b,b,money.."bigbag.blp"):SetAlpha(d.bagAlpha)
-    decorate(tile(w-b,top,b,b,money.."bagslotCutout.blp","OVERLAY"))
+    local main=tile(w-b,top,b,b,money.."bagslots2x.blp")
+    bag.Main(main)
+    main:SetAlpha(d.bagAlpha)
+    local color=d.bagColor
+    if d.bagDarkMode>0 or color[1]~=1 or color[2]~=1 or color[3]~=1 then
+        decorate(tile(w-b,top,b,b,money.."bagslotCutout.blp","OVERLAY"))
+    end
     -- Small buttons stay at scale 1 when only the main backpack is resized.
     local function slotLayer(cx,y,layer)
         local size=bag.slotSize*scale
@@ -234,6 +239,10 @@ local function rollSample(v,y,bound,ratio,qualityTimer)
     fill:SetTexCoord(0,ratio,0,1)
     if qualityTimer then fill:SetVertexColor(r,g,b,.8)
     else fill:SetVertexColor(.8,.8,.8,.8) end
+    if ratio>0 and ratio<1 then
+        local cap=math.min(4,190*ratio)
+        tile(3+190*ratio-cap,y-57,cap,8,DFUI.Motion.edges.."tip.tga","BORDER")
+    end
     a.Background(tile(0,y,277,67,nil,"ARTWORK"))
     a.Border(tile(-4.5,y+4.5,286,76,nil,"OVERLAY"),r,g,b)
     tile(10,y-13,34,34,"Interface\\Icons\\"..v[1])
@@ -268,7 +277,7 @@ function P:Loot(mode)
         local c={DFUI.ItemInfo:Color(v[3])}
         local y=-36-(i-1)*53
         if d.quality_glow and v[3]>=d.glow_threshold then
-            box(8,y,242,49,c[1],c[2],c[3],art.lootAlpha,"BORDER")
+            tile(8,y,242,49,DFUI.Motion.rowPath(),"BORDER"):SetVertexColor(c[1],c[2],c[3],art.lootAlpha)
         end
         item(v[1],14,y-5,36,nil,d.quality_border and v[3] or nil)
         label(v[2],65,y-(d.show_item_type and 5 or 15),146,c)
@@ -280,10 +289,11 @@ end
 
 -- Sample data only. No inventory scans or calls into live tooltip hooks.
 local tips={
-    {"INV_Jewelry_Ring_15","紫晶戒指",4,18395,"装备后绑定","手指    +12 智力    +8 耐力",1,0,"1 金 24 银"},
-    {"INV_Misc_Herb_10","银叶草",1,765,"制作材料","一种常见的草药。",12,24,"10 铜",20},
-    {"INV_Potion_51","强效治疗药水",1,1710,"消耗品","使用后恢复生命值。",5,3,"1 银 25 铜",5},
+    {"INV_Jewelry_Ring_15","紫晶戒指",4,18395,"装备后绑定","手指    +12 智力    +8 耐力",1,0,{1,24,0}},
+    {"INV_Misc_Herb_10","银叶草",1,765,"制作材料","一种常见的草药。",12,24,{0,0,10},20},
+    {"INV_Potion_51","强效治疗药水",1,1710,"消耗品","使用后恢复生命值。",5,3,{0,1,25},5},
 }
+local tipGray,tipGold={.72,.72,.72},{1,.82,0}
 local function selectMode(mode)
     P:Select(P.kind,mode)
     return true
@@ -305,26 +315,41 @@ function P:Tips(mode)
         self:Hit(tex,i,selectMode)
     end
     local lines={}
-    local function add(title,value,color)
-        table.insert(lines,{title,value,color})
+    local function add(title,value)
+        table.insert(lines,{title,value})
     end
+    local level=d.enabled and d.itemDetails and mode==1
     if d.enabled and d.itemDetails then
-        add("物品 ID",v[4],blue)
         if v[10] then add("堆叠上限",v[10])
-        else add("装备等级",63,epic) add("附魔","+4 智力",green) end
+        else add("附魔","+4 智力") end
+        add("物品 ID",v[4])
     end
-    if d.enabled and mode==2 and d.professionDetails then add("材料用途","炼金术",blue) end
-    if d.enabled and d.stockDetails then add("库存合计","背包 "..v[7].."    银行 "..v[8],blue) end
-    if d.enabled and d.vendorPrice then add("单件售价",v[9],gold) end
-    frame(0,-56,270,94+table.getn(lines)*24)
+    if d.enabled and mode==2 and d.professionDetails then add("材料用途","炼金术") end
+    if d.enabled and d.stockDetails then add("库存合计",v[7]+v[8]) end
+    if d.enabled and d.vendorPrice then add("商人收购价",v[9]) end
+    local offset=level and 21 or 0
+    frame(0,-56,270,90+offset+table.getn(lines)*21)
     label(v[2],15,-68,240,mode==1 and epic or nil,nil,16)
-    label(v[5],15,-96,240)
-    label(v[6],15,-117,240,green)
-    if lines[1] then box(15,-143,240,1,.42,.36,.26) end
+    if level then label("物品等级 63",15,-92,240,tipGold) end
+    label(v[5],15,-92-offset,240)
+    label(v[6],15,-113-offset,240)
     for i,row in ipairs(lines) do
-        local y=-151-(i-1)*24
-        label(row[1],15,y,95,gold)
-        label(tostring(row[2]),112,y,143,row[3],"RIGHT")
+        local y=-134-offset-(i-1)*21
+        label(row[1],15,y,130,tipGray)
+        if type(row[2])=="table" then
+            local x=242
+            for j=3,1,-1 do
+                local amount=row[2][j]
+                if amount>0 then
+                    local coin=({"gold","silver","copper"})[j]
+                    tile(x,y-2,13,13,DFUI.Inventory.art..coin..".tga")
+                    label(amount,x-27,y,26,nil,"RIGHT")
+                    x=x-40
+                end
+            end
+        else
+            label(row[2],147,y,108,nil,"RIGHT")
+        end
     end
     return d.enabled and "点击图标切换物品" or "物品增强已关闭"
 end
@@ -350,7 +375,9 @@ local function ringComparison()
         if worn then
             tile(x+49,y-28,98,21,DFUI.ItemCompare.texture)
             label("已装备 · 戒指 "..(i-1),x+49,y-29,98,gold,"CENTER",11)
-        else label("待装备",x+53,y-30,78,muted,nil,12) end
+        elseif DFUI.tempDB.Items.enabled and DFUI.tempDB.Items.itemDetails then
+            label("物品等级 63",x+53,y-30,w-58,tipGold,nil,12)
+        end
         local top=wide and 12 or 55
         label("+"..int.." 智力",x+10,y-top,w-20,nil,wide and "RIGHT" or "LEFT")
         label("+"..sta.." 耐力",x+10,y-top-19,w-20,nil,wide and "RIGHT" or "LEFT")
@@ -358,8 +385,8 @@ local function ringComparison()
             local line=y-(wide and 57 or 100)
             box(x+10,line,w-20,1,.45,.36,.21)
             if not worn then
-                label("手指",x+10,line-8,w-20,gold)
-                label("物品等级 63",x+10,line-8,w-20,gold,"RIGHT")
+                label("手指",x+10,line-8,w-20)
+                label("待装备",x+10,line-8,w-20,muted,"RIGHT")
             else
                 label("替换戒指 "..(i-1).." 后",x+10,line-6,w-20,gold,nil,12)
                 local rows=DFUI.ItemCompare:Delta({values={int=rings[1][3],sta=rings[1][4]}},{values={int=int,sta=sta}})
@@ -507,7 +534,9 @@ function P:Map(mode)
         return tile(-r-edge,r+edge,w+edge*2,w+edge*2,mapRoot..file..".tga",layer)
     end
     if d.mapShadow then rim(d.mapSquare and "map_dragonflight_square_shadow" or "uiminimapshadow","BORDER"):SetAlpha(d.alphaShadow) end
-    tint(rim(d.mapSquare and "map_dragonflight_square2" or "uiminimapborder","ARTWORK"),d.mapColor,d.mapDarkMode)
+    local frame=tile(-r-edge,r+edge,w+edge*2,w+edge*2,nil,"ARTWORK")
+    DFUI.PaintMapRim(frame,d.mapSquare)
+    tint(frame,d.mapColor,d.mapDarkMode)
     if d.playerArrow then
         tile(-16,16,32,32,mapRoot.."MinimapArrow.blp","OVERLAY")
     else
@@ -651,6 +680,7 @@ function P:Xprep(mode)
     bg:SetVertexColor(.1,.1,.1,d.bgAlpha*a)
     local fill=tile(x,y,w*val/max,h,art.fill,"BORDER")
     fill:SetVertexColor(.14,.67,.43,a)
+    tile(x+w*val/max-h*.5,y,h*.5,h,DFUI.Motion.edges.."tip.tga","ARTWORK"):SetAlpha(a)
     for i=1,2 do
         local t=tile(i==1 and -half or 0,y+top,half,eh,art.edge,"OVERLAY")
         art.Border(t,i==2)
@@ -712,6 +742,7 @@ function P:Chat(mode)
     local d=(self.profile or DFUI.tempDB).Chat
     local channel=channels[mode]
     local modern=d.dockStyle and d.showButtons and not d.blizzardButtons
+    local lineStep=d.dockStyle and 20 or 18
     local start=modern and 32 or 11
     local width=modern and 269 or (d.showButtons and 279 or 304)
     local size=d.largeChat and 14 or 12
@@ -737,7 +768,7 @@ function P:Chat(mode)
         row.linkWidth=link and measure(link) or 0
         if self.inspector and link then row.linkWidth=row.linkWidth*1.1+4 end
         row.wrap=measure(row.line)+(link and row.linkWidth+7 or 0)>width
-        height=height+23+(row.wrap and 18 or 0)
+        height=height+23+(row.wrap and lineStep or 0)
         rows[i]=row
     end
     local bottom=-height-48
@@ -753,7 +784,7 @@ function P:Chat(mode)
         if row.wrap then
             text(row.prefix,start,y,width,19,size,nil,"LEFT",flags):SetAlpha(alpha)
             line=row.body
-            y=y-18
+            y=y-lineStep
         end
         -- Reserve a separate hit area for the link even when a localized
         -- message wraps to a second line and still exceeds the available width.
@@ -776,16 +807,21 @@ function P:Chat(mode)
     if modern then
         local dock=D.root.."chat\\dock.tga"
         local sb=D.root.."interface\\buttons\\minimal-sb-"
-        box(3,-34,25,-bottom-32,.01,.01,.01,.5)
-        tile(4,-37,23,23,dock):SetTexCoord(207/256,234/256,2/128,28/128)
-        local sound=tile(8,-41,15,15,dock,"OVERLAY")
+        for i=0,(d.copyButton and 2 or 1) do
+            tile(4,-36-i*27,24,24,dock):SetTexCoord(207/256,234/256,2/128,28/128)
+        end
+        local sound=tile(7.5,-39.5,17,17,dock,"OVERLAY")
         sound:SetTexCoord(174/256,203/256,2/128,31/128)
         tint(sound,d.chatColor,d.chatDarkMode)
-        tint(tile(4,-62,23,23,D.root.."chat\\chat_menu.tga"),d.chatColor,d.chatDarkMode)
+        tint(tile(7,-63,24,24,D.root.."chat\\chat_menu.tga","OVERLAY"),d.chatColor,d.chatDarkMode)
+        if d.copyButton then
+            tint(tile(6.5,-92.5,19,19,DFUI.ChatDock.copyIcon,"OVERLAY"),d.chatColor,d.chatDarkMode)
+        end
         tile(305,-38,17,11,sb.."arrow-up.tga")
-        tile(305,bottom+17,17,11,sb.."arrow-down.tga")
-        box(310,-51,7,-bottom-70,.02,.02,.02,.8)
-        tile(309,bottom+60,9,38,sb.."thumb.tga","OVERLAY")
+        tile(305,bottom+43,17,11,sb.."arrow-down.tga"):SetAlpha(.6)
+        box(310,-51,7,-bottom-96,.02,.02,.02,.8)
+        tile(309,bottom+83,9,38,sb.."thumb.tga","OVERLAY")
+        tile(306,bottom+16,16,16,DFUI.ChatDock.gripArt.."up.tga")
     elseif d.showButtons then
         for i,v in ipairs(chatButtons) do
             local path=d.blizzardButtons and "Interface\\ChatFrame\\UI-ChatIcon-"..v[2].."-Up" or D.root.."chat\\chat_"..v[1]..".tga"
@@ -890,7 +926,9 @@ function P:Assist(mode)
         fill:SetVertexColor(1,.82,0)
         fill:SetTexCoord(0,filled/w,0,1)
         tint(tile(x,y,w,h,art.border),cast.castColor,cast.castDarkMode)
-        tile(x+filled-12.5,y+7.5,25,h+15,art.spark,"OVERLAY"):SetBlendMode("ADD")
+        tile(x+filled-h*.5,y-h*.125,h*.5,h*.75,DFUI.Motion.edges.."tip.tga","ARTWORK")
+        local sw=DFUI.Motion.pipWidth
+        DFUI.Motion.bindPip(tile(x+filled-sw/2,y+h*.125,sw,h*1.25,nil,"OVERLAY"))
         text("1.6 / 2.6 秒",x,y,w,h,DFUI.Typography.number,DFUI.env.GetFontPath(cast.castFont))
     end
     label("自身生命值    "..(peace and "100%" or "92%"),0,-266,294,muted,"CENTER")

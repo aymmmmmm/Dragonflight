@@ -591,7 +591,10 @@ DFUI.InitLootRoll = function()
             if not frame.round then return end
             local left = rolls:TimeLeft(frame.round)
             if left and left <= 0 then rolls:Cancel(frame.rollID) return end
-            if left then this:SetValue(math.min(left, frame.rollTime)) end
+            if left then
+                this:SetValue(math.min(left, frame.rollTime))
+                if frame.rollTime>0 then DFUI.Motion.tip(this,left/frame.rollTime,190,8) end
+            end
             if frame.artRetries and rolls:IsOpen(frame.round) then
                 frame.artElapsed = frame.artElapsed + (arg1 or 0)
                 if frame.artElapsed >= .25 then
@@ -674,6 +677,7 @@ DFUI.InitLootRoll = function()
         frame.rollTime = round.duration or math.max(left or 0,1)
         frame.timer:SetMinMaxValues(0,frame.rollTime)
         frame.timer:SetValue(math.min(left or frame.rollTime,frame.rollTime))
+        DFUI.Motion.tip(frame.timer,frame.rollTime>0 and (left or frame.rollTime)/frame.rollTime,190,8)
         frame.needBtn:Enable()
         frame.greedBtn:Enable()
         frame.passBtn:Enable()
@@ -792,6 +796,7 @@ DFUI.InitLootRoll = function()
         DrawRollItem(rf,"Interface\\Icons\\"..item[1],DFUI.L(item[2]),item[5],item[3],true)
         rf.timer:SetMinMaxValues(0,30)
         rf.timer:SetValue(21)
+        DFUI.Motion.tip(rf.timer,.7,190,8)
         rf.needBtn.count:SetText("2")
         rf.greedBtn.count:SetText("1")
         rf.passBtn.count:SetText("")

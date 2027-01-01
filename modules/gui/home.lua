@@ -9,10 +9,7 @@ DFUI:NewMod("Gui-home", 3, function()
     --=================
     local Base = DFUI.gui.Base
     local Setup = {
-        font = DFUI:GetInfoOrCons("font"),
         PULSE_UPDATE_INTERVAL = 0.005,
-        PULSE_ALPHA_STEP = 0.02,
-        PULSE_MIN_ALPHA = 0.1,
         HOME_FADE_TIME = 0.1,
         HOME_STAY_TIME = 0.3,
         HOME_PAUSE_TIME = 0.01,
@@ -24,17 +21,15 @@ DFUI:NewMod("Gui-home", 3, function()
 
         logoTex = nil,
         logoText = nil,
-        leftLine = nil,
-        rightLine = nil,
         logoStarted = false,
     }
 
     function Setup:Logo()
         local panel = Base.scrollChildren[1]
         local frame = CreateFrame("Frame", nil, panel)
-        frame:SetWidth(150)
-        frame:SetHeight(150)
-        frame:SetPoint("TOP", panel, "TOP", 0, -150)
+        frame:SetWidth(128)
+        frame:SetHeight(128)
+        frame:SetPoint("TOPLEFT", panel, "TOPLEFT", 18, -36)
 
         Setup.logoText = DFUI.tools.CreateFont(frame, 14, Setup.HOME_TEXTS[1], DFUI.Typography.white, "CENTER")
         Setup.logoText:SetPoint("CENTER", frame, "CENTER", 0, 0)
@@ -140,70 +135,8 @@ DFUI:NewMod("Gui-home", 3, function()
         end)
         animationFrame:SetScript("OnUpdate", updateScript)
 
-        panel:EnableMouseWheel(true)
-        panel:SetScript("OnMouseWheel", function() end)
-    end
-
-    function Setup:Lines()
-        if DFUI.activeScripts["GUI LinesAnimation"] then return end
-
-        local panel = Base.scrollChildren[1]
-
-        Setup.leftLine = panel:CreateTexture(nil, "OVERLAY")
-        Setup.leftLine:SetTexture("Interface\\Buttons\\WHITE8x8")
-        Setup.leftLine:SetPoint("TOPLEFT", panel, "TOPLEFT", 50, -225)
-        Setup.leftLine:SetWidth(2)
-        Setup.leftLine:SetHeight(1)
-        Setup.leftLine:SetAlpha(1)
-
-        Setup.rightLine = panel:CreateTexture(nil, "OVERLAY")
-        Setup.rightLine:SetTexture("Interface\\Buttons\\WHITE8x8")
-        Setup.rightLine:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -50, -225)
-        Setup.rightLine:SetWidth(2)
-        Setup.rightLine:SetHeight(1)
-        Setup.rightLine:SetAlpha(1)
-
-        local time = 0
-        local done = false
-        local wasVisible = Base.mainFrame:IsShown() and Base.selectedTab == 1
-        DFUI.activeScripts["GUI LinesAnimation"] = wasVisible
-
-        local script = function()
-            if (this.tick or 0) > GetTime() then return end
-            this.tick = GetTime() + Setup.PULSE_UPDATE_INTERVAL
-
-            local isVisible = Base.mainFrame:IsShown() and Base.selectedTab == 1
-
-            if isVisible ~= wasVisible then
-                DFUI.activeScripts["GUI LinesAnimation"] = isVisible
-                wasVisible = isVisible
-            end
-
-            if not isVisible or done then return end
-
-            time = time + Setup.PULSE_UPDATE_INTERVAL
-            local prog = time / 0.5
-            if prog >= 1 then
-                prog = 1
-                done = true
-                this:SetScript("OnUpdate",nil)
-                DFUI.activeScripts["GUI LinesAnimation"]=false
-            end
-            local width = 2 + prog * 150
-            Setup.leftLine:SetWidth(width)
-            Setup.rightLine:SetWidth(width)
-        end
-
-        local lines=CreateFrame("Frame",nil,panel)
-        lines:SetScript("OnHide",function()
-            wasVisible=false
-            DFUI.activeScripts["GUI LinesAnimation"]=false
-        end)
-        lines:SetScript("OnUpdate", script)
     end
 
     Setup:Logo()
-    Setup:Lines()
-
     DFUI.gui.Home = Setup
 end)

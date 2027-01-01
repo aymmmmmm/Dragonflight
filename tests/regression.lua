@@ -1,4 +1,5 @@
 return function(frames,runModule,log,locale)
+local missingHUD=DFUI_TEST_MISSING_HUD or {}
 -- Drive the actual startup loop with deterministic KiB readings. Keep the
 -- fixture's GC, error handler and modules separate from the rest of the UI.
 do
@@ -61,8 +62,8 @@ do
     assert(table.concat(trace,",")=="largeA,gc,largeB,largeC,gc,largeD,gc")
     -- A third scan immediately before final cleanup used to walk the same
     -- large live heap twice. Never stretch the interval near a native GC.
-    local function bounded(limit,reclaim,expected)
-        heap,trace,boot.modules=40000,{},{}
+    local function bounded(limit,reclaim,expected,initial)
+        heap,trace,boot.modules=initial or 40000,{},{}
         env.gcinfo=function() return heap,limit end
         env.collectgarbage=function()
             table.insert(trace,"gc")
@@ -76,6 +77,8 @@ do
         assert(table.concat(trace,",")==expected,table.concat(trace,","))
     end
     bounded(150000,200,"m1,gc,m2,m3,gc,m4,m5,m6,gc,m7,gc")
+    bounded(310000,200,"m1,gc,m2,m3,m4,gc,m5,m6,m7,gc",110000)
+    bounded(142000,200,"m1,gc,m2,m3,gc,m4,m5,gc,m6,m7,gc",110000)
     bounded(75000,200,"m1,gc,m2,m3,gc,m4,m5,gc,m6,m7,gc")
     bounded(nil,200,"m1,gc,m2,m3,gc,m4,m5,gc,m6,m7,gc")
     bounded(150000,5000,"m1,gc,m2,gc,m3,gc,m4,gc,m5,gc,m6,gc,m7,gc")
@@ -370,7 +373,7 @@ do
     function PlayerFrameTexture:SetTexCoord(...) self.uv=arg end
     -- Observe the real player status layer, including the texture UV changes.
     local create=CreateFrame
-    local effects,seam={}
+    local effects={}
     function CreateFrame(kind,name,parent,template)
         local f=create(kind,name,parent,template)
         if parent==PlayerFrame then
@@ -384,15 +387,25 @@ do
         end
         return f
     end
-    local texture=PlayerFrame.CreateTexture
-    function PlayerFrame:CreateTexture(name,layer)
-        local t=texture(self,name,layer)
-        if layer=="BACKGROUND" then seam=t end
+    function PlayerFrameBackground:SetTexture(path) self.path=path end
+    -- A missed 1.12 texture can return nil while leaving an older texture in place.
+    local createProbe=UIParent.CreateTexture
+    function UIParent:CreateTexture(name,layer)
+        local t=createProbe(self,name,layer)
+        function t:SetTexture(path)
+            if path and type(path)=="string" then
+                local _,_,file=string.find(path,"([^\\]+)$")
+                if missingHUD[file] then self.path="Interface\\TargetingFrame\\UI-TargetingFrame" return end
+            end
+            self.path=path
+        end
+        function t:GetTexture() return self.path end
         return t
     end
     runModule("Player")
     fire(find("Player","UNIT_MAXHEALTH"),"PLAYER_ENTERING_WORLD")
-    CreateFrame,PlayerFrame.CreateTexture=create,texture
+    UIParent.CreateTexture=createProbe
+    CreateFrame=create
     do
         local glow,corner,sword,zzz
         for _,t in ipairs(effects) do
@@ -400,7 +413,7 @@ do
                 if t.w==196 then glow=t elseif t.w==23 then corner=t elseif t.w==16 then sword=t end
             elseif t.tex and type(t.tex[1])=="string" and string.find(t.tex[1],"PlayerRest.tga",1,true) then zzz=t end
         end
-        assert(glow and corner and sword and zzz and seam and seam.w==13 and seam.h==13)
+        assert(glow and corner and sword and zzz)
         assert(corner:IsShown() and not sword:IsShown() and not zzz:IsShown() and not glow:IsShown())
         assert(sword.point[2]==PlayerFrame.portrait and sword.point[4]==10 and sword.point[5]==-13)
         local rest,fight,ev=IsResting,UnitAffectingCombat,event
@@ -454,12 +467,16 @@ do
         IsResting=rest
         log("PASS: 10.1 attack/hate transitions, rest priority, eight frames, pulse timing and idle")
     end
-    assert(PlayerFrameTexture.uv[1]==1 and PlayerFrameTexture.uv[2]==0 and PlayerFrameTexture.uv[4]==1)
+    local fallback=missingHUD["PlayerPortrait.tga"] or missingHUD["PlayerInset.tga"]
+    assert(PlayerFrameTexture.uv[1]==(fallback and 1 or 0) and PlayerFrameTexture.uv[2]==(fallback and 0 or 1))
+    assert(strfind(PlayerFrameTexture.tex[1],fallback and "UI-TargetingFrameDF.blp" or "PlayerPortrait.tga",1,true))
     for _,style in ipairs({"elite","rare","boss","rare-elite","dfui nebula","dfui evolved","standard"}) do
         PlayerFrameTexture.uv=nil
         set("Player","eliteBorder",style)
-        assert(seam:IsShown()==(style=="standard"))
-        assert(PlayerFrameTexture.uv[1]==1 and PlayerFrameTexture.uv[2]==0 and PlayerFrameTexture.uv[4]==1)
+        local standard=style=="standard" and not fallback
+        assert(strfind(PlayerFrameBackground.path,standard and "PlayerInset.tga" or "DF-Background.blp",1,true))
+        assert(PlayerFrame.portrait.w==(standard and 60 or 62))
+        assert(PlayerFrameTexture.uv[1]==(standard and 0 or 1) and PlayerFrameTexture.uv[2]==(standard and 1 or 0) and PlayerFrameTexture.uv[4]==1)
     end
     assert(not PlayerFrameHealthBar:IsShown())
     set("Player","classPortrait",true)
@@ -528,6 +545,7 @@ do
     UnitMana=function() return 520 end
     fire(energy,"UNIT_ENERGY","player") tick(energy)
     assert(energy.max==2 and energy:IsShown())
+    assert(energy.spark:GetWidth()==8 and energy.spark.point[1]=="CENTER" and energy.spark.point[3]=="LEFT")
     set("Player","energyTick",false)
     fire(energy,"UNIT_ENERGY","player")
     assert(not energy:GetScript("OnUpdate") and not energy:IsShown(),"disabled energy spark still visible")
@@ -549,11 +567,13 @@ do
     local zoneGlow,entered=track(CreateFrame()),0
     function MinimapZoneTextButton:CreateTexture() return zoneGlow end
     MinimapZoneTextButton:SetScript("OnEnter",function() entered=entered+1 end)
-    local rimCaps={}
+    local rimCaps,rim={}
     local newTexture=Minimap.CreateTexture
     function Minimap:CreateTexture(name,layer)
         local t=newTexture(self,name,layer)
+        if name=="MinimapBorder" then rim=t end
         function t:SetTexture(path)
+            self.path=path
             if type(path)=="string" and strfind(path,"circleraid",1,true) then
                 assert(layer=="BORDER")
                 table.insert(rimCaps,self)
@@ -580,10 +600,24 @@ do
     function CreateFrame(kind,name,parent,template)
         local f=create(kind,name,parent,template)
         if name=="DFUI_TrackBtn" then
-            f.layers={}
+            f.layers,f.firstLayer={},{}
             function f:CreateTexture(_,layer)
                 local t=track(create())
                 function t:SetAllPoints(target) self.target=target end
+                function t:SetTexCoord(...) self.uv=arg end
+                function t:checkUV(l,r,top,bottom)
+                    if missingHUD["tracking.tga"] then
+                        assert(self:IsShown())
+                        if layer=="ARTWORK" then
+                            assert(strfind(self.tex[1],"WorldMap-MagnifyingGlass",1,true))
+                            assert(self.alpha==(top==32 and .65 or l==77 and 1 or .85))
+                        end
+                        return
+                    end
+                    assert(self:IsShown() and self.uv[1]*128==l and self.uv[2]*128==r
+                        and self.uv[3]*64==top and self.uv[4]*64==bottom)
+                end
+                self.firstLayer[layer]=self.firstLayer[layer] or t
                 self.layers[layer]=t
                 return t
             end
@@ -598,14 +632,18 @@ do
     fire(find("Map","PLAYER_LOGIN"),"PLAYER_LOGIN")
     assert(SLASH_DFUITRACK1=="/track" and type(SlashCmdList.DFUITRACK)=="function")
     local selected=DFUI_TrackBtn.layers.ARTWORK
+    local lens=DFUI_TrackBtn.firstLayer.ARTWORK
+    DFUI_TrackBtn.testList=DropDownList1
     UIDROPDOWNMENU_OPEN_MENU="pfQuestMapDropdown"
     DropDownList1:GetScript("OnShow")()
     assert(not selected:IsShown())
+    lens:checkUV(43,73,1,29)
     UIDROPDOWNMENU_OPEN_MENU="DFUI_TrackBtnMenu"
     DropDownList1:GetScript("OnShow")()
-    assert(selected:IsShown() and selected.alpha==.4)
-    DropDownList1:GetScript("OnHide")()
+    lens:checkUV(43,75,32,62)
     assert(not selected:IsShown())
+    DropDownList1:GetScript("OnHide")()
+    lens:checkUV(43,73,1,29)
     DropDownList1,UIDROPDOWNMENU_OPEN_MENU=list,owner
     mapDriver=find("Map","PLAYER_ENTERING_WORLD")
     do
@@ -756,6 +794,10 @@ do
     local size=db.Map.mapSize
     for _,square in ipairs({true,false}) do
         set("Map","mapSquare",square)
+        local original=not square and not missingHUD["MinimapRound.tga"]
+        local inset=original and 26/512 or 0
+        assert(strfind(rim.path,square and "map_dragonflight_square2.tga" or original and "MinimapRound.tga" or "uiminimapborder.tga",1,true))
+        assert(rim.uv[1]==inset and rim.uv[2]==1-inset and rim.uv[3]==inset and rim.uv[4]==1-inset)
         for _,width in ipairs({140,180,350}) do
             set("Map","mapSize",width)
             local offset=10+(width-140)*16/210
@@ -893,7 +935,11 @@ do
     fire(f,"MINIMAP_PING","raid1")
     fire(f,"MINIMAP_PING","unknown")
     assert(not f:IsShown())
+    local savedX=arg2
+    arg2=.15
     fire(f,"MINIMAP_PING","party1")
+    assert(f.dfEffects.ping.draw and f.dfEffects.ping.data.x==Minimap:GetWidth()*.15)
+    arg2=savedX
     assert(f:IsShown() and strfind(f.label.text,"Aya") and f.label.tint[1]==.11 and f.point[5]>0)
     now=7.7 tick(f)
     assert(f.alpha>0 and f.alpha<1)
@@ -904,6 +950,7 @@ do
     assert(not f:IsShown() and not f:GetScript("OnUpdate"))
     fire(f,"MINIMAP_PING","party1")
     set("Map","showPing",false)
+    assert(not f.dfEffects.ping.draw)
     assert(not f:IsShown() and not f:GetScript("OnUpdate"))
     set("Map","showPing",true)
     UnitName,UnitExists,UnitIsUnit,UnitClass,GetTime=name,exists,unit,class,clock
@@ -917,6 +964,12 @@ do
     assert(not DFUI_FRAMEPOS.DFUI_TrackBtn and b.point[2]==MinimapTopPanel and b.point[3]=="LEFT")
     assert(b.w==30 and b.h==30 and b.point[4]-b.w==-21)
     local icon,border,highlight=b.layers.BORDER,b.layers.OVERLAY,b.layers.HIGHLIGHT
+    local plate,lens=b.firstLayer.BACKGROUND,b.firstLayer.ARTWORK
+    if not missingHUD["tracking.tga"] then
+        assert(plate.tex[1]==lens.tex[1] and strfind(lens.tex[1],"minimap\\tracking.tga",1,true))
+    end
+    assert(plate.w==17 and plate.h==17 and plate.point[2]==b)
+    assert(lens.w==13 and lens.h==14 and lens.point[2]==plate)
     assert(icon.w==22 and icon.h==22)
     assert(border.target==b and strfind(border.tex[1],"actionbars\\border.blp",1,true))
     assert(highlight.target==b and strfind(highlight.tex[1],"uiactionbariconframehighlight.tga",1,true))
@@ -969,7 +1022,18 @@ do
     assert(queries==0 and not b:IsShown())
     tick(mapDriver)
     assert(queries==7 and not mapDriver:GetScript("OnUpdate"))
-    assert(b:IsShown() and strfind(icon.tex[1],"WHITE8X8") and reads==6)
+    assert(b:IsShown() and not icon:IsShown() and reads==6)
+    assert(not b.layers.BACKGROUND:IsShown() and not border:IsShown() and highlight.alpha==0)
+    plate:checkUV(1,40,1,39)
+    lens:checkUV(43,73,1,29)
+    b:GetScript("OnEnter")()
+    lens:checkUV(77,107,1,29)
+    b:GetScript("OnMouseDown")()
+    lens:checkUV(43,75,32,62)
+    b:GetScript("OnMouseUp")()
+    lens:checkUV(77,107,1,29)
+    b:GetScript("OnLeave")()
+    lens:checkUV(43,73,1,29)
     b:GetScript("OnShow")()
     assert(MinimapZoneTextButton.point[4]==b.point[4]+3)
     IsControlKeyDown,IsAltKeyDown=noop,noop
@@ -981,6 +1045,8 @@ do
     active="interface/icons/inv_misc_flower_02.blp"
     fire(b,"MINIMAP_UPDATE_TRACKING")
     assert(strfind(icon.tex[1],icons[1]))
+    assert(not plate:IsShown() and not lens:IsShown() and icon:IsShown())
+    assert(b.layers.BACKGROUND:IsShown() and border:IsShown() and highlight.alpha==.6)
     b:GetScript("OnEnter")()
     assert(strfind(GameTooltip.text,names[1],1,true))
     local glow=b.layers.ARTWORK
@@ -991,6 +1057,13 @@ do
     assert(glow.alpha==.28)
     b:GetScript("OnLeave")()
     assert(not glow:IsShown())
+    local owner=UIDROPDOWNMENU_OPEN_MENU
+    UIDROPDOWNMENU_OPEN_MENU="DFUI_TrackBtnMenu"
+    b.testList:GetScript("OnShow")()
+    assert(glow:IsShown() and glow.alpha==.4)
+    b.testList:GetScript("OnHide")()
+    assert(not glow:IsShown())
+    UIDROPDOWNMENU_OPEN_MENU=owner
     click("LeftButton")
     assert(cast==names[2])
     for i=1,10 do fire(b,"PLAYER_AURAS_CHANGED") end
@@ -1012,6 +1085,10 @@ do
     assert(cast=="cancel" and queries==8 and not mapDriver:GetScript("OnUpdate"))
     active=nil
     fire(b,"PLAYER_AURAS_CHANGED")
+    plate:checkUV(1,40,1,39)
+    lens:checkUV(43,73,1,29)
+    assert(not icon:IsShown() and not border:IsShown() and not glow:IsShown())
+    log("PASS: tracking art, hover, press, menu, skill and restoration")
     click("RightButton")
     assert(rows[4].disabled)
     book={7,8,9,10,11,12,1,5}
@@ -1682,6 +1759,12 @@ do
     set("Map","headerBelow",true)
     DFUI:RestoreFramePositions()
     assert(DFUI_questframe.point[2]==DurabilityFrame and DFUI_TrackBtn.point[2]==UIParent)
+    DFUI_FRAMEPOS.MiniMapMailFrame={point="TOPRIGHT",ox=-327,oy=-77}
+    DFUI:RestoreFramePositions()
+    assert(MiniMapMailFrame.point[2]==UIParent and MiniMapMailFrame.point[4]==-327)
+    DFUI_FRAMEPOS.MiniMapMailFrame=nil
+    DFUI:RestoreFramePositions()
+    assert(MiniMapMailFrame.point[2]==MinimapTopPanel and MiniMapMailFrame.point[4]==-2 and MiniMapMailFrame.point[5]==-1)
     DFUI_FRAMEPOS.DFUI_questframe={point="TOPRIGHT",ox=-410,oy=-260}
     DFUI:RestoreFramePositions()
     assert(DFUI_questframe.point[2]==UIParent and DFUI_questframe.point[4]==-410)
@@ -1878,7 +1961,7 @@ do
     set("Bars","altGryphoon",true)
     assert(strfind(DFUI_LeftGryphon.tex[1],"altWyv"))
     log("PASS: action bar anchor, floating layout and faction decorations")
-    make("MainMenuBarBackpackButton MainMenuBarBackpackButtonNormalTexture CharacterBag0Slot CharacterBag1Slot CharacterBag2Slot CharacterBag3Slot KeyRingButton")
+    make("MainMenuBarBackpackButton MainMenuBarBackpackButtonIconTexture MainMenuBarBackpackButtonNormalTexture CharacterBag0Slot CharacterBag1Slot CharacterBag2Slot CharacterBag3Slot KeyRingButton")
     for i=0,3 do
         make("CharacterBag"..i.."SlotIconTexture")
         _G["CharacterBag"..i.."Slot"].Border=false

@@ -146,7 +146,7 @@ DFUI:NewMod("TargetCast",25,function()
                     bar.icon:SetWidth(i) bar.icon:SetHeight(i)
                     bar.label:SetWidth(w-2) bar.label:SetHeight(math.max(h,v.font or 0))
                     DFUI.Typography.Apply(bar.label,"barValue",nil,nil,v.font or DFUI.Typography.secondary)
-                    if bar.spark then bar.spark:SetHeight(h+8) end
+                    if bar.spark then bar.spark:SetHeight(h*1.25) end
                     local k=DFUI:UIParentToFrameScale(bar)
                     bar:ClearAllPoints()
                     if DFUI_AuraAnchor_Target then

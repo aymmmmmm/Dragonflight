@@ -19,58 +19,52 @@ end
 local function createDialog(grid)
     local work=DFUI.gui.Base and DFUI.gui.Base.workspace
     local perPage=work and 8 or 10
-    local skin=work and work.v2 and not grid and DFUI.gui.SettingsSkin
+    local skin,style=DFUI.gui.SettingsSkin,DFUI.gui.Workspace
+    local width=work and 645 or 730
+    local bottom=94+perPage*30
     local embedded=work and not grid
     local f=embedded and work:CreateSheet("DFUIMigrationDialog")
         or CreateFrame("Frame",grid and "DFUIGridMigrationDialog" or "DFUIMigrationDialog",UIParent)
-    f:SetWidth(730)
-    f:SetHeight(468)
+    f:SetWidth(width)
+    f:SetHeight(bottom+164)
     if not embedded then
-        if UIParent:GetWidth()>100 and UIParent:GetWidth()<760 then f:SetScale(UIParent:GetWidth()/760) end
+        if UIParent:GetWidth()>100 and UIParent:GetWidth()<width+24 then f:SetScale(UIParent:GetWidth()/(width+24)) end
         f:SetPoint("CENTER",UIParent,"CENTER",0,0)
         f:SetFrameStrata("FULLSCREEN_DIALOG")
     end
-    f:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8x8",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",edgeSize=14})
-    f:SetBackdropColor(.045,.055,.075,1)
-    if skin then
-        skin.Inset(f,.11)
-        skin.Divider(f,16,85)
-        skin.Divider(f,16,341)
-        skin.Divider(f,16,412)
-    end
+    skin.Inset(f,.11)
+    for _,y in ipairs({38,88,bottom,bottom+76}) do skin.Divider(f,16,y) end
     f:EnableMouse(true)
     table.insert(UISpecialFrames,f:GetName())
     local function label(x,y,role,txt)
         local t=T.CreateText(f,role,txt,"LEFT")
-        if work then work:Style(t,role) end
+        style:Style(t,role)
         t:SetPoint("TOPLEFT",f,"TOPLEFT",x,-y)
         return t
     end
     local function btn(x,y,w,title,fn)
-        local b=T.CreateButton(f,title,w,skin and 26 or 22,true)
-        if skin then
-            skin.Button(b,title=="应用并重载",true)
-            work:Font(b.text,13,w-10)
-        end
+        local b=T.CreateButton(f,title,w,30,true)
+        skin.Button(b,title=="应用并重载" or title=="另存为新档案",true)
+        style:Font(b.text,13,w-12)
         b:SetPoint("TOPLEFT",f,"TOPLEFT",x,-y)
         b:SetScript("OnClick",fn)
         return b
     end
     local title=T.CreatePanelTitle(f,"",21)
     title:SetWidth(f:GetWidth()-36)
-    local hint=label(18,43,"note","")
+    local hint=label(16,44,"note","")
     -- 表头、内容和按钮共用列起点，字体变化时不靠空格对齐。
-    local x={group=18,name=82,owner=250,source=356,change=468,action=620}
+    local x=work and {group=16,name=82,owner=220,source=307,change=402,action=535}
+        or {group=18,name=82,owner=250,source=356,change=468,action=620}
+    local widths={group=x.name-x.group-6,name=x.owner-x.name-6,owner=x.source-x.owner-6,
+        source=x.change-x.source-6,change=x.action-x.change-6,action=94}
     local function cell(col, y, value, role)
         return label(x[col],y,role or "rowSub",value or "")
     end
     for key,caption in pairs({group="分组", name="功能", owner="执行方", source="来源",
         change="当前值 → 新值", action="操作"}) do
         local header=cell(key,66,caption,"note")
-        if skin then
-            local widths={group=58,name=162,owner=100,source=106,change=146,action=94}
-            work:Font(header,12,widths[key])
-        end
+        style:Font(header,12,widths[key])
     end
     local function swatch(offset, y)
         local t=f:CreateTexture(nil,"ARTWORK")
@@ -89,7 +83,7 @@ local function createDialog(grid)
     end
     local lines={}
     for i=1,perPage do
-        local y=skin and (95+(i-1)*31) or (90+(i-1)*26)
+        local y=96+(i-1)*30
         local line={y=y,group=cell("group",y),name=cell("name",y,nil,"rowMain"),owner=cell("owner",y),
             source=cell("source",y),change=cell("change",y,nil,"rowMain"),
             before=swatch(x.change,y),after=swatch(x.change+88,y)}
@@ -109,7 +103,7 @@ local function createDialog(grid)
             local hit=CreateFrame("Frame",nil,f)
             hit:SetPoint("TOPLEFT",f,"TOPLEFT",left,-y+3)
             hit:SetWidth(right-left)
-            hit:SetHeight(skin and 26 or 22)
+            hit:SetHeight(28)
             hit:EnableMouse(true)
             hit:SetScript("OnEnter",details)
             local function clear()
@@ -122,7 +116,7 @@ local function createDialog(grid)
         line.hits={}
         hover(x.group,x.source)
         hover(x.source,x.action)
-        line.button=btn(x.action,y-3,94,"",function()
+        line.button=btn(x.action,y-5,94,"",function()
             local r=line.row
             if not r or not r.selectable or f.plan.saved then return end
             if r.conflict then
@@ -144,22 +138,33 @@ local function createDialog(grid)
         end)
         lines[i]=line
     end
-    local status=label(18,355,"note","")
-    local page=label(549,355,"note","")
-    f.lines,f.status=lines,status
-    f.prev=btn(461,350,75,"上一页",function() f.page=math.max(1,f.page-1) f:Refresh() end)
-    f.next=btn(621,350,90,"下一页",function() f.page=math.min(f.pages,f.page+1) f:Refresh() end)
-    if skin then
-        f:EnableMouseWheel(true)
-        f:SetScript("OnMouseWheel",function()
-            if not f.plan or work.sheet~=f or work.searching or work.modal:IsShown() then return end
-            local page=math.min(f.pages,math.max(1,f.page+(arg1>0 and -1 or 1)))
-            if page~=f.page then f.page=page f:Refresh() end
-        end)
+    -- 左侧为状态与二次确认保留三行，右侧翻页按钮位置固定。
+    local status=T.CreateText(f,"note","","LEFT")
+    local statusWidth=width-318
+    status:SetPoint("LEFT",f,"TOPLEFT",16,-bottom-38)
+    status:SetWidth(statusWidth)
+    status:SetJustifyH("LEFT")
+    local function message(value)
+        status:SetText(value)
+        local size=math.max(11,math.min(16,T.ScaledSize(13)))
+        status:SetFont(T.GUIFont(),DFUI.Typography.Fit(value,statusWidth,T.GUIFont(),size,"",11),"")
     end
+    local page=T.CreateText(f,"note","","CENTER")
+    page:SetPoint("LEFT",f,"TOPLEFT",width-182,-bottom-38)
+    page:SetWidth(64)
+    page:SetJustifyH("CENTER")
+    f.lines,f.status=lines,status
+    f.prev=btn(width-285,bottom+23,98,"上一页",function() f.page=math.max(1,f.page-1) f:Refresh() end)
+    f.next=btn(width-114,bottom+23,98,"下一页",function() f.page=math.min(f.pages,f.page+1) f:Refresh() end)
+    f:EnableMouseWheel(true)
+    f:SetScript("OnMouseWheel",function()
+        if not f.plan or embedded and (work.sheet~=f or work.searching or work.modal:IsShown()) then return end
+        local page=math.min(f.pages,math.max(1,f.page+(arg1>0 and -1 or 1)))
+        if page~=f.page then f.page=page f:Refresh() end
+    end)
     local function apply(copy)
         if work and not work.SameSnapshot(f.before,DFUI:ProfileSnapshot()) then
-            status:SetText(DFUI.L("设置已变化，请重新预览"))
+            message(DFUI.L("设置已变化，请重新预览"))
             return
         end
         local ok,err=N:Commit(f.plan,copy)
@@ -172,7 +177,7 @@ local function createDialog(grid)
                 plates:Copied(f.plan.plateSource,not f.plan.plateReplace and not copy)
             end
             ReloadUI()
-        else status:SetText(L(err)) end
+        else message(L(err)) end
     end
     local function request(copy)
         if f.plan.grid then return end
@@ -182,31 +187,31 @@ local function createDialog(grid)
             if f.plan==plan then apply(copy) end
         end)
     end
-    f.apply=btn(15,385,132,"应用并重载",function() request(false) end)
-    f.copy=btn(152,385,112,"另存并切换",function() request(true) end)
+    f.apply=btn(16,bottom+83,132,"应用并重载",function() request(false) end)
+    f.copy=btn(154,bottom+83,122,"另存并切换",function() request(true) end)
     local function confirm(key,msg)
         if f.confirm==key then return true end
         f.confirm=key
-        status:SetText("|cffff9933"..L(msg).." · "..L("再点确认").."|r")
+        message("|cffff9933"..L(msg).." · "..L("再点确认").."|r")
     end
-    f.saveGrid=btn(15,385,170,"另存为新档案",function()
+    f.saveGrid=btn(16,bottom+83,180,"另存为新档案",function()
         if not f.plan or not f.plan.grid or f.plan.saved then return end
         if not confirm("grid","另存新档，当前档案不变") then return end
         f.confirm=nil
         local name,err=N:SaveGridCopy(f.plan)
-        if not name then status:SetText(L(err)) return end
+        if not name then message(L(err)) return end
         local base=DFUI.gui.Base
         if base and base.RefreshProfileList then base.RefreshProfileList() end
         f:Refresh()
     end)
-    local restore=btn(270,385,108,"恢复备份",function()
+    local restore=btn(282,bottom+83,116,"恢复备份",function()
         -- 旧版备份没有记录时间，保存的是首次操作之前的设置。
         local at=N.state.backupAt
         local msg="恢复到首次迁移或导入之前的设置（备份时间未记录）并重载"
         if type(at)=="number" then msg=string.format(L("恢复到 %s 迁移或导入之前的设置并重载"),date("%Y-%m-%d %H:%M",at)) end
         if confirm("restore",msg) and N:Restore() then ReloadUI() end
     end)
-    local clean=btn(525,385,100,"清理备份",function()
+    local clean=btn(404,bottom+83,116,"清理备份",function()
         if confirm("clear","删除本档迁移备份") then
             N.state.backup,N.state.backupAt=nil,nil
             N.state.before=nil
@@ -216,10 +221,13 @@ local function createDialog(grid)
     end)
     T.ButtonRole(restore,"danger")
     T.ButtonRole(clean,"danger")
-    f.back=btn(628,385,80,"取消",function()
+    f.back=btn(width-119,bottom+83,103,"取消",function()
         if work and not grid then work:ReturnToProfiles() else f:Hide() end
     end)
-    local foot=label(18,426,"note","")
+    local foot=label(16,bottom+119,"note","")
+    foot:SetWidth(width-32)
+    foot:SetJustifyH("LEFT")
+    f.restore,f.clean,f.foot=restore,clean,foot
     local help=T.HelpButton(f)
     help:SetPoint("LEFT",hint,"RIGHT",4,0)
     function f:Refresh()
@@ -239,9 +247,9 @@ local function createDialog(grid)
             self.apply:Hide() self.copy:Hide()
             if p.saved then
                 self.saveGrid:Hide()
-                status:SetText(L("已另存").." "..p.saved.." · "..L("可在档案页切换。"))
+                message(L("已另存").." "..p.saved.." · "..L("可在档案页切换。"))
             else
-                status:SetText(L("已选").." "..n.." · "..L("原档案保持不变。"))
+                message(L("已选").." "..n.." · "..L("原档案保持不变。"))
                 self.saveGrid:Show()
                 if n>0 then self.saveGrid:Enable() else self.saveGrid:Disable() end
             end
@@ -250,15 +258,16 @@ local function createDialog(grid)
             self.saveGrid:Hide() self.apply:Show() self.copy:Show()
             title:SetText((p.imported and DFUI.L("导入预览") or DFUI.L("迁移与恢复")).."    "..p.name)
             hint:SetText(L("重复点击切换冲突来源。自动操作、宏、右键、历史和布局需确认。"))
-            status:SetText(L("已选").." "..n.." · "..L("应用后需重载界面。"))
+            message(L("已选").." "..n.." · "..L("应用后需重载界面。"))
             foot:SetText(L("未选中的设置保留当前值，缺失项使用默认值。建议另存档案，以免影响共用档案的角色。"))
             help:SetHelp(L("迁移与恢复"),L("点击右侧按钮选择设置。插件冲突时请停用重复插件后重载。悬停查看完整数值。"))
         end
-        if skin then
-            work:Font(hint,13,650)
-            work:Font(foot,13,694)
-            work:Font(status,13,432)
-        end
+        style:Font(title,16,width-36)
+        style:Font(hint,12,width-64)
+        style:Font(self.back.text,13,91)
+        style:Font(page,12,64)
+        local size=math.max(11,math.min(16,T.ScaledSize(12)))
+        foot:SetFont(T.GUIFont(),DFUI.Typography.Fit(foot:GetText(),width-32,T.GUIFont(),size,"",11),"")
         if not p.grid and N.state.backup and not p.imported then restore:Show() clean:Show()
         else restore:Hide() clean:Hide() end
         for i,line in ipairs(lines) do
@@ -271,10 +280,8 @@ local function createDialog(grid)
             line.group:SetText(r and groups[r.group].."|r" or "")
             line.name:SetText(DFUI.TruncateToWidth(r and L(r.label), x.owner-x.name-6, line.name))
             line.owner:SetText(r and (N.external[r.id] and L("因冲突暂停") or "DFUI") or "")
-            if skin then
-                work:Font(line.group,12,x.name-x.group-4)
-                work:Font(line.owner,12,x.source-x.owner-4)
-            end
+            style:Font(line.group,12,widths.group)
+            style:Font(line.owner,12,widths.owner)
             line.source:SetText(DFUI.TruncateToWidth(r and L(r.source), x.change-x.source-6, line.source))
             local before=color(line.before,r and r.current)
             local after=color(line.after,r and r.value)
@@ -282,14 +289,16 @@ local function createDialog(grid)
             if before or after then
                 line.change:SetPoint("TOPLEFT",f,"TOPLEFT",x.change+38,-line.y)
                 line.change:SetText((before and "" or "—").." → "..(after and "" or "—"))
+                style:Font(line.change,13,48)
             else
                 line.change:SetPoint("TOPLEFT",f,"TOPLEFT",x.change,-line.y)
+                style:Font(line.change,13)
                 local change=r and (fmt(r.current,r).." → "..fmt(r.value,r))
                 line.change:SetText(DFUI.TruncateToWidth(change, x.action-x.change-6, line.change))
             end
             if r and r.selectable and not p.saved then
                 line.button.text:SetText(r.chosen and "|cff66ff66"..L("已选中").."|r" or r.confirm and "|cffffd46b"..L("需确认").."|r" or L("未选中"))
-                if skin then work:Font(line.button.text,13,86) end
+                style:Font(line.button.text,13,82)
                 line.button:Show()
             else line.button:Hide() end
         end

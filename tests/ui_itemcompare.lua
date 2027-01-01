@@ -144,11 +144,15 @@ local function show(k)
     g:SetHyperlink(k)
     tick()
 end
+function GetItemLevel(id) return 60+id end
 local x,y,z=g:SetBagItem(0,1)
 assert(x==7 and y==nil and z==9)
 tick()
 assert(a.compareLabel.text:GetText()==DFUI.L("已装备").." · "..DFUI.L("戒指").." 1" and b.compareLabel.text:GetText()==DFUI.L("已装备").." · "..DFUI.L("戒指").." 2")
 assert(a.compareLabel.bg.texture==C.texture and a.lines[1][1]=="星辉指环")
+for i,t in ipairs({g,a,b}) do
+    assert(_G[t:GetName().."TextLeft2"]:GetText()=="|cffffd100"..string.format(DFUI.L("物品等级 %d"),60+i).."|r\n"..INVTYPE_FINGER)
+end
 has(a,string.format(DFUI.L("替换%s 后"),DFUI.L("戒指").." 1"))
 assert(has(a,"+4 智力")[3]>.9 and has(b,"-2 智力")[2]==1)
 has(a,"+2 耐力") has(b,"+3 耐力")

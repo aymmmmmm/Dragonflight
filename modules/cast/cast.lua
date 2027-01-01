@@ -66,12 +66,10 @@ local function newCastBar(sample)
             width            = 200,
             height           = 16,
             bgTexture        = DFUI:GetInfoOrCons("tex").."castbar\\CastingBarBackground.blp",
-            barTexture       = DFUI:GetInfoOrCons("tex").."castbar\\CastingBarStandard3.tga",
+            barTexture       = DFUI.Motion.castBase,
             dropshadow       = DFUI:GetInfoOrCons("tex").."castbar\\CastingBarFrameDropShadow.blp",
-            flashTex         = DFUI:GetInfoOrCons("tex").."castbar\\CastingBarFrameFlash.tga",
+            flashTex         = DFUI.Motion.edges.."CastingBarFrameFlash.tga",
             borderframe      = DFUI:GetInfoOrCons("tex").."castbar\\CastingBarFrame.blp",
-            spark            = "Interface\\CastingBar\\UI-CastingBar-Spark",
-            barColor         = { r = 1, g = 0.82, b = 0 },
             alphaSpeed       = 3.0,
             flashSpeed       = 5.0,
             holdTimeDuration = 1,
@@ -114,12 +112,13 @@ local function newCastBar(sample)
         bar:SetHeight(self.config.height)
         bar:SetWidth(0)
         bar:SetTexture(self.config.barTexture)
-        bar:SetVertexColor(self.config.barColor.r, self.config.barColor.g, self.config.barColor.b)
+        DFUI.Motion.bindCastDetail(bar,f:CreateTexture(nil,"ARTWORK"))
+        DFUI.Motion.castFill(bar,0,0,"cast")
         self.barTexture = bar
 
         f.bar = bar
 
-        local borderFrame = f:CreateTexture(nil, "ARTWORK")
+        local borderFrame = f:CreateTexture(nil, "OVERLAY")
         borderFrame:SetAllPoints(f)
         borderFrame:SetTexture(self.config.borderframe)
         self.borderframe = borderFrame
@@ -134,20 +133,17 @@ local function newCastBar(sample)
         -- spark
         if self.config.animations.useSpark then
             local spark = f:CreateTexture(nil, "OVERLAY")
-            spark:SetHeight(self.config.height + 15)
-            spark:SetWidth(25)
-            spark:SetTexture(self.config.spark)
-            spark:SetBlendMode("ADD")
+            spark:SetHeight(self.config.height*1.25)
+            DFUI.Motion.bindPip(spark)
             spark:Hide()
             self.spark = spark
 
             local spark2 = f:CreateTexture(nil, "OVERLAY")
-            spark2:SetHeight(self.config.height + 15)
-            spark2:SetWidth(25)
-            spark2:SetTexture(self.config.spark)
-            spark2:SetBlendMode("ADD")
+            spark2:SetHeight(self.config.height*1.25)
+            DFUI.Motion.bindPip(spark2)
             spark2:Hide()
             self.spark2 = spark2
+            self.glow={host=f,layers={},preview=sample}
         end
 
         -- flash
@@ -155,7 +151,9 @@ local function newCastBar(sample)
             local flash = f:CreateTexture(nil, "OVERLAY")
             flash:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 5)
             flash:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, -5)
-            flash:SetTexture(self.config.flashTex)
+            if not DFUI.TrySetTexture(flash,self.config.flashTex) then
+                flash:SetTexture(DFUI:GetInfoOrCons("tex").."castbar\\CastingBarFrameFlash.tga")
+            end
             self.flashTex = flash
         end
 
@@ -286,7 +284,7 @@ local function newCastBar(sample)
         self:LayoutText()
     end
 
-    function Setup:UpdateBarVisual(progress)
+    function Setup:UpdateBarVisual(progress,explicitMode)
 
         if progress < 0 then progress = 0 end
         if progress > 1 then progress = 1 end
@@ -295,31 +293,23 @@ local function newCastBar(sample)
         local newWidth = progress * totalWidth
         if newWidth < 0.1 then newWidth = 0.1 end -- putting this to 0 bugs out center mode so keep 0.1
 
-        -- handle fill
-        if self.config.fillDirection == "left" then
-            -- left to right
-            self.barTexture:SetPoint("LEFT", self.frame, "LEFT", 0, 0)
-            self.barTexture:SetWidth(newWidth)
-            self.barTexture:SetTexCoord(0, progress, 0, 1)
-
-        elseif self.config.fillDirection == "right" then
-            -- right to left
-            local xOffset = totalWidth - newWidth
-            self.barTexture:SetPoint("LEFT", self.frame, "LEFT", xOffset, 0)
-            self.barTexture:SetWidth(newWidth)
-            self.barTexture:SetTexCoord(1-progress, 1, 0, 1)
-
-        elseif self.config.fillDirection == "center" then
-            local halfWidth = newWidth / 2
-            local xOffset = (totalWidth / 2) - halfWidth
-            self.barTexture:SetPoint("LEFT", self.frame, "LEFT", xOffset, 0)
-            self.barTexture:SetWidth(newWidth)
-
-            local halfProgress = progress / 2
-            self.barTexture:SetTexCoord(0.5-halfProgress, 0.5+halfProgress, 0, 1)
+        local direction=self.config.fillDirection
+        local left=direction=="center" and (1-progress)/2 or direction=="right" and 1-progress or 0
+        local mode=explicitMode or self.result or self.state.channeling and "channel" or
+            (not sample and DFUI.Motion.craftName and DFUI.Motion.craftName==self.spellName
+            and DFUI.Motion.craftStart==self.state.castStart and "craft" or "cast")
+        -- A delayed server result can leave a cast full for many frames.
+        -- Keep the timer and event state live, including late pushback.
+        if progress==1 and self.fullMode==mode and self.fullWidth==totalWidth
+            and self.fullDirection==direction and self.fullHeight==self.config.height then return end
+        self.fullMode=progress==1 and mode or nil
+        if self.fullMode then
+            self.fullWidth,self.fullDirection,self.fullHeight=totalWidth,direction,self.config.height
         end
-
-        -- update spark position
+        self.barTexture:SetPoint("LEFT",self.frame,"LEFT",totalWidth*left,0)
+        self.barTexture:SetWidth(newWidth)
+        DFUI.Motion.castFill(self.barTexture,left,left+progress,mode)
+        if self.glow then DFUI.Motion.castGlow(self.glow,progress,direction,mode) end
         if self.spark and progress > 0 and progress < 1 then
             if self.config.fillDirection == "left" then
                 local sparkPos = newWidth
@@ -503,8 +493,8 @@ local function newCastBar(sample)
             s.castStart=s.startTime
             s.currentProgress = 0
 
-            self.barTexture:SetVertexColor(c.barColor.r, c.barColor.g, c.barColor.b)
-            self:UpdateBarVisual(0)
+            self.result=nil
+            self:UpdateBarVisual(0,"cast")
 
             self:SetLabel(arg1)
             s.holdTime = 0
@@ -535,8 +525,8 @@ local function newCastBar(sample)
             s.finishAt=nil
             -- complete the bar instantly like blizz
             s.currentProgress = 1
+            self.result="success"
             self:UpdateBarVisual(1)
-            self.barTexture:SetVertexColor(0, 1, 0)
 
             if event == "SPELLCAST_STOP" then
                 s.casting = false
@@ -572,8 +562,8 @@ local function newCastBar(sample)
             self:UpdateIcon(nil)
             if self.frame:IsShown() then
             s.currentProgress = 1
+            self.result="failed"
             self:UpdateBarVisual(1)
-            self.barTexture:SetVertexColor(1, 0, 0)
 
             s.flash = false
             s.flashAlpha = 0
@@ -617,8 +607,8 @@ local function newCastBar(sample)
             s.finishAt=s.endTime
             s.currentProgress = 1 -- channeling starts full
 
-            self.barTexture:SetVertexColor(c.barColor.r, c.barColor.g, c.barColor.b)
-            self:UpdateBarVisual(1)
+            self.result=nil
+            self:UpdateBarVisual(1,"channel")
 
             self:SetLabel(arg2)
             s.holdTime = 0
@@ -640,7 +630,8 @@ local function newCastBar(sample)
             if s.interruptedChannel and arg1>0 and s.mode=="hold" then
                 self:UpdateIcon(s.interruptedChannel)
                 self:SetLabel(s.interruptedChannel)
-                self.barTexture:SetVertexColor(c.barColor.r, c.barColor.g, c.barColor.b)
+                self.result=nil
+                self:UpdateBarVisual(s.currentProgress,"channel")
                 self.frame:SetAlpha(1)
                 s.channeling, s.fadeOut, s.holdTime = true, false, 0
             end
@@ -764,9 +755,10 @@ DFUI:NewMod("Cast", 1, function()
         Setup.config.height = value
         Setup.frame:SetHeight(value)
         Setup.barTexture:SetHeight(value)
-        Setup.spark:SetHeight(value + 15)
-        Setup.spark2:SetHeight(value + 15)
+        Setup.spark:SetHeight(value*1.25)
+        Setup.spark2:SetHeight(value*1.25)
         Setup.dropshadow:SetHeight(value + 9)
+        Setup:UpdateBarVisual(Setup.state.currentProgress)
     end
 
     callbacks.fontSize = function(value)

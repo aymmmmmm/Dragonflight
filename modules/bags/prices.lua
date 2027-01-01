@@ -48,6 +48,52 @@ end
 function DFUI.Inventory:VendorMoney(copper)
     return string.format("%d金 %d银 %d铜",math.floor(copper/10000),math.mod(math.floor(copper/100),100),math.mod(copper,100))
 end
+-- 1.12 的 SetTooltipMoney 只有一个钱币栏，商店和修理也要用它。
+-- 数字交给原生右列排版，用当前字体实测留白，单价与整组各复用三张背包钱币贴图。
+local coins={"gold","silver","copper"}
+local function clearCoins(t)
+    if not t.dfPriceIcons then return end
+    for _,icon in pairs(t.dfPriceIcons) do icon:Hide() end
+end
+local function addPrice(t,title,value,offset)
+    local index=t:NumLines()+1
+    -- 长提示框可能在 AddDoubleLine 时才分配右列。没有对应文字区域时保留可读金额。
+    t:AddDoubleLine(title,DFUI.Inventory:VendorMoney(value),.72,.72,.72,1,1,1)
+    if t:NumLines()<index then return end
+    local right=_G[t:GetName().."TextRight"..index]
+    if not right then return end
+    local _,height=right:GetFont()
+    local size=math.max(10,math.floor((height or 13)+.5))
+    local space=(DFUI.MeasureWidth("0    0",right)-DFUI.MeasureWidth("00",right))/4
+    local gap=string.rep(" ",math.ceil((size+4)/math.max(1,space)))
+    local amounts={math.floor(value/10000),math.mod(math.floor(value/100),100),math.mod(value,100)}
+    local text=""
+    t.dfPriceIcons=t.dfPriceIcons or {}
+    for i,amount in ipairs(amounts) do
+        if amount>0 or (value==0 and i==3) then
+            text=text..amount
+            local icon=t.dfPriceIcons[offset+i]
+            if not icon then
+                icon=t:CreateTexture(nil,"OVERLAY")
+                icon:SetTexture(DFUI.Inventory.art..coins[i]..".tga")
+                t.dfPriceIcons[offset+i]=icon
+            end
+            icon:SetWidth(size)
+            icon:SetHeight(size)
+            icon:ClearAllPoints()
+            icon:SetPoint("LEFT",right,"LEFT",DFUI.MeasureWidth(text,right)+1,0)
+            icon:Show()
+            text=text..gap
+        end
+    end
+    right:SetText(text)
+end
+local function watchPrices(t)
+    DFUI.env.HookScript(t,"OnHide",function() clearCoins(t) end)
+    N:Before(t,"ClearLines",clearCoins)
+    N:Before(t,"SetOwner",clearCoins)
+    N:Before(t,"SetText",clearCoins)
+end
 local function multi(link,_,_,count) return link,count end
 local methods={
     SetHyperlink=function(s) return s end,
@@ -95,25 +141,26 @@ local methods={
 local function install(tip,key,resolve)
     N:After(tip,key,function(t,a,b)
         if not t then return end
-        if t:NumLines()==0 then DFUI.ItemCompare:Capture(t) return end
+        if t:NumLines()==0 then clearCoins(t) DFUI.ItemCompare:Capture(t) return end
         local ok,link,count=pcall(resolve,a,b)
-        if not ok or type(link)~="string" then DFUI.ItemCompare:Capture(t) return end
+        if not ok or type(link)~="string" then clearCoins(t) DFUI.ItemCompare:Capture(t) return end
         if DFUI.ItemCompare.collecting then DFUI.ItemCompare:Capture(t,link,key,a,b) end
         local before=t:NumLines()
         DFUI.ItemInfo:Append(t,link,key)
         if t:NumLines()>before and t:IsShown() then t:Show() end
-        if not prices or not N:On(9) then return end
+        if not prices or not N:On(9) then clearCoins(t) return end
         local _,_,id=string.find(link,"item:(%d+)")
         local value=prices[tonumber(id)]
-        if not value then return end
+        if not value then clearCoins(t) return end
         local name=t:GetName()
         for i=1,t:NumLines() do
             local line=_G[name.."TextLeft"..i]
             if line and line:GetText()==DFUI.L("商人收购价") then return end
         end
-        t:AddDoubleLine(DFUI.L("商人收购价"),DFUI.Inventory:VendorMoney(value),.75,.82,.91,1,.84,.36)
+        clearCoins(t)
+        addPrice(t,DFUI.L("商人收购价"),value,0)
         if type(count)=="number" and count>1 then
-            t:AddDoubleLine(DFUI.L("整组").." × "..count,DFUI.Inventory:VendorMoney(value*count),.75,.82,.91,1,.84,.36)
+            addPrice(t,DFUI.L("整组").." × "..count,value*count,3)
         end
         if t:IsShown() then t:Show() end
     end)
@@ -121,6 +168,8 @@ end
 N:Login(function()
     if not GameTooltip or not (DFUI.tempDB.Items.enabled or DFUI.tempDB.ItemCompare.enabled) then return end
     if DFUI.tempDB.Items.enabled then
+        watchPrices(GameTooltip)
+        if ItemRefTooltip then watchPrices(ItemRefTooltip) end
         DFUI:NewCallbacks("Items",{vendorPrice=function()
             if N:On(9) and not prices then
                 prices=database()

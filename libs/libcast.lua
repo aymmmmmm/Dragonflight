@@ -422,9 +422,15 @@ function C:Bar(parent,w,h,showSpark,full)
     b.label,b.icon=text,icon
     if showSpark then
         local spark=b:CreateTexture(nil,"OVERLAY")
-        spark:SetTexture("Interface\\CastingBar\\UI-CastingBar-Spark")
-        spark:SetWidth(20) spark:SetHeight(h+8)
-        spark:SetBlendMode("ADD")
+        if DFUI.Motion and DFUI.Motion.bindPip then
+            DFUI.Motion.bindPip(spark)
+        else
+            spark:SetTexture("Interface\\CastingBar\\UI-CastingBar-Spark")
+            spark:SetBlendMode("ADD")
+            spark:SetTexCoord(.25,.75,0,1)
+            spark:SetWidth(3)
+        end
+        spark:SetHeight(h*1.25)
         b.spark=spark
     end
     local function draw()
@@ -441,6 +447,7 @@ function C:Bar(parent,w,h,showSpark,full)
         local progress=(now-c.start)/(c.finish-c.start)
         local value=c.channel and 1-progress or progress
         b:SetValue(value)
+        if DFUI.Motion then DFUI.Motion.tip(b,value) end
         if b.spark then
             b.spark:SetPoint("CENTER",b,"LEFT",value*b:GetWidth(),0)
         end

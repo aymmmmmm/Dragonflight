@@ -60,7 +60,7 @@
 ### 关键文件
 
 - `modules/bags/bags.lua`
-- 纹理：`media\tex\bags\`（`bigbag`、`bigbagHighlight`、`bagslots2x`、`bagslotCutout`、`expand`、`KeyRing-Bag-Icon`），字体 `media\fnt\Myriad-Pro.ttf`（bags.lua:21-22）
+- 主背包普通态和高亮分别取自 `media\tex\bags\bagslots2x.blp` 的 16752 和 16949。自定义染色时额外显示 `bagslotCutout`。
 
 ### 核心实现（函数名 + 文件:行）
 
@@ -90,7 +90,7 @@
 ### 关键文件
 
 - `modules/map/map.lua`
-- 纹理：`media\tex\minimap\`（`uiminimapborder.tga`、`uiminimapshadow.tga`、`uiminimap_toppanel.tga`、`map_dragonflight_square2.tga`、`ZoomIn32/ZoomOut32` 系列、`mail.tga`、`dfui_collector_toggle.tga` 等）
+- `media\tex\minimap\` 下的 `MinimapRound.tga` 使用 10.1 图集成员 14963，`map_dragonflight_square2.tga` 用于方形地图。两者切换时一并重设贴图坐标。追踪按钮使用 `tracking.tga`。
 
 ### 核心实现（函数名 + 文件:行）
 
@@ -100,7 +100,7 @@
 - `Setup:ZoomButtons()` map.lua:156、`Setup:Mail()` map.lua:178、`Setup:Buffs()` map.lua:189、`Setup:Tracker()` map.lua:209、`Setup:Durability()` map.lua:218、`Setup:Questlog()` map.lua:225（暴露 `DFUI.questframe`）、`Setup:LFT()` map.lua:239、`Setup:EBC()` map.lua:254 — 各自重定位/换肤对应原生框体。
 - `Setup:PizzaWorldBuffs()` map.lua:264 / 内部 `PWBInit(color)` map.lua:267 — 建 `DFUI_PWB_Panel`，hook PWB `updateFrames` 重排联盟/部落文字行并可选着色，附带小地图折叠按钮。
 - 回调集 map.lua:513-721：`mapSize`/`mapAlpha`/`mapShadow`/`showZoom`/`mapSquare`/`topPanel*`/`zoneText*`/`time*`/`timeFormat12h`/`showSunMoon`/`textColor` 等；`mapSquare` 切换圆/方遮罩（`SetMaskTexture`）。
-- `DFUI_TrackBtn` 默认跟随地名栏左侧。未学会追踪技能时隐藏，未开启时显示放大镜，开启后显示技能图标。悬停可查看当前追踪及左键操作。按住 Ctrl + Alt + Shift 拖动可另存位置。
+- `DFUI_TrackBtn` 默认跟随地名栏左侧。没有可用技能和追踪效果时隐藏。未开启追踪时显示巨龙 10.1 的望远镜，开启后显示当前技能图标。悬停可查看当前追踪及左键操作。按住 Ctrl + Alt + Shift 拖动可另存位置。
 - Ctrl + 左键按配置循环切换，Shift + 左键取消追踪。左键、右键和 `/track` 共用 `OpenTrackingMenu()`，菜单勾选当前技能，并提供取消追踪选项。
 - `ScanTrackingSpells()` 在进入世界、学会技能或法术书变化时重建列表。追踪或光环变化仅调用 `RefreshTracking()`，无需重扫法术书。
 

@@ -119,7 +119,13 @@ local function find(condition)
     error("widget not found")
 end
 local function button(label)
-    return find(function(f) return f.kind=="Button" and type(f.text)=="table" and f.text.text==DFUI.L(label) end)
+    -- 俄语等长标题会按可用宽度截断，悬停提示保留完整标题。
+    local caption=DFUI.L(label)
+    return find(function(f)
+        if f.kind~="Button" or type(f.text)~="table" then return false end
+        local t=f.text
+        return t.text==caption or (t.dfFullCaption==caption and t.text==t.dfClipped and t.text~="")
+    end)
 end
 local function click(f)
     this=f

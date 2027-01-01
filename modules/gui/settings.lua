@@ -567,6 +567,7 @@ function S:AddTopicCard(tab,panel,category,rows,top,gap)
         else
             -- Search needs the original row order before pixel offsets exist.
             r.listOrder=page.total+1
+            r.pendingCard=card
         end
         page.first[topic]=page.first[topic] or r
         page.counts[topic]=page.counts[topic]+1
@@ -575,8 +576,35 @@ function S:AddTopicCard(tab,panel,category,rows,top,gap)
     return card
 end
 
--- Keep the index and the tab hint live. Only the first actual visit needs
--- measured labels, control frames and final scroll offsets.
+local function buildCard(card,y,added)
+    card.panel=card.build(y)
+    card.build=nil
+    for _,r in ipairs(card.rows) do
+        r.pendingKind,r.pendingCard=nil,nil
+        r.cardOffset=r.top-y
+        added[r.id]=S.elements.controls[r.id]
+    end
+end
+
+-- The workspace has its own scroll child. Build only its backing controls
+-- and their dependency owners. The native page positions them on first use.
+function S:EnsureSettingsRow(r)
+    if not r.pendingKind then return end
+    if not r.pendingCard then return self:EnsureSettingsTab(r.tab) end
+    local added={}
+    local function ensure(card)
+        buildCard(card,0,added)
+        for _,row in ipairs(card.rows) do
+            local meta=S.elements.metadata[row.id]
+            local owner=meta and meta.dependency and S.entries[row.m.."."..meta.dependency]
+            if owner and owner.pendingCard then ensure(owner.pendingCard) end
+        end
+    end
+    ensure(r.pendingCard)
+    self.elements:DependencyHandler(added,r.tab)
+end
+
+-- Full native tab. Preserve original order even after partial construction.
 function S:EnsureSettingsTab(tab)
     local pending=customPanels[tab]
     if pending then
@@ -588,14 +616,12 @@ function S:EnsureSettingsTab(tab)
     local y,added=page.top,{}
     for _,card in ipairs(page.cards) do
         if card.build then
-            card.panel=card.build(y)
-            card.build=nil
-            for _,r in ipairs(card.rows) do
-                r.pendingKind=nil
-                r.cardOffset,r.listOrder=r.top-y,r.top
-                added[r.id]=self.elements.controls[r.id]
-            end
+            buildCard(card,y,added)
+        else
+            card.panel:ClearAllPoints()
+            card.panel:SetPoint("TOPLEFT",self.base.scrollChildren[tab],"TOPLEFT",skin.cardInset,-y)
         end
+        for _,r in ipairs(card.rows) do r.top,r.listOrder=y+r.cardOffset,y+r.cardOffset end
         y=y+card.panel:GetHeight()+page.gap
     end
     page.bottom=y

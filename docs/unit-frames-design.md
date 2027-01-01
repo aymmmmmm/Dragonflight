@@ -23,9 +23,10 @@ DF 风格单位框体复刻：玩家 / 目标 / 宠物 / 目标的目标(ToT) / 
 - 框体血条 fill：`media\tex\unitframes\healthDF2.tga`
 - 玩家蓝条：`UI-HUD-UnitFrame-Player-PortraitOn-Bar-Mana-Status.tga`
 - 目标/ToT/宠物/小队蓝条：`UI-HUD-UnitFrame-Target-PortraitOn-Bar-Mana-Status.blp`
-- 玩家框体：`UI-TargetingFrameDF.blp`，目标框体：`UI-TargetingFrameDF1.blp`
+- 标准玩家框使用 `PlayerPortrait.tga` 和 `PlayerInset.tga`，普通目标使用 `TargetPortrait.tga` 和 `TargetInset.tga`。10.1 图集成员 16110 和 16118 按原始方向显示，只有玩家可选的六种特殊边框需要水平镜像。
 - 精英/稀有边框：`UI-TargetingFrame-Elite/Rare/RareElite/Boss.blp`
-- ToT/小队边框：`media\tex\unitframes\pet`
+- 目标的目标单独使用 16121 的 `ToTPortrait.tga` 和 `ToTInset.tga`。宠物和焦点保留 `pet.blp`，小队使用 `party\frame.tga`。
+- `tests/hud_frame_art.py` 核对 10.1.0.50000 内容键及图集区域。`Portrait` 保留前景，`Inset` 将槽内底色放到动态资源条背后。两层按相同位置和尺寸绘制。
 
 ### 字体
 配置项 `frameFont` 经 `GetFontPath(value)`（`core/tools.lua:188`）解析为路径，
@@ -118,7 +119,7 @@ fallback 为 `Fonts\FRIZQT__.TTF`。
 
 Turtle HC(硬核)目标的 `TargetFrame_UpdateChallenges` 会把框体设成 `UI-TargetingFrame_HC` 系纹理，
 其头像圆形区域含多余十字像素+金环，且 `TargetFrameTexture` 在 child frame 层级高于 parent 遮罩盖不住。
-修复（`target.lua:651-659`）：hook `TargetFrame_UpdateChallenges`，若当前纹理名匹配 `UI%-TargetingFrame_HC` 则改回普通 `UI-TargetingFrameDF1.blp`。
+`TargetFrame_UpdateChallenges` 写入 `UI%-TargetingFrame_HC` 后，`Setup:Border()` 恢复普通目标的前景、底色和头像位置。
 
 ## 四、已知坑与限制
 

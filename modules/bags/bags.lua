@@ -14,6 +14,18 @@ DFUI:NewDefaults("Bags", {
 local bagArt = {iconSize=22, slotSize=30.5, path=DFUI:GetInfoOrCons("tex").."bags\\"}
 DFUI.BagButtonArt = bagArt
 
+-- 10.1 bag-main-2x 和 bag-main-highlight-2x 均为 96×96。
+function bagArt.Main(region, highlight)
+    local x = highlight and 99 or 1
+    region:SetTexCoord(x/512, (x+96)/512, 1/128, 97/128)
+end
+
+-- 原版图标已含金边。仅自定义着色时叠加染色层。
+function bagArt.TintMain(border, r, g, b)
+    border:SetVertexColor(r, g, b)
+    if r == 1 and g == 1 and b == 1 then border:Hide() else border:Show() end
+end
+
 function bagArt.Slot(region, x, y, centerX, centerY)
     region:SetTexCoord(x/512, (x+61)/512, y/128, (y+61)/128)
     return (30.5-centerX)/2, (centerY-30.5)/2
@@ -49,8 +61,7 @@ DFUI:NewMod("Bags", 1, function()
         }
 
         function Setup:MainBag()
-            local texture = self.texpath .. "bigbag"
-            local highlight = self.texpath .. "bigbagHighlight"
+            local texture = self.texpath .. "bagslots2x.blp"
 
             MainMenuBarBackpackButton:ClearAllPoints()
             MainMenuBarBackpackButton:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -5, 36)
@@ -58,14 +69,20 @@ DFUI:NewMod("Bags", 1, function()
 
             MainMenuBarBackpackButton:SetScale(DFUI:GetTempDB("Bags", "bagScale"))
             SetItemButtonTexture(MainMenuBarBackpackButton, texture)
-            MainMenuBarBackpackButton:SetHighlightTexture(highlight)
-            MainMenuBarBackpackButton:SetPushedTexture(highlight)
+            bagArt.Main(MainMenuBarBackpackButtonIconTexture)
+            MainMenuBarBackpackButton:SetHighlightTexture(texture)
+            MainMenuBarBackpackButton:SetPushedTexture(texture)
+            bagArt.Main(MainMenuBarBackpackButton:GetHighlightTexture(), true)
+            bagArt.Main(MainMenuBarBackpackButton:GetPushedTexture(), true)
             MainMenuBarBackpackButton:GetHighlightTexture():SetAlpha(.4)
             MainMenuBarBackpackButton:GetPushedTexture():SetAlpha(.55)
             if MainMenuBarBackpackButton.SetCheckedTexture then
-                MainMenuBarBackpackButton:SetCheckedTexture(highlight)
+                MainMenuBarBackpackButton:SetCheckedTexture(texture)
                 local checked = MainMenuBarBackpackButton:GetCheckedTexture()
-                if checked then checked:SetAlpha(.7) end
+                if checked then
+                    bagArt.Main(checked, true)
+                    checked:SetAlpha(.7)
+                end
             end
 
             MainMenuBarBackpackButtonNormalTexture:Hide()
@@ -258,7 +275,7 @@ DFUI:NewMod("Bags", 1, function()
             local r, g, b = bagColor[1] * (1 - intensity), bagColor[2] * (1 - intensity), bagColor[3] * (1 - intensity)
             local color = value and {r, g, b} or {1, 1, 1}
 
-            MainMenuBarBackpackButton.Border:SetVertexColor(color[1], color[2], color[3])
+            bagArt.TintMain(MainMenuBarBackpackButton.Border, color[1], color[2], color[3])
 
             for i = 0, 3 do
                 local slot = _G["CharacterBag" .. i .. "Slot"]
@@ -288,7 +305,7 @@ DFUI:NewMod("Bags", 1, function()
             local intensity = DFUI:GetTempDB("Bags", "bagDarkMode")
             local r, g, b = value[1] * (1 - intensity), value[2] * (1 - intensity), value[3] * (1 - intensity)
 
-            MainMenuBarBackpackButton.Border:SetVertexColor(r, g, b)
+            bagArt.TintMain(MainMenuBarBackpackButton.Border, r, g, b)
 
             for i = 0, 3 do
                 local slot = _G["CharacterBag" .. i .. "Slot"]

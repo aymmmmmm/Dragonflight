@@ -191,7 +191,27 @@ local function center()
     ChatFrameEditBox:SetWidth(340)
     ChatFrameEditBox:SetPoint("BOTTOM",UIParent,"BOTTOM",0,top)
 end
+-- Turtle 的 SpellChatLinks 会在 SetItemRef 之前截走 spell: 链接。
+-- 只改点击时的任务标识，保留原文供 Shift 转发和 pfQuest 再次点击关闭。
+local function installQuestLinks()
+    local original=ChatFrame_OnHyperlinkShow
+    if type(original)~="function" then return end
+    _G.ChatFrame_OnHyperlinkShow=function(link,text,button,...)
+        if type(link)=="string" then
+            local _,_,id=string.find(link,"^spell:([1-9]%d*):fquest:[^:|]+:%d+:?$")
+            -- pfQuest 独立处理任务，不依赖 DFUI 的聊天超链接开关。
+            if id and (pfQuest or N:On(20)) and not (IsShiftKeyDown() and ChatFrameEditBox:IsVisible()) then
+                local quests=pfDB and pfDB.quests
+                local row=quests and quests.data and quests.data[tonumber(id)]
+                local level=type(row)=="table" and tonumber(row.lvl) or 0
+                link="quest:"..id..":"..level
+            end
+        end
+        return original(link,text,button,unpack(arg))
+    end
+end
 function C:Setup(originals,filters)
+    if not self.ready then installQuestLinks() end
     local edit=ChatFrameEditBox
     local old={fonts={},buttons={},sticky={}}
     old.alt=true

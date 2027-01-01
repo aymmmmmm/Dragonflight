@@ -177,12 +177,22 @@ DFUI:NewMod("Target", 1, function()
     end
 
     function Setup:Border(file)
-        TargetFrameTexture:SetTexture(self.texpath .. file)
+        local layout=DFUI.UnitFrameArt("Target",file)
+        TargetFrameTexture:SetTexture(self.texpath .. (file or layout.frame))
         TargetFrameTexture:SetTexCoord(0, 1, 0, 1)
+        -- 16118 的内孔比精英框靠左上。仅在两种几何之间切换时重新定位。
+        if self.frameArt == layout then return end
+        self.frameArt = layout
+        TargetFrameBackground:SetTexture(self.texpath .. layout.inset)
+        TargetFrameBackground:SetTexCoord(0, 1, 0, 1)
+        DFUI:PlaceUnitRegion(self, TargetFrame.portrait, "CENTER", TargetFrame, "TOPRIGHT",
+            layout.x-256, -layout.y)
+        TargetFrame.portrait:SetWidth(layout.size)
+        TargetFrame.portrait:SetHeight(layout.size)
     end
 
     function Setup:FrameTextures()
-        self:Border("UI-TargetingFrameDF1.blp")
+        self:Border()
         TargetFrameTexture:SetWidth(256)
         TargetFrameTexture:SetHeight(128)
         DFUI:PlaceUnitRegion(self, TargetFrameTexture, "TOPRIGHT", TargetFrame, "TOPRIGHT", 0, 0)
@@ -190,16 +200,7 @@ DFUI:NewMod("Target", 1, function()
         TargetFrameBackground:SetWidth(256)
         TargetFrameBackground:SetHeight(128)
         DFUI:PlaceUnitRegion(self, TargetFrameBackground, "TOPRIGHT", TargetFrame, "TOPRIGHT", 0, 0)
-        TargetFrameBackground:SetTexture(self.texpath .. "UI-TargetingFrameDF1-Background.blp")
-        TargetFrameBackground:SetTexCoord(0, 1, 0, 1)
         TargetFrameBackground:SetDrawLayer("BACKGROUND")
-    end
-
-    function Setup:Portrait()
-        -- 标准及精英边框的内孔中心约为 (185,44)。
-        DFUI:PlaceUnitRegion(self, TargetFrame.portrait, "CENTER", TargetFrame, "TOPRIGHT", -71, -44)
-        TargetFrame.portrait:SetHeight(62)
-        TargetFrame.portrait:SetWidth(62)
     end
 
     function Setup:NameText()
@@ -336,7 +337,7 @@ DFUI:NewMod("Target", 1, function()
             elseif (classification == 'rare') then
                 Setup:Border('UI-TargetingFrame-Rare.blp')
             else
-                Setup:Border('UI-TargetingFrameDF1.blp')
+                Setup:Border()
             end
             TargetFrameTexture:SetWidth(256)
             TargetFrameTexture:SetHeight(128)
@@ -384,7 +385,6 @@ DFUI:NewMod("Target", 1, function()
         self:HealthBarText()
         self:ManaBar()
         self:ManaBarText()
-        self:Portrait()
         self:NameText()
         self:LevelText()
         self:UpdateTexts()
@@ -654,7 +654,7 @@ DFUI:NewMod("Target", 1, function()
         _G.TargetFrame_UpdateChallenges = function(player)
             originalFunc(player)
             if string.find(TargetFrameTexture:GetTexture() or '', 'UI%-TargetingFrame_HC') then
-                Setup:Border('UI-TargetingFrameDF1.blp')
+                Setup:Border()
             end
         end
     end

@@ -135,6 +135,7 @@ modules\panels\mail.lua
 modules\panels\trade.lua
 modules\panels\trainer.lua
 modules\panels\recipetracker.lua
+data\recipe_professions.lua
 modules\panels\tradeskill.lua
 modules\panels\dressup.lua
 modules\panels\help.lua

@@ -428,6 +428,40 @@ function skin.Checkbox(w)
     if mark and mark.SetVertexColor then mark:SetVertexColor(1,1,1,1) end
     w:SetHighlightTexture(art.."box","ADD")
 end
+-- 多列勾选项排版后，文字和可点击区域一起收放。复用已有的高亮贴图。
+function skin.FitCheckArea(cb,limit,vertical)
+    local right=math.min(limit,math.ceil(DFUI.MeasureWidth(cb.label:GetText(),cb.label))+6)
+    cb:SetHitRectInsets(0,-right,-vertical,-vertical)
+    cb.areaGlow:SetWidth(cb:GetWidth()+right)
+end
+-- 可编辑的多行文本使用独立滚动范围，不借用设置列表的滑块。
+function skin.TextScroll(parent,scroll)
+    local function move(y)
+        scroll:SetVerticalScroll(math.max(0,math.min(y,scroll:GetVerticalScrollRange())))
+    end
+    local bar=DFUI.CreateMinimalScrollbar(parent,scroll,{
+        slim=true,width=16,xOffset=19,topInset=5,botInset=5,
+        onScrollDelta=function(delta) move(scroll:GetVerticalScroll()+delta*24) end,
+        onScrollAbs=function(ratio) move(scroll:GetVerticalScrollRange()*ratio) end,
+    })
+    local function sync()
+        local range=scroll:GetVerticalScrollRange() or 0
+        if range<=0 or not scroll:IsShown() then bar:Hide() return end
+        local top,bottom=scroll:GetTop(),scroll:GetBottom()
+        local h=top and bottom and top>bottom and top-bottom or math.max(1,scroll:GetHeight())
+        bar:Show()
+        bar.UpdateThumb(scroll:GetVerticalScroll(),range,h,h+range)
+    end
+    bar:Hide()
+    scroll:EnableMouseWheel(true)
+    scroll:SetScript("OnMouseWheel",function() move(scroll:GetVerticalScroll()-arg1*36) end)
+    scroll:SetScript("OnVerticalScroll",sync)
+    scroll:SetScript("OnScrollRangeChanged",sync)
+    scroll:SetScript("OnShow",sync)
+    scroll:SetScript("OnHide",function() bar:Hide() end)
+    return bar
+end
+
 function skin.Scrollbar(slider,height,base)
     if slider.dfThumb then
         slider.dfThumb:SetHeight(height)

@@ -62,11 +62,12 @@ W:Open("辅助功能") checkBox("Assist.masterOn")
 W:Open("档案")
 local profile=base.scrollChildren[3].profile
 local serialize=DFUI.SerializeProfile
-local encoded=string.rep("DFUI1#abc~",10500)
+local encoded=string.rep("DFUI1#abc~",10500).."中文한"
 function DFUI:SerializeProfile() return encoded end
 click(profile.exportBtn)
 DFUI.SerializeProfile=serialize
 local sheet=assert(W.sheet)
+assert(sheet.status:GetText()=="105003 "..DFUI.L("字符"))
 local copy=sheet.editBox
 assert(sheet.createdUnder==W.body and copy.createdUnder==sheet.inputBG)
 assert(copy.multiline==false and copy.maxLetters==0 and copy:GetText()==encoded and copy.highlight==0)
@@ -78,6 +79,15 @@ click(profile.importBtn)
 assert(W.sheet==sheet and sheet:GetHeight()>h and not copy:IsShown())
 local edit=sheet.editBox
 assert(edit~=copy and edit.multiline and edit:GetText()=="" and edit:GetParent().child==edit)
+local old='DFUI1#5684~Auras:watchNames="真言术：韧||恢复"'
+edit:SetText(old..old)
+fire(edit,"OnTextChanged")
+click(sheet.importBtn)
+assert(not sheet.preview and sheet.status:GetText()==DFUI.L("分享码重复，请清空后只粘贴一次"))
+edit:SetText(old)
+fire(edit,"OnTextChanged")
+click(sheet.importBtn)
+assert(sheet.preview and sheet.preview.data.Auras.watchNames=="真言术：韧|恢复")
 fire(edit,"OnEscapePressed")
 click(profile.migrate)
 local f=W.sheet

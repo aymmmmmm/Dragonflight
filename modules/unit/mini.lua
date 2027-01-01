@@ -324,7 +324,9 @@ DFUI:NewMod("Mini", 1, function()
         self.totManaBar:SetFillColor(0, 0, 1)
         self.totManaBar.max = 100
 
-        TargetofTargetTexture:SetTexture(self.path .. "pet")
+        -- 16121 使用独立的前景和条槽，宠物及焦点继续用自己的外框。
+        local frameArt=DFUI.UnitFrameArt("ToT")
+        TargetofTargetTexture:SetTexture(self.path .. frameArt.frame)
 
         -- mana/rage hook
         hooksecurefunc("TargetofTarget_Update", function()
@@ -346,8 +348,15 @@ DFUI:NewMod("Mini", 1, function()
         TargetofTargetFrameDebuff1:ClearAllPoints()
         TargetofTargetFrameDebuff1:SetPoint("TOPLEFT", TargetofTargetFrame, "BOTTOMLEFT", 40, 5)
         TargetofTargetBackground:ClearAllPoints()
-        TargetofTargetBackground:SetWidth(60)
-        TargetofTargetBackground:SetPoint("LEFT", TargetofTargetFrame, "LEFT", 40, -2)
+        if frameArt.inset then
+            TargetofTargetBackground:SetTexture(self.path .. frameArt.inset)
+            TargetofTargetBackground:SetTexCoord(0, 1, 0, 1)
+            TargetofTargetBackground:SetAllPoints(TargetofTargetTexture)
+            TargetofTargetBackground:SetDrawLayer("BACKGROUND")
+        else
+            TargetofTargetBackground:SetWidth(60)
+            TargetofTargetBackground:SetPoint("LEFT", TargetofTargetFrame, "LEFT", 40, -2)
+        end
 
         TargetofTargetFrame.name:SetPoint("TOPLEFT", TargetofTargetFrame, "TOPLEFT", 40, 25)
     end

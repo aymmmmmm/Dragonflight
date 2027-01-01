@@ -660,6 +660,7 @@ function GameTooltip:AddDoubleLine(label,text)
     line:SetText(label)
     self.last=text
 end
+function GameTooltip:AddLine(text) self:AddDoubleLine(text) end
 DFUI.tempDB.Items.vendorPrice=true
 DFUI.tempDB.Items.bagRightClick=true
 -- The native bar reuse fixture below exercises the opt-in basic renderer.
@@ -1388,6 +1389,37 @@ local function encode(body,separator)
 end
 local legacy=DFUI:DeserializeProfile(encode("Items:vendorPrice=F|Raid:width=90","|"))
 assert(legacy and not legacy.Items.vendorPrice and legacy.Raid.width==90)
+do
+    -- The 1.12 EditBox turns one pasted pipe into two even inside quotes.
+    local function paste(s) return (string.gsub(s,"|","||")) end
+    local old='DFUI1#3317~Auras:watchNames="Fortitude|Renew"'
+    local function read(s,expected)
+        local p,e,i=DFUI:DeserializeProfile(s)
+        assert(p,e)
+        assert(i.verified and p.Auras.watchNames==expected)
+        return i
+    end
+    assert(read(old,"Fortitude|Renew").repaired==0)
+    assert(read(paste(old),"Fortitude|Renew").repaired==1)
+    assert(read('DFUI1#5684~Auras:watchNames="真言术：韧||恢复"',"真言术：韧|恢复").repaired==1)
+    local sep=assert(DFUI:DeserializeProfile(paste(encode("Items:vendorPrice=F|Raid:width=90","|"))))
+    assert(not sep.Items.vendorPrice and sep.Raid.width==90)
+    local plain=DFUI:SerializeProfile(nil,{Auras={watchNames="Renew"}})
+    assert(plain=='DFUI1#2243~Auras:watchNames="Renew"')
+    for _,v in ipairs({"Fortitude|Renew","真言术：韧|恢复|王者祝福","A||B","%7C","A%7C|B\\p,\n\r\t~;{}=\"","|cffffcc00text|r"}) do
+        local s=DFUI:SerializeProfile(nil,{Auras={watchNames=v}})
+        assert(not string.find(s,"[|%c]"))
+        read(s,v)
+        assert(not DFUI:DeserializeProfile(s.."x"))
+    end
+    read(encode('Auras:watchNames="A||B"'),"A||B")
+    assert(not DFUI:DeserializeProfile(paste(old).."x"))
+    assert(not DFUI:DeserializeProfile(string.sub(paste(old),1,-2)))
+    assert(not DFUI:DeserializeProfile(encode('!1~Auras:watchNames="%7X"')))
+    local _,err=DFUI:DeserializeProfile(plain..plain)
+    assert(err=="分享码重复，请清空后只粘贴一次")
+    log("PASS: DFUI1 clipboard escaping, verified legacy recovery and corrupt input rejection")
+end
 assert(not DFUI:DeserializeProfile(encode("Raid:rows=11")))
 assert(not DFUI:DeserializeProfile(encode("Raid:scale=1.013")))
 assert(not DFUI:DeserializeProfile(encode('Chat:timestampFormat="invalid"')))
@@ -1877,7 +1909,7 @@ function GetItemInfo() return "test","item:25",0,55,"Weapon","Sword",1,"INVTYPE_
 local first,middle,last=GameTooltip:SetBagItem(0,1)
 assert(first==7 and middle==nil and last==9)
 assert(GameTooltip.lines==5 and GameTooltip.last=="0金 0银 14铜",GameTooltip.lines)
-assert(GameTooltipTextLeft2:GetText()=="装备等级" and GameTooltipTextLeft3:GetText()=="物品 ID")
+assert(GameTooltipTextLeft2:GetText()==string.format(DFUI.L("物品等级 %d"),DFUI.ItemInfo:Level(25)) and GameTooltipTextLeft3:GetText()==DFUI.L("物品 ID"))
 assert(GameTooltipTextLeft4:GetText()==DFUI.L("商人收购价") and GameTooltipTextLeft5:GetText()==DFUI.L("整组").." × 2")
 GameTooltip:SetBagItem(0,1)
 assert(GameTooltip.lines==5)
@@ -1904,8 +1936,9 @@ do
     function GetItemInfo() return "宁神花","item:765",1,1,"Trade Goods","Herb",20,"" end
     tip.lines=0
     T:Append(tip,"item:765:0:-1:7")
-    assert(rows["库存合计"]=="28" and rows.Alice=="背包 20  银行 5" and rows.Bob=="背包 1  银行 ?")
-    assert(rows["other / Alice"]=="背包 ?  银行 2" and rows["物品 ID"]=="765" and rows["堆叠上限"]=="20")
+    local function owned(a,b) return DFUI.L("背包 ")..a..DFUI.L("  银行 ")..b end
+    assert(rows[DFUI.L("库存合计")]=="28" and rows.Alice==owned(20,5) and rows.Bob==owned(1,"?"))
+    assert(rows["other / Alice"]==owned("?",2) and rows[DFUI.L("物品 ID")]=="765" and rows[DFUI.L("堆叠上限")]=="20")
     assert(rows["用途"]=="炼金术" and rows["采集自"]=="草药学" and not rows["装备等级"])
     local n=tip.lines
     T:Append(tip,"item:765:0:-1:7")
@@ -1913,11 +1946,11 @@ do
     DFUI_InventoryDB["test / Alice"].bags={slots={}}
     tip.lines=0
     T:Append(tip,"item:765")
-    assert(rows["库存合计"]=="8")
+    assert(rows[DFUI.L("库存合计")]=="8")
     DFUI.tempDB.Bags.rememberStock=false
     tip.lines,rows=0,{}
     T:Append(tip,"item:765")
-    assert(not rows["库存合计"])
+    assert(not rows[DFUI.L("库存合计")])
     T.externalTips=true
     tip.lines=0
     T:Append(tip,"item:765")
@@ -2008,6 +2041,7 @@ tickPlate()
 local d=plates.plates[plate]
 assert(d and d.bar.cast.name=="heal" and plate.scale==.8 and hp.rgb[1]==1)
 assert(d.bar.spark and d.bar.spark.point[4]>0 and d.bar.spark.point[4]<d.bar:GetWidth())
+assert(d.bar.spark:GetWidth()==3)
 label:SetText("two")
 tickPlate()
 assert(not d.bar.cast and plate.scale==.8 and hp.rgb[1]==.75)
@@ -2030,6 +2064,7 @@ do
     C:Set("first","cast",3000,"tex",1,false)
     assert(target.cast.name=="cast")
     assert(target.spark and target.spark.point[4]==0)
+    assert(target.spark:GetWidth()==3)
     now=now+.75 target:GetScript("OnUpdate")()
     assert(target.spark.point[4]==31.5)
     names.target="second"

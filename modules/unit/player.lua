@@ -11,6 +11,29 @@ DFUI.PortraitCoords = {
     ["DEATHKNIGHT"] = { 0.25, .5, 0.5, .75 },
 }
 
+local unitPath=DFUI:GetInfoOrCons("tex").."unitframes\\"
+-- 前景和条槽必须一起可用。布局编辑器、设置预览和实机共用同一套选择。
+local frames={
+    Player={frame="PlayerPortrait.tga", inset="PlayerInset.tga", size=60},
+    Target={frame="TargetPortrait.tga", inset="TargetInset.tga", size=58, x=183, y=42},
+    ToT={frame="ToTPortrait.tga", inset="ToTInset.tga", size=32},
+}
+local previous={
+    Player={frame="UI-TargetingFrameDF.blp", inset="UI-TargetingFrameDF-Background.blp", size=62, mirror=true},
+    Target={frame="UI-TargetingFrameDF1.blp", inset="UI-TargetingFrameDF1-Background.blp", size=62, x=185, y=44},
+    ToT={frame="pet.blp", size=32},
+}
+local resolved={}
+function DFUI.UnitFrameArt(kind, special)
+    if special then return previous[kind] end
+    if not resolved[kind] then
+        local pair=frames[kind]
+        local ready=DFUI.HUDTextureReady(unitPath..pair.frame) and DFUI.HUDTextureReady(unitPath..pair.inset)
+        resolved[kind]=ready and pair or previous[kind]
+    end
+    return resolved[kind]
+end
+
 local playerBorders = {
     ["rare"]="UI-TargetingFrame-Rare.blp",
     ["elite"]="UI-TargetingFrame-Elite.blp",
@@ -20,13 +43,12 @@ local playerBorders = {
     ["dfui evolved"]="guzruul_evolved_v1.tga",
 }
 function DFUI.PlayerBorderFile(value)
-    return playerBorders[value] or "UI-TargetingFrameDF.blp"
+    return playerBorders[value] or DFUI.UnitFrameArt("Player").frame
 end
 
 -- Atlas source rectangles are texture pixels. Offsets are 10.1 UI units
--- relative to the portrait center (54,49), now (73,43) on the 1.12 frame.
+-- relative to the portrait centre (54,49). The 1.12 portrait starts at (42,12).
 local art = {
-    seam = {x=88, y=58, w=13, h=13},
     status = {u=2,v=2,w=196,h=71,x=-36,y=-35},
     threat = {u=202,v=2,w=192,h=71,x=-35.5,y=-35.5},
     corner = {u=400,v=2,w=23,h=23,x=4.5,y=4.5},
@@ -39,7 +61,6 @@ local art = {
 }
 DFUI.PlayerArt = art
 
-local unitPath=DFUI:GetInfoOrCons("tex").."unitframes\\"
 function art.Texture(t,p)
     if p==art.rest then
         t:SetTexture(unitPath.."PlayerRest.tga")
@@ -201,33 +222,16 @@ DFUI:NewMod("Player", 1, function()
     end
 
     function Setup:FrameTextures()
-        PlayerFrameTexture:SetTexture(self.texpath .. "UI-TargetingFrameDF.blp")
-        -- 使用整幅 DF 纹理，仅翻转前景。原生 XML 的 232×100 裁片不适用。
-        PlayerFrameTexture:SetTexCoord(1, 0, 0, 1)
+        self.frameArt=DFUI.UnitFrameArt("Player")
         PlayerFrameTexture:SetWidth(256)
         PlayerFrameTexture:SetHeight(128)
         DFUI:PlaceUnitRegion(self, PlayerFrameTexture, "TOPLEFT", PlayerFrame, "TOPLEFT", 0, 0)
         PlayerFrameTexture:SetDrawLayer("BACKGROUND")
-        PlayerFrameBackground:SetTexture(self.texpath .. "UI-TargetingFrameDF-Background.blp")
-        PlayerFrameBackground:SetTexCoord(0, 1, 0, 1)
         PlayerFrameBackground:SetWidth(256)
         PlayerFrameBackground:SetHeight(128)
         DFUI:PlaceUnitRegion(self, PlayerFrameBackground, "TOPLEFT", PlayerFrame, "TOPLEFT", 0, 0)
         PlayerFrameBackground:SetDrawLayer("BACKGROUND")
-        -- The stock ring has a translucent notch where the mana bar meets the portrait.
-        -- Back only that corner, below the portrait. Other borders have a closed rim.
-        local p = art.seam
-        self.seam = PlayerFrame:CreateTexture(nil, "BACKGROUND")
-        self.seam:SetPoint("TOPLEFT", PlayerFrame, "TOPLEFT", p.x, -p.y)
-        self.seam:SetWidth(p.w)
-        self.seam:SetHeight(p.h)
-        self.seam:SetTexture(0.06, 0.05, 0.04, 1)
         PlayerStatusTexture:SetTexture("")
-    end
-
-    function Setup:Portrait()
-        PlayerFrame.portrait:SetHeight(62)
-        PlayerFrame.portrait:SetWidth(62)
     end
 
     function Setup:NameText()
@@ -407,7 +411,7 @@ DFUI:NewMod("Player", 1, function()
         self.energyTickFrame.spark = self.energyTickFrame:CreateTexture(nil, 'OVERLAY')
         self.energyTickFrame.spark:SetTexture('Interface\\CastingBar\\UI-CastingBar-Spark')
         self.energyTickFrame.spark:SetHeight(27)
-        self.energyTickFrame.spark:SetWidth(17)
+        self.energyTickFrame.spark:SetWidth(DFUI.Motion.energySparkWidth)
         self.energyTickFrame.spark:SetBlendMode('ADD')
     end
 
@@ -417,7 +421,6 @@ DFUI:NewMod("Player", 1, function()
         self:HealthBarText()
         self:ManaBar()
         self:ManaBarText()
-        self:Portrait()
         self:LevelText()
         self:NameText()
         self:StateIcons()
@@ -795,7 +798,7 @@ DFUI:NewMod("Player", 1, function()
 
                 local pos = 130 * (this.current / this.max)
                 this.spark:Show()
-                this.spark:SetPoint('LEFT', pos - 8.5, 0)
+                this.spark:SetPoint('CENTER',this,'LEFT',pos,0)
             end)
         else
             Setup.energyTickFrame:SetScript('OnUpdate', nil)
@@ -803,10 +806,15 @@ DFUI:NewMod("Player", 1, function()
     end
 
     callbacks.eliteBorder = function(value)
-        if value == "standard" then Setup.seam:Show() else Setup.seam:Hide() end
-        local tex = Setup.texpath .. DFUI.PlayerBorderFile(value)
-        PlayerFrameTexture:SetTexture(tex)
-        PlayerFrameTexture:SetTexCoord(1, 0, 0, 1)
+        local file=playerBorders[value]
+        local layout=file and previous.Player or Setup.frameArt
+        local mirror=layout.mirror
+        PlayerFrameTexture:SetTexture(Setup.texpath .. (file or layout.frame))
+        PlayerFrameTexture:SetTexCoord(mirror and 1 or 0, mirror and 0 or 1, 0, 1)
+        PlayerFrameBackground:SetTexture(Setup.texpath .. layout.inset)
+        PlayerFrameBackground:SetTexCoord(0, 1, 0, 1)
+        PlayerFrame.portrait:SetWidth(layout.size)
+        PlayerFrame.portrait:SetHeight(layout.size)
     end
 
     -- 把血/蓝条的取值刷新独立出来, 供事件处理器和重试帧共用

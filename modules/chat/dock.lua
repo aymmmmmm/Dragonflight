@@ -3,10 +3,12 @@
 local D={skins={}}
 DFUI.ChatDock=D
 local atlas=DFUI:GetInfoOrCons("tex").."chat\\dock"
+D.copyIcon="Interface\\Buttons\\UI-GuildButton-OfficerNote-Up"
+D.gripArt=DFUI:GetInfoOrCons("tex").."chat\\grip-"
 local rect={
     left={2,2,16,32},mid={22,2,32,32},right={58,2,16,32},
     selLeft={78,2,16,32},selMid={98,2,32,32},selRight={134,2,16,32},
-    grip={154,2,16,16},sound={174,2,29,29},socket={207,2,27,26},last={44,44,17,15},
+    sound={174,2,29,29},socket={207,2,27,26},last={44,44,17,15},
 }
 local function art(parent,key,layer)
     local v=rect[key]
@@ -68,6 +70,17 @@ local function style(s,on,selected,hover,force)
     if s.on~=on then
         force=true
         s.on=on
+        local f=s.frame
+        if f.GetSpacing and f.SetSpacing then
+            local gap=f:GetSpacing()
+            if on and type(gap)=="number" and gap>=0 and gap<2 then
+                s.spacing=gap
+                f:SetSpacing(2)
+            elseif not on and s.spacing then
+                if gap==2 then f:SetSpacing(s.spacing) end
+                s.spacing=nil
+            end
+        end
         for _,t in ipairs(s.original) do
             if on then
                 s[t]=t:IsShown()
@@ -208,7 +221,8 @@ function D:Create()
     rail:SetPoint("BOTTOMRIGHT",ChatFrame1,"BOTTOMLEFT",-2,-6)
     rail:Hide()
     local bg=rail:CreateTexture(nil,"BACKGROUND")
-    bg:SetAllPoints(rail) bg:SetTexture(0,0,0,.47)
+    bg:SetAllPoints(rail)
+    self.railBg=bg
     local sound=control(rail,24,24,"频道与窗口设置",function()
         local f=D:Active()
         if f then
@@ -217,25 +231,29 @@ function D:Create()
         end
     end)
     self.soundButton=sound
-    sound:SetPoint("TOP",rail,"TOP",0,-2)
     art(sound,"socket","BACKGROUND"):SetAllPoints(sound)
     local glyph=art(sound,"sound")
     glyph:SetPoint("CENTER",sound,"CENTER",0,0)
-    glyph:SetWidth(17) glyph:SetHeight(17)
     self.sound=glyph
-    local copy=control(rail,22,22,"复制当前页签最近 100 条消息",function() D:OpenCopy() end)
-    copy:SetPoint("TOP",rail,"TOP",0,-58)
+    self.menuSocket=art(rail,"socket","BORDER")
+    local copy=control(rail,24,24,"复制当前页签最近 100 条消息",function() D:OpenCopy() end)
     art(copy,"socket","BACKGROUND"):SetAllPoints(copy)
-    self:DrawClipboard(copy)
+    local paper=copy:CreateTexture(nil,"ARTWORK")
+    paper:SetTexture(self.copyIcon)
+    paper:SetPoint("CENTER",copy,"CENTER",0,0)
+    self.paper=paper
     self.copyButton=copy
     local holder=CreateFrame("Frame",nil,UIParent)
     holder:SetFrameStrata("LOW")
     holder:SetWidth(17)
     self.holder=holder
+    self.scrollBg=holder:CreateTexture(nil,"BACKGROUND")
+    self.scrollBg:SetAllPoints(holder)
     holder:Hide()
     holder:EnableMouseWheel(true)
     holder:SetScript("OnMouseWheel",function() scroll(-arg1) end)
     self.scroll=DFUI.CreateMinimalScrollbar(holder,holder,{
+        textures=DFUI.MinimalScrollAtlas,disabledAlpha=.6,thumbMinH=23,
         width=17,slim=true,xOffset=0,arrowH=11,arrowTopPad=0,arrowBotPad=0,
         topInset=1,botInset=32,onScrollDelta=scroll,onScrollAbs=seek,
     })
@@ -248,11 +266,39 @@ function D:Create()
     local grip=control(holder,16,16,resizeHint)
     grip:SetPoint("BOTTOMRIGHT",holder,"BOTTOMRIGHT",0,0)
     grip:SetFrameLevel(holder:GetFrameLevel()+6)
-    art(grip,"grip"):SetAllPoints(grip)
+    grip:SetNormalTexture(self.gripArt.."up.tga")
+    grip:SetPushedTexture(self.gripArt.."down.tga")
+    grip:SetHighlightTexture(self.gripArt.."highlight.tga","ADD")
     grip:SetScript("OnMouseDown",startResize)
     grip:SetScript("OnMouseUp",function() if arg1=="LeftButton" then stopResize() end end)
     grip:SetScript("OnHide",stopResize)
     self.grip=grip
+end
+-- Native MenuButton keeps its own scale and click handler. Its 32-wide
+-- bubble has eight blank pixels on the right, so only shift the artwork.
+local function bubbleOffset(menu,x)
+    for _,t in pairs({menu:GetNormalTexture(),menu:GetPushedTexture()}) do
+        t:ClearAllPoints()
+        t:SetPoint("TOPLEFT",menu,"TOPLEFT",x,0)
+        t:SetPoint("BOTTOMRIGHT",menu,"BOTTOMRIGHT",x,0)
+    end
+end
+local function layoutButtons(menu,rail)
+    local scale=rail:GetEffectiveScale()
+    local ratio=scale/menu:GetEffectiveScale()
+    local height=(ChatFrame1:GetHeight() or 0)*ChatFrame1:GetEffectiveScale()/scale+9
+    local size=math.min(24,math.max(12,math.floor((height-10)/3)))
+    if D.menuRatio==ratio and D.buttonSize==size then return end
+    D.menuRatio,D.buttonSize=ratio,size
+    for i,b in ipairs({D.soundButton,D.menuSocket,D.copyButton}) do
+        b:SetWidth(size) b:SetHeight(size)
+        b:SetPoint("TOP",rail,"TOP",0,-2-(i-1)*(size+3))
+    end
+    D.sound:SetWidth(size-7) D.sound:SetHeight(size-7)
+    D.paper:SetWidth(size-5) D.paper:SetHeight(size-5)
+    menu:SetWidth(size*ratio) menu:SetHeight(size*ratio)
+    menu:SetPoint("TOP",rail,"TOP",0,-(size+5)*ratio)
+    bubbleOffset(menu,size*ratio/8)
 end
 local function positionControls(d,active,hover)
     local rail,holder,menu=D.rail,D.holder,ChatFrameMenuButton
@@ -284,25 +330,37 @@ local function positionControls(d,active,hover)
                 D.menuPoint={"BOTTOM",ChatFrame1UpButton,"TOP",0,0}
             end
         end
+        D.menuWidth,D.menuHeight=menu:GetWidth(),menu:GetHeight()
         menu:ClearAllPoints()
-        menu:SetPoint("TOP",rail,"TOP",0,-32)
     elseif not replace and D.menuPoint then
+        bubbleOffset(menu,0)
+        menu:SetWidth(D.menuWidth) menu:SetHeight(D.menuHeight)
+        D.menuRatio=nil
         menu:ClearAllPoints()
         menu:SetPoint(unpack(D.menuPoint))
         menu:SetAlpha(D.menuAlpha)
         show(menu,d.showButtons)
         D.menuPoint=nil
     end
-    if replace then show(menu,controls) end
+    if replace then
+        layoutButtons(menu,rail)
+        show(menu,controls)
+    end
     show(D.copyButton,controls and d.copyButton)
     show(rail,controls)
     show(holder,controls and (hover or D.scroll.thumb.dragging or D.sizing))
     if not controls then return end
+    if D.opacity~=d.dockOpacity then
+        D.opacity=d.dockOpacity
+        D.railBg:SetTexture(0,0,0,D.opacity)
+        D.scrollBg:SetTexture(0,0,0,D.opacity)
+    end
     local alpha=hover and 1 or .2
     if rail:GetAlpha()~=alpha then rail:SetAlpha(alpha) end
     if menu:GetAlpha()~=alpha then menu:SetAlpha(alpha) end
     local v=1-d.chatDarkMode
     D.sound:SetVertexColor(v*d.chatColor[1],v*d.chatColor[2],v*d.chatColor[3])
+    D.paper:SetVertexColor(v*d.chatColor[1],v*d.chatColor[2],v*d.chatColor[3])
     syncScroll(active)
 end
 -- This client can crash inside GetPoint on the main chat frame. Use only

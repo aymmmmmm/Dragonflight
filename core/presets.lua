@@ -265,6 +265,7 @@ end
 function K:Import(code)
     local ok,data=pcall(decode,code)
     if ok and data then return data end
+    if DFUI:IsRepeatedShareCode(code) then return nil,L("分享码重复，请清空后只粘贴一次") end
     return nil,L("分享码无效、过期或不完整")
 end
 function K:Save(name,plan)

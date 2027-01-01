@@ -29,6 +29,16 @@ function S.QuestColor(level,hover)
 end
 
 local T=DFUI.Typography
+-- 地图按窗口缩放，沿用角色的字体、颜色和字效。独立任务日志保留原字号。
+S.sizes={
+    windowTitle=T.section,inkTitle=T.section,
+    groupTitle=T.body,inkSection=T.body,
+    rowMain=T.dense,inkBody=T.dense,inkState=T.dense,
+    rowSub=T.secondary,note=T.secondary,
+}
+function S.Text(fs,role)
+    return T.Apply(fs,role,nil,nil,S.sizes[role])
+end
 local media=DFUI:GetInfoOrCons("media").."map\\"
 -- 1.12 实机无法显示 1024 宽的整张图集。原尺寸裁片，格式为页号、左右、上下。
 local atlas={media.."journal-main.tga",media.."journal-parts.tga",media.."journal-details.tga",media.."journal-rewards.tga"}
@@ -49,6 +59,8 @@ local uv={
     metalBR={1,447,511,133,197},
     story={2,1,261,1,59},
     selected={2,1,261,61,119},
+    -- 地图单行选中底纹裁去金线下方的透明留白，亮边落在本行底部。
+    mapSelected={2,1,261,61,108},
     upL={1,447,463,199,245},
     upM={1,465,481,199,245},
     upR={1,483,499,199,245},
@@ -194,7 +206,7 @@ function S.NavSegment(b,home)
     end
 end
 
-function S.Button(parent,width,text,click,kind)
+function S.Button(parent,width,text,click,kind,size)
     local b=CreateFrame("Button",nil,parent)
     b:SetFrameLevel(parent:GetFrameLevel()+5)
     b:SetWidth(width) b:SetHeight(23)
@@ -208,7 +220,7 @@ function S.Button(parent,width,text,click,kind)
     local label=b:CreateFontString(nil,"OVERLAY")
     b.label=label
     local over,down,styled
-    -- 菜单项是列表行，下拉框显示当前值，其余为按钮，23 高的按钮取正文字号。
+    -- 各种交互状态沿用同一字号。
     local role=menu and "rowMain" or drop and "value" or "button"
     local function paint()
         if b.navPaint then b.navPaint(down,over) end
@@ -219,7 +231,7 @@ function S.Button(parent,width,text,click,kind)
         local key=(danger and "danger" or role)..(state or "")
         if styled~=key then
             styled=key
-            T.Apply(label,danger and not menu and "danger" or role,state,nil,T.body)
+            T.Apply(label,danger and not menu and "danger" or role,state,nil,size or T.body)
             if danger and menu and state~="disabled" then label:SetTextColor(unpack(T.red)) end
         end
         if menu then label:SetPoint("LEFT",b,"LEFT",down and 9 or 8,down and -1.5 or -.5)
@@ -243,9 +255,9 @@ function S.Button(parent,width,text,click,kind)
     b:SetLabel(text)
     return b
 end
-function S.Filter(parent,width,text,menuWidth)
-    local b=S.Button(parent,width,text,nil,"drop")
-    return DFUI.CreatePanelFilter(parent,"WorldMapFilter",T.body,menuWidth,b)
+function S.Filter(parent,width,text,menuWidth,size)
+    local b=S.Button(parent,width,text,nil,"drop",size)
+    return DFUI.CreatePanelFilter(parent,"WorldMapFilter",size or T.body,menuWidth,b)
 end
 
 -- pfQuest 每次 OnShow 都会重设原生菜单宽度和对齐。只处理外观和锚点，保留原生按钮和脚本。
@@ -283,26 +295,8 @@ function S.QuestDrop(drop,width,ratio)
     fs:SetPoint("CENTER",bg,"CENTER",-7/ratio,-.5/ratio)
     fs:SetWidth((width-26)/ratio)
     fs:SetJustifyH("CENTER")
-    T.Apply(fs,"value",nil,ratio)
+    T.Apply(fs,"value",nil,ratio,T.dense)
     return true
 end
 
--- 10.1 MinimalScrollBar 使用 2403/2404 的 8 像素端帽，不含大滑块的透明过渡段。
-local scrollParts={
-    up={1,31,17,11}, ["up-down"]={1,44,17,11}, ["up-over"]={20,31,17,11},
-    down={1,18,17,11}, ["down-down"]={20,18,17,11}, ["down-over"]={39,18,17,11},
-    trackTop={40,54,8,8}, trackBot={40,44,8,8}, trackMid={1,0,8,1,true},
-    top={20,54,8,8}, ["top-down"]={30,44,8,8}, ["top-over"]={30,54,8,8},
-    mid={31,1,8,715,true}, ["mid-down"]={11,1,8,715,true}, ["mid-over"]={21,1,8,715,true},
-    bot={39,31,8,8}, ["bot-down"]={49,31,8,8}, ["bot-over"]={20,44,8,8},
-}
-local function scrollRegion(t,id)
-    local r=scrollParts[id]
-    local w,h=64,64
-    -- 纵向渐变压至 512 高，归一化坐标仍按 10.1 源图的 1024 高计算。
-    if r[5] then h=1024 end
-    t:SetTexture(media..(r[5] and "scroll-track.tga" or "scroll-proportional.tga"))
-    t:SetTexCoord(r[1]/w,(r[1]+r[3])/w,r[2]/h,(r[2]+r[4])/h)
-end
-S.scroll={region=scrollRegion,up="up",down="down",trackTop="trackTop",trackMid="trackMid",
-    trackBot="trackBot",trackCapH=8,thumbTop="top",thumb="mid",thumbBot="bot"}
+S.scroll=DFUI.MinimalScrollAtlas

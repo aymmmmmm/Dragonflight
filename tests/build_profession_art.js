@@ -96,7 +96,7 @@ try {
     save("rock",stone);
     exportRect(prof,"skillbar_fill_flipbook_defaultblue","rank-default",512,32);
     // Retail flipbooks have 2 columns, 34px rows and a 2s period. Keep the same
-    // duration at 12fps in a single 512-square sheet per profession. One texel
+    // source order across 24-frame pages. Only page one holds the end flare. One texel
     // of duplicated padding above and below each frame prevents linear bleed.
     for(const [key,rect] of rects){
         if(!key.startsWith("skillbar_flare_")) continue;
@@ -104,33 +104,25 @@ try {
         const fill=rects.get("skillbar_fill_flipbook_"+kit);
         assert(fill && fill.id===rect.id && fill.w===1712 && !(fill.h%34),kit);
         const fx=decode("professions/professionsfx"+kit);
-        const sheet=blank(512,512);
-        for(let j=0;j<24;j++){
-            const frame=Math.floor(j*2*fill.h/34/24);
-            const source={x:fill.x+(frame%2)*856,y:fill.y+Math.floor(frame/2)*34,w:856,h:34};
-            const y=1+20*j;
-            copy(fx,source,sheet,0,y,512,18);
-            const start=18+y*2048;
-            sheet.buf.copyWithin(start-2048,start,start+2048);
-            sheet.buf.copyWithin(start+18*2048,start+17*2048,start+18*2048);
+        const frames=2*fill.h/34;
+        assert.strictEqual(frames,kit==="enchanting"?74:kit==="jewelcrafting"?44:60,kit);
+        for(let start=0;start<frames;start+=24){
+            const sheet=blank(512,512), stride=sheet.w*4;
+            const rows=(y,n)=>sheet.buf.subarray(18+y*stride,18+(y+n)*stride);
+            for(let j=0;j<24 && start+j<frames;j++){
+                const frame=start+j, y=1+20*j;
+                const source={x:fill.x+(frame%2)*856,y:fill.y+Math.floor(frame/2)*34,w:856,h:34};
+                copy(fx,source,sheet,0,y,512,18);
+                rows(y-1,1).set(rows(y,1));
+                rows(y+18,1).set(rows(y+17,1));
+                assert(rows(y,18).some((v,k)=>k%4===3 && v),kit+" empty frame "+frame);
+                assert(rows(y-1,1).equals(rows(y,1)) && rows(y+18,1).equals(rows(y+17,1)));
+            }
+            if(!start) copy(fx,rect,sheet,0,484,64,24);
+            save("rank-"+kit+(start?"-"+(start/24+1):""),sheet);
         }
-        copy(fx,rect,sheet,0,484,64,24);
-        // Jewelcrafting holds the same image across several frames in the source.
-        // Check visibility and padding separately from the presence of animation.
-        let animated=false;
-        const stride=sheet.w*4;
-        const rows=(y,n)=>sheet.buf.subarray(18+y*stride,18+(y+n)*stride);
-        for(let j=0;j<24;j++){
-            const y=1+20*j;
-            const pixels=rows(y,18);
-            assert(pixels.some((v,k)=>k%4===3 && v),kit+" empty frame "+j);
-            assert(rows(y-1,1).equals(rows(y,1)) && rows(y+18,1).equals(rows(y+17,1)),kit+" padding "+j);
-            if(!pixels.equals(rows(1,18))) animated=true;
-        }
-        assert(animated,kit+" has no animation");
-        save("rank-"+kit,sheet);
     }
-    assert.strictEqual(count,35);
+    assert.strictEqual(count,61);
     console.log(check?"Verified":"Built",count,"Dragonflight profession textures");
 } finally {
     if(fs.existsSync(file)) fs.unlinkSync(file);

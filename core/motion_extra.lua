@@ -74,6 +74,40 @@ function P.level(e,t)
 end
 
 local banner,lastLevel
+local notices={recipe={},skill={},item={},roll={}}
+M.notices=notices
+-- A simultaneous recipe and loot receipt used to occupy the same pixels.
+-- Stack up to three rows, then split into two columns above the roll results.
+function M.layoutNotices()
+    local top=banner and banner:IsShown() and 310 or 80
+    local visible={}
+    for _,group in ipairs({notices.recipe,notices.item}) do
+        for _,f in ipairs(group) do
+            if f:IsShown() then table.insert(visible,f) end
+        end
+    end
+    local n=table.getn(visible)
+    for i,f in ipairs(visible) do
+        local x=n<=3 and 0 or i<=3 and -160 or 160
+        f:ClearAllPoints()
+        f:SetPoint("TOP",UIParent,"TOP",x,-top-math.mod(i-1,3)*102)
+    end
+    local bottom=top+math.min(n,3)*102
+    local high=0
+    for i,f in ipairs(notices.roll) do
+        if f:IsShown() then high=i end
+    end
+    local x=0
+    if high>0 and UIParent:GetHeight()-160-(high-1)*122-82<bottom then
+        x=-math.min(UIParent:GetWidth()/2-138,n>3 and 464 or 310)
+    end
+    for i,f in ipairs(notices.roll) do
+        if f:IsShown() then
+            f:ClearAllPoints()
+            f:SetPoint("BOTTOM",UIParent,"BOTTOM",x,160+(i-1)*122)
+        end
+    end
+end
 local function hideBanner(e) e.host:Hide() end
 function M.level(value)
     local n=tonumber(value)
@@ -89,6 +123,7 @@ function M.level(value)
         levelText(banner,n)
     end
     banner:Show()
+    M.layoutNotices()
     M.play(banner,"level",M.levelDuration,P.level,nil,hideBanner)
     return banner
 end
@@ -146,56 +181,114 @@ function M.mark(button,on,color)
     end
 end
 
--- A 1.12 texture has no mask. Move a narrow sampling window over the original
--- artwork, clipping it to the bar, including the join of the two crafting tiles.
-local function wipe(e,t,craft)
-    local w,h=e.host:GetWidth(),e.host:GetHeight()
-    local count=craft and 2 or 1
-    local p=M.unit(t/.5)
-    local id=craft and 14352 or 14364
-    local a=DFUI.MotionArt[id]
-    local slice=math.min(a[2],math.max(5,h*2))
-    local y=(a[2]-slice)*p
-    for i=1,count do
-        local layer=add(e,i,id,w/count,h,(i-(count+1)/2)*w/count,0,.95*(1-p^4),i-1)
-        layer:SetTexCoord(.5/a[6],(a[1]-.5)/a[6],(y+.5)/a[7],(y+slice-.5)/a[7])
+-- A 1.12 reload can see new Lua before new files. Keep the original progress
+-- texture underneath, even if the client accepts a path but draws no pixels.
+M.castBase=DFUI:GetInfoOrCons("tex").."castbar\\CastingBarStandard3.tga"
+function M.bindCastDetail(base,detail)
+    base.castMode,base.castDetail=nil,nil
+    detail:Hide()
+    detail:ClearAllPoints()
+    if not DFUI.TrySetTexture(detail,M.edges.."cast-fill.tga") then return end
+    detail:SetAllPoints(base)
+    base.castDetail=detail
+    detail:Show()
+end
+
+-- 14234, 14233 and 14232 are optional. Never apply atlas UVs to the base.
+local fillRows={cast=0,channel=1,craft=2,success=3,failed=3}
+function M.castFill(t,left,right,mode)
+    local detail=t.castDetail
+    if t.castMode~=mode then
+        t.castMode=mode
+        local r,g,b=1,.82,0
+        if mode=="channel" then r,g,b=.42,.88,.12
+        elseif mode=="craft" then r,g,b=.32,.73,1
+        elseif mode=="success" then r,g,b=0,1,0
+        elseif mode=="failed" then r,g,b=1,0,0 end
+        t:SetVertexColor(r,g,b)
+        if detail then
+            if fillRows[mode]==3 then detail:SetVertexColor(r,g,b)
+            else detail:SetVertexColor(1,1,1) end
+        end
+    end
+    t:SetTexCoord(left,right,0,1)
+    if detail then
+        local y=fillRows[mode]*16
+        detail:SetTexCoord((1+209*left)/256,(1+209*right)/256,y/64,(y+15)/64)
     end
 end
-function P.finish(e,t)
-    wipe(e,t,false)
-    local w=e.host:GetWidth()
-    local p=M.unit(t/.5)
-    add(e,2,14359,w*.55,23,-w*.18,38*p*p,1-p)
-    add(e,3,14360,w*.61,37,w*.16,34*p*(2-p),1-p)
-    add(e,4,14361,w*.52,18,0,14*p,M.unit((t-.22)/.08)*(1-p))
-end
-function P.craft(e,t) wipe(e,t,true) end
-function P.channel(e,t)
-    local w,h=e.host:GetWidth(),e.host:GetHeight()
-    local p=M.unit(t/.5)
-    local a=1-p*p
-    add(e,1,14366,(.32+.68*p)*w,h+6,0,0,.75*a)
-    add(e,2,14350,w*.52,h+9,(p-.5)*w*.44,0,a)
-    for i=1,2 do
-        local k=i==1 and 1 or -1
-        local angle=k*p*math.pi/4
-        local x,y=math.cos(angle)*.32,math.sin(angle)*.32
-        local layer=add(e,i+2,14347+i,w*.36,h+9,k*w*(.24-.16*p),0,a)
-        local r=DFUI.MotionArt[14347+i]
-        local u,v=r[1]/r[6],r[2]/r[7]
-        layer:SetTexCoord((.5-x+y)*u,(.5-x-y)*v,(.5-x-y)*u,(.5+x-y)*v,
-            (.5+x+y)*u,(.5-x+y)*v,(.5+x-y)*u,(.5+x+y)*v)
+
+-- Keep the original overlap relative to the new marker width, mirrored for RTL.
+local tails={cast="tail-cast",craft="tail-craft",channel="tail-channel"}
+function M.castGlow(e,progress,direction,mode)
+    if progress<=0 or progress>=1 or not (M.enabled or e.preview) then
+        for _,layer in ipairs(e.layers) do layer:Hide() end
+        return
     end
+    local w,h=e.host:GetWidth(),e.host:GetHeight()
+    local center=direction=="center"
+    local span=center and w/2 or w
+    local travel=span*progress
+    local channel=mode=="channel"
+    local length=channel and 11 or 37
+    local gap=math.min(M.pipWidth*(channel and .375 or .25),travel*.5)
+    local width=math.min(length,travel-gap)
+    local x=(center and 0 or -w/2)+travel-gap-width/2
+    local u,v=(127.5-127*width/length)/128,127.5/128
+    local alpha=math.min(1,travel/6,(span-travel)/3)
+    for i=1,(center and 2 or 1) do
+        local reverse=direction=="right" or i==2
+        local light=M.edge(e,i,tails[mode] or tails.cast)
+        if not light then
+            if e.layers[2] then e.layers[2]:Hide() end
+            return
+        end
+        light:SetDrawLayer("ARTWORK")
+        light:SetBlendMode(channel and "BLEND" or "ADD")
+        light:SetTexCoord(reverse and v or u,reverse and u or v,.5/32,31.5/32)
+        M.place(light,width,h*(channel and 11 or 12)/16,reverse and -x or x,0,alpha)
+    end
+    if not center and e.layers[2] then e.layers[2]:Hide() end
+end
+
+-- Each of the 32 cells already contains the moving glow and particles
+-- clipped by the stationary border and the mode-specific inner mask.
+local function finish(e,t,key)
+    local light=M.edge(e,1,key)
+    if not light then return end
+    local n=math.min(31,math.floor(t*64))
+    local x,y=math.mod(n,2)*256,math.floor(n/2)*16
+    light:SetTexCoord((x+.5)/512,(x+255.5)/512,(y+.5)/256,(y+15.5)/256)
+    light:SetDrawLayer("ARTWORK")
+    light:SetBlendMode("ADD")
+    M.place(light,e.host:GetWidth(),e.host:GetHeight()*.81)
+end
+function P.finish(e,t) finish(e,t,"finish-standard") end
+function P.craft(e,t) finish(e,t,"finish-craft") end
+function P.channel(e,t) finish(e,t,"finish-channel") end
+function M.castOnTime(deadline)
+    local now=GetTime()
+    return deadline and now>=deadline-.1 and now<=deadline+1
 end
 function M.finish(bar,mode,deadline)
-    if not deadline or GetTime()<deadline-.1 or GetTime()>deadline+1 then return end
+    if not M.castOnTime(deadline) then return end
     M.play(bar,"finish",.5,mode=="channel" and P.channel or mode=="craft" and P.craft or P.finish)
 end
 
+-- 10.1 CooldownFrameTemplate. The 1.12 star4 is byte-identical, but its
+-- Model has no SetBlingTexture. Fade a single tinted region inside the icon.
+M.cooldownDuration=.3
 function P.cooldown(e,t)
     if not e.preview and (not M.cooldownOn or ActionButton_GetPagedID(e.host)~=e.data.slot) then return true end
-    local w=e.host:GetWidth()
-    M.sprite(e,1,22210,w,w,0,0,1,t/.75):SetBlendMode("ADD")
+    local star=e.layers[1]
+    if not star then
+        star=M.layer(e,1)
+        star:SetTexture("Interface\\Cooldown\\star4")
+        star:SetBlendMode("ADD")
+        star:SetVertexColor(.3,.6,1)
+    end
+    local w=e.host:GetWidth()*39/45
+    M.place(star,w,w,0,0,.8*(1-M.unit(t/e.duration)))
 end
 
 function P.mail(e,t)
@@ -245,8 +338,7 @@ function M.watchMail(parent,icon)
     end)
 end
 
--- Keep areaName and the native label text untouched. A transient copy carries
--- the last string only while the cursor leaves a region, never over a POI.
+-- FrameXML changes only the label on POI hover. Keep areaName intact for OnLeave.
 function P.zone(e,t)
     local f=e.host
     local a=M.unit(t/.3)^2
@@ -271,14 +363,15 @@ end
 function M.zone(map,label)
     local e=map.dfZoneFade
     local text=label and label:GetText()
-    local name=map.areaName
-    if not M.enabled or not label or map.poiHighlight
-        or (text and text~="" and (not name or name=="" or not string.find(text,name,1,true))) then
+    local name=map.poiHighlight and text or map.areaName
+    if not M.enabled or not label
+        or (text and text~="" and text~=name and (not name or name=="" or not string.find(text,name,1,true))) then
         if e and e.name then clearZone(e) end
         return
     end
     if not name or name=="" or not text or text=="" or not label:IsShown() then
         if not e or not e.name then return end
+        if map.poiHighlight then clearZone(e) return end
         restoreZone(e)
         local t=GetTime()-e.start
         if not e.outAt then e.outAt,e.outAlpha=t,e.alpha end
@@ -320,20 +413,15 @@ function P.expiry(e,t)
     end
     local w=e.host:GetWidth()
     local r=math.max(1,w*.08)
-    local d=(w+r)/2
-    local p=math.mod(t,1)
     local a=.7-.25*math.cos(t*math.pi*2)
     M.sprite(e,1,35433,w+4*r,w+4*r,0,0,.6*a)
-    local id=35435+math.mod(math.floor(t),3)
-    local x=.02+.68*p
-    for i=1,4 do
-        local k=math.mod(i,2)==1 and 1 or -1
-        local side=i>2
-        local layer=add(e,i+1,id,side and r or w+2*r,side and w or r,
-            side and k*d or 0,side and 0 or k*d,a)
-        if side then layer:SetTexCoord(.43,.57,1-x,1-x-.28)
-        else layer:SetTexCoord(x,x+.28,.43,.57) end
-    end
+    local layer=M.edge(e,2,"aura")
+    if not layer then return end
+    local n=math.mod(math.floor(t*20),60)
+    local x,y=math.mod(n,8)*64,math.floor(n/8)*64
+    layer:SetTexCoord((x+.5)/512,(x+63.5)/512,(y+.5)/512,(y+63.5)/512)
+    layer:SetBlendMode("ADD")
+    M.place(layer,w+4*r,w+4*r,0,0,a)
 end
 M.auraOn,M.cooldownOn=true,true
 function M.expiry(btn,left,deadline)
@@ -347,4 +435,246 @@ function M.expiry(btn,left,deadline)
         return
     end
     M.play(btn,"expiry",left,P.expiry,deadline)
+end
+
+-- Full 10.1 skill-bar sheets, 24 cells per 512px page. The flare stays on page one.
+local rankRoot=DFUI:GetInfoOrCons("tex").."panels\\df\\professions\\recipe\\rank-"
+function M.rankIndex(kit,t)
+    local count=kit=="enchanting" and 74 or kit=="jewelcrafting" and 44 or 60
+    return math.min(count-1,math.floor(M.unit(t/2)*count))
+end
+function M.rankPath(kit,page)
+    return rankRoot..kit..(page>0 and "-"..(page+1) or "")..".tga"
+end
+-- Keep the measured width independent of animation page availability.
+-- A failed page uses a whole frame from page one, never the missing page's UV.
+function M.rankBounds(tex,kit,index)
+    local page=math.floor(index/24)
+    if tex.rankKit~=kit or tex.rankPage~=page then
+        tex.rankKit,tex.rankPage=kit,page
+        tex.rankStatic,tex.rankPlain=nil,nil
+        if not DFUI.TrySetTexture(tex,M.rankPath(kit,page)) then
+            tex.rankStatic=true
+            if page==0 or not DFUI.TrySetTexture(tex,M.rankPath(kit,0)) then
+                tex.rankPlain=true
+                if not DFUI.TrySetTexture(tex,rankRoot.."default.tga") then
+                    tex:SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
+                end
+            end
+        end
+    end
+    if tex.rankPlain then return 0,1 end
+    local y=1+(tex.rankStatic and 0 or math.mod(index,24)*20)
+    return y/512,(y+18)/512
+end
+-- Row-major cells of edges/rank.tga, built from each profession's own flare.
+local flareCells={alchemy=0,blacksmithing=1,cooking=2,enchanting=3,engineering=4,
+    fishing=5,herbalism=6,inscription=7,jewelcrafting=8,leatherworking=9,mining=10,skinning=11,tailoring=12}
+function M.rankFlare(flare,kit,width)
+    local w=math.min(width,53)
+    local n=flareCells[kit]
+    local u,v=math.mod(n,4)*64,math.floor(n/4)*32
+    flare:SetWidth(w)
+    flare:SetTexCoord((u+63.5-63*w/53)/256,(u+63.5)/256,(v+.5)/128,(v+31.5)/128)
+end
+function P.profession(e,t)
+    local index=M.rankIndex(e.data,t)
+    local tex=M.layer(e,1)
+    local top,bottom=M.rankBounds(tex,e.data,index)
+    local ratio=.42+.43*(1-(1-M.unit(t/.5))^2)
+    local span=e.host:GetWidth()
+    local width=span*ratio
+    tex:SetTexCoord(0,ratio,top,bottom)
+    tex:SetDrawLayer("BORDER")
+    M.place(tex,width,18,(width-span)/2)
+    M.tip(e.host,ratio,span,18,tex)
+    local glow=M.edge(e,2,"rank")
+    if not glow then return end
+    M.rankFlare(glow,e.data,width)
+    glow:SetBlendMode("ADD")
+    glow:SetHeight(16)
+    glow:ClearAllPoints()
+    glow:SetPoint("RIGHT",tex,"RIGHT",0,0)
+    glow:Show()
+end
+
+-- Hover only. No simulated page clicks or extra mouse regions.
+function P.corner(e,t)
+    local d=e.data
+    local phase
+    if e.preview then phase=math.min(M.unit(t/.25),M.unit((e.duration-t)/.25))
+    else
+        phase=M.unit(d.start+(d.open and 4 or -4)*t)
+        if phase==0 and not d.open then return true end
+        if d.phase==phase then return end
+        d.phase=phase
+    end
+    local tex=M.sprite(e,1,27221,150,155,0,0,1,phase)
+    tex:SetDrawLayer("BACKGROUND")
+    if not e.preview then
+        tex:ClearAllPoints()
+        tex:SetPoint("BOTTOMRIGHT",e.host,"BOTTOMRIGHT",-15,6)
+    end
+end
+function M.pageCorner(host,on)
+    local prev=host.dfEffects and host.dfEffects.corner
+    local phase=prev and prev.draw and prev.data.phase or 0
+    if not on and phase==0 then M.stop(host,"corner") return end
+    M.play(host,"corner",nil,P.corner,{open=on,start=phase})
+end
+
+-- MINIMAP_PING reports a point relative to the map center, not a combat intent.
+function P.ping(e,t)
+    local a=e.data
+    local mark=M.sprite(e,1,23552,65*a.scale,75*a.scale,0,0,1,t/.7)
+    mark:SetDrawLayer("ARTWORK")
+    mark:ClearAllPoints()
+    mark:SetPoint("CENTER",a.map,"CENTER",a.x,a.y)
+end
+function M.mapPing(host,map,x,y)
+    M.stop(host,"ping")
+    if not M.enabled or type(x)~="number" or type(y)~="number" or math.abs(x)>.5 or math.abs(y)>.5 then return end
+    local w,h=map:GetWidth(),map:GetHeight()
+    if w<=0 or h<=0 then return end
+    M.play(host,"ping",.7,P.ping,{map=map,x=x*w,y=y*h,scale=math.min(1,w/220,h/220)})
+end
+
+-- Noninteractive alert hosts. Live and demo use the same artwork and timeline.
+local captions={
+    zhCN={"学会新配方","学会新技能"},zhTW={"學會新配方","學會新技能"},
+    enUS={"New recipe learned","New skill learned"},koKR={"새 제조법 습득","새 기술 습득"},
+    deDE={"Neues Rezept","Neue Fähigkeit"},frFR={"Nouvelle recette","Nouvelle compétence"},
+    esES={"Nueva receta","Nueva habilidad"},ruRU={"Новый рецепт","Новый навык"},
+}
+-- Use the font actually applied to the region, including a user override.
+-- The name is plain text from the receipt, never the item link markup.
+function M.noticeText(fs,name,width)
+    if fs.SetNonSpaceWrap then fs:SetNonSpaceWrap(true) end
+    local cut=DFUI.TruncateToWidth(name,width,fs)
+    if cut==name then fs:SetText(name) return end
+    local first=string.gsub(string.gsub(cut,"…$",""),"%.%.%.$","")
+    local _,_,word=string.find(first,"^(.*)%s+%S*$")
+    if word and string.len(word)>string.len(first)/2 then first=word end
+    local rest=string.gsub(string.sub(name,string.len(first)+1),"^%s+","")
+    fs:SetText(first.."\n"..DFUI.TruncateToWidth(rest,width,fs))
+end
+
+function M.learnIcon(f,recipe,path)
+    if recipe and DFUI.ItemArt.TryPortrait(f.icon,path) then return end
+    f.icon:SetTexture(path)
+    -- On clients without portrait support the toast art covers the corners.
+    DFUI.ItemArt.Icon(f.icon)
+end
+
+function M.learnPanel(parent,recipe)
+    local f=CreateFrame("Frame",nil,parent)
+    f:SetWidth(recipe and 312 or 284)
+    f:SetHeight(recipe and 89 or 124)
+    f:EnableMouse(false)
+    f.icon=f:CreateTexture(nil,recipe and "BACKGROUND" or "ARTWORK")
+    f.icon:SetWidth(recipe and 64 or 38)
+    f.icon:SetHeight(recipe and 64 or 38)
+    f.icon:SetPoint("LEFT",f,"LEFT",recipe and 18 or 24,recipe and 0 or -24)
+    if not recipe then
+        local rim=f:CreateTexture(nil,"OVERLAY")
+        f.iconRim=rim
+        DFUI.ItemArt.FitBorder(rim,f.icon,38)
+        DFUI.ItemArt.Border(rim,1)
+    end
+    local cap=captions[GetLocale()] or captions.enUS
+    local title=f:CreateFontString(nil,"OVERLAY","GameFontHighlight")
+    local titleWidth=recipe and 200 or 220
+    title:SetWidth(titleWidth)
+    title:SetJustifyH("CENTER")
+    title:SetText(DFUI.TruncateToWidth(cap[recipe and 1 or 2],titleWidth,title))
+    title:SetPoint("TOP",f,"TOP",recipe and 33 or 0,recipe and -15 or -20)
+    f.nameLine=f:CreateFontString(nil,"OVERLAY","GameFontNormal")
+    f.nameLine:SetWidth(recipe and 182 or 191)
+    f.nameLine:SetHeight(38)
+    f.nameLine:SetJustifyH(recipe and "CENTER" or "LEFT")
+    f.nameLine:SetJustifyV("MIDDLE")
+    f.nameLine:SetPoint("LEFT",f,"LEFT",recipe and 98 or 71,recipe and -8.5 or -24)
+    return f
+end
+
+function P.recipe(e,t)
+    local f=e.host
+    f:SetAlpha(M.unit(t/.2)*M.unit((5.55-t)/1.5))
+    local bg=M.sprite(e,1,5518,312,89)
+    bg:SetDrawLayer("BORDER")
+    local glow=add(e,2,235399,400,171,0,0,M.unit(t/.2)*M.unit((.7-t)/.5))
+    glow:SetTexCoord(0,400/512,0,171/256)
+    local shine=add(e,3,235399,67,82,-122.5+240*M.unit((t-.2)/.65),-.5,M.unit(t/.2)*M.unit((.9-t)/.45))
+    shine:SetTexCoord(400/512,467/512,0,72/256)
+end
+function P.skill(e,t)
+    local f=e.host
+    f:SetAlpha(M.unit(t/.5)*M.unit(4-t))
+    local shade=M.sprite(e,1,397908,284,76,0,-24,.6)
+    shade:SetDrawLayer("BACKGROUND")
+    shade:SetTexCoord(1/512,285/512,124/512,200/512)
+    local gold=M.sprite(e,2,397908,223,115,0,71.5)
+    gold:SetDrawLayer("BACKGROUND")
+    gold:SetTexCoord(287/512,510/512,124/512,239/512)
+    local dot=M.sprite(e,3,397908,21,22,0,14)
+    dot:SetTexCoord(329/512,350/512,96/512,118/512)
+    local v=M.unit((t-.25)/.3)
+    f.icon:SetAlpha(v)
+    if f.iconRim then f.iconRim:SetAlpha(.65*v) end
+    f.nameLine:SetAlpha(v)
+end
+function M.learned(kind,name,icon)
+    if not M.enabled or not name or name=="" then return end
+    local recipe=kind=="recipe"
+    local pool=notices[kind]
+    local oldest,first
+    for i=1,3 do
+        local f=pool[i]
+        if not f or not f:IsShown() then
+            first=first or i
+        elseif f.learnName==name then return f
+        elseif not oldest or f.since<pool[oldest].since then oldest=i end
+    end
+    local slot=first or oldest
+    local f=pool[slot]
+    if not f then
+        f=M.learnPanel(UIParent,recipe)
+        pool[slot]=f
+        f:SetFrameStrata("HIGH")
+        -- The original gold crest reaches 67 units above the 124-unit card.
+        if not recipe then f:SetPoint("TOPRIGHT",UIParent,"TOPRIGHT",-38,-143-(slot-1)*200) end
+    end
+    M.stop(f,"notice")
+    f.learnName,f.since=name,GetTime()
+    M.noticeText(f.nameLine,name,recipe and 182 or 191)
+    M.learnIcon(f,recipe,icon or "Interface\\Icons\\INV_Scroll_03")
+    f:Show()
+    if recipe then M.layoutNotices() end
+    M.play(f,"notice",recipe and 5.55 or 4,recipe and P.recipe or P.skill,nil,hideBanner)
+    return f
+end
+
+-- 1.12 sends a localized CHAT_MSG_SYSTEM receipt. A recipe list refresh alone
+-- cannot distinguish learning from search, expanding categories or switching tabs.
+local recipeFormat,recipePattern
+function M.recipeName(msg)
+    local fmt=ERR_LEARN_RECIPE_S
+    if not M.enabled or type(fmt)~="string" or type(msg)~="string" then return end
+    if recipeFormat~=fmt then
+        recipeFormat=fmt
+        fmt=string.gsub(fmt,"%%1%$s","%%s")
+        local first,last=string.find(fmt,"%s",1,true)
+        if not first or fmt=="%s" then recipePattern=nil return end
+        local function literal(s)
+            return string.gsub(s,"([%%%(%)%.%+%-%*%?%[%]%^%$])","%%%1")
+        end
+        recipePattern="^"..literal(string.sub(fmt,1,first-1)).."(.+)"..literal(string.sub(fmt,last+1)).."$"
+    end
+    if not recipePattern then return end
+    local _,_,name=string.find(msg,recipePattern)
+    if not name then return end
+    name=string.gsub(name,"|c%x%x%x%x%x%x%x%x","")
+    name=string.gsub(name,"|r","")
+    name=string.gsub(name,"|H.-|h%[(.-)%]|h","%1")
+    if string.find(name,"%S") then return name end
 end

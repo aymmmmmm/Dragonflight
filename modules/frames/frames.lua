@@ -59,6 +59,7 @@ DFUI:NewMod("Frames", 2, function()
             add(DFUI.xpBar,"经验条") add(DFUI.repBar,"声望条") add(DFUI.castbar,"施法条")
             add(MainMenuBarBackpackButton,"背包栏") add(DFUI.microMenuContainer,"微型菜单")
             add(DFUI.netStatsFrame,"网络状态") add(Minimap,"小地图") add(DFUI.topPanel,"小地图信息栏")
+            add(MiniMapMailFrame,"小地图邮件")
             add(DFUI.questframe,"目标追踪栏") add(QuestTimerFrame,"任务计时")
             -- Debuffs and weapon enchants already follow this root in Auras.
             if DFUI_BuffBar_Buffs then
@@ -283,6 +284,7 @@ DFUI:NewMod("Frames", 2, function()
         -- 暴露给外部调用（档案切换时恢复位置）
         function DFUI:RestoreFramePositions()
             RestoreFramePositions()
+            if self.AnchorMapMail and not DFUI_FRAMEPOS.MiniMapMailFrame then self:AnchorMapMail() end
             local alerts=DFUI.SkillAlerts
             if alerts and alerts.shortcut and not DFUI_FRAMEPOS.DFUISkillAlertButton then
                 alerts:RefreshShortcut()
@@ -331,16 +333,8 @@ end
 function I:Say(text)
     if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cffffcf54DFUI |r"..DFUI.L(text)) end
 end
-function I:Panel(parent,title,w,h,point,x,y,metal)
-    local p
-    if metal then
-        p=CreateFrame("Frame",nil,parent)
-        p:SetWidth(w) p:SetHeight(h)
-        local fill=p:CreateTexture(nil,"BACKGROUND")
-        fill:SetTexture(0,0,0,.8)
-        fill:SetPoint("TOPLEFT",p,"TOPLEFT",7,-7)
-        fill:SetPoint("BOTTOMRIGHT",p,"BOTTOMRIGHT",-7,7)
-    else p=DFUI.CreatePaperDollFrame(nil,parent,w,h,2) end
+function I:Panel(parent,title,w,h,point,x,y)
+    local p=DFUI.CreatePaperDollFrame(nil,parent,w,h,2)
     p:EnableMouse(true)
     p:SetFrameStrata("DIALOG")
     p:SetFrameLevel(150)
@@ -350,17 +344,13 @@ function I:Panel(parent,title,w,h,point,x,y,metal)
     p:RegisterForDrag("LeftButton")
     p:SetScript("OnDragStart",function() this:StartMoving() end)
     p:SetScript("OnDragStop",function() this:StopMovingOrSizing() end)
-    -- With 48-unit tiles and the default overhang the visible edge ends
-    -- 12.75 units inside the panel. Keep text and controls beyond it.
-    local heading=self:Text(p,title,0,metal and 17 or 11,w,"windowTitle",nil,"CENTER")
-    if metal then p.border=DFUI.ApplyDiamondMetalBorder(p,{cornerSize=48,levelOffset=1})
-    else DFUI.StylePanelTitle(p,heading) end
+    local heading=self:Text(p,title,0,11,w,"windowTitle",nil,"CENTER")
+    DFUI.StylePanelTitle(p,heading)
     p.dfHeading=heading
     return p
 end
 function I:PanelClose(panel,fn)
     local button=DFUI.CreateRedButton(panel,"close",fn)
-    if panel.border and panel.border.corners then button:SetFrameLevel(panel.border:GetFrameLevel()+1) end
     button:SetPoint("TOPRIGHT",panel,"TOPRIGHT",-3,-2)
     button:SetHitRectInsets(-2,-2,-2,-2)
     return button
@@ -1126,6 +1116,29 @@ function E:Grid()
     end
     for j=n+1,table.getn(self.lines) do self.lines[j]:Hide() end
 end
+-- Reuse the frame list's dark buttons. Keep the editor's action contract
+-- for dynamic captions, disabled clicks and switching between toolbar widths.
+function E:Action(p,t,x,y,w,fn,h)
+    local b
+    b=I:Button(p,t,x,y,w,function()
+        if not b.dfDisabled then fn() end
+    end)
+    if h then b:SetHeight(h) end
+    b.label=b.text
+    function b:SetLabel(value)
+        self.text:SetText(value)
+        local style=DFUI.tools
+        style.FitCaption(self.text,self:GetWidth()-12,style.GUIFont(),style.ScaledSize(DFUI.Typography.body),"")
+    end
+    function b:SetEnabledDF(on)
+        local disabled=not on or on==0
+        if self.dfDisabled==disabled then return end
+        self.dfDisabled=disabled
+        if disabled then self:Disable() else self:Enable() end
+    end
+    b:SetLabel(DFUI.L(t))
+    return b
+end
 function E:BuildExtra()
     local p=I:Panel(self.view,"布局工具",260,430,"RIGHT",-12,0)
     self.extra=p
@@ -1142,7 +1155,7 @@ function E:BuildExtra()
         self.actions[i]=r
     end
     self.info=I:Text(p,"",15,378,231,"note")
-    self.returnBtn=I:Button(self.view,"返回编辑",0,0,96,function() E:Preview(false) end)
+    self.returnBtn=self:Action(self.view,"返回编辑",0,0,128,function() E:Preview(false) end)
     self.returnBtn:ClearAllPoints() self.returnBtn:SetPoint("TOP",UIParent,"TOP",0,-22)
     self.returnBtn:SetFrameStrata("DIALOG") self.returnBtn:SetFrameLevel(170) self.returnBtn:Hide()
     self.marks=CreateFrame("Frame",nil,self.view)
@@ -1204,7 +1217,7 @@ function E:Page(k)
             shade:EnableMouse(true)
             local dim=shade:CreateTexture(nil,"BACKGROUND")
             dim:SetAllPoints(shade) dim:SetTexture(0,0,0,.55)
-            local dialog=I:Panel(shade,"你有未保存的改动",480,180,"CENTER",0,0,true)
+            local dialog=I:Panel(shade,"你有未保存的改动",480,180,"CENTER",0,0)
             dialog:SetFrameStrata("FULLSCREEN_DIALOG")
             dialog:SetFrameLevel(shade:GetFrameLevel()+5)
             dialog:SetMovable(false)
@@ -1212,14 +1225,14 @@ function E:Page(k)
             dialog:SetScript("OnDragStop",nil)
             self.exitShade,self.exitDialog=shade,dialog
             self.exitHint=I:Text(dialog,"",30,60,420,"body",nil,"CENTER")
-            self.continueEdit=I:Button(dialog,"取消",154,126,96,function() E:Panel(nil) E:Refresh() end,true)
-            self.discardEdit=I:Button(dialog,"放弃更改",258,126,96,function() I:Close() end,true)
-            DFUI.SetButtonRole(self.discardEdit,"danger")
-            self.saveEdit=I:Button(dialog,"保存并退出",362,126,96,function()
+            self.continueEdit=self:Action(dialog,"取消",22,126,140,function() E:Panel(nil) E:Refresh() end)
+            self.discardEdit=self:Action(dialog,"放弃更改",170,126,140,function() I:Close() end)
+            DFUI.tools.ButtonRole(self.discardEdit,"danger")
+            self.saveEdit=self:Action(dialog,"保存并退出",318,126,140,function()
                 E:Panel(nil)
                 E:Commit()
                 if I.mode==E then E:Refresh() end
-            end,true)
+            end)
         end
         local n,bad=self:Check()
         self.exitHint:SetText(bad and DFUI.L("有框体超出屏幕，请先调整位置或放弃更改。") or
@@ -1953,6 +1966,9 @@ function E:BuildPosition(p)
     local function axis(k,title,y)
         I:Text(row,title,3,y+5,103)
         local input=I:Input(row,138,y,138,true)
+        DFUI.gui.SettingsSkin.Inset(input,.06)
+        input:SetJustifyH("CENTER")
+        input:SetTextInsets(5,5,0,0)
         row[k.."Input"]=input
         input:SetScript("OnEnterPressed",function()
             local a=E.selected
@@ -1972,7 +1988,7 @@ function E:BuildPosition(p)
     end
     axis("x","水平位置",0)
     axis("y","垂直位置",30)
-    self.done=I:Button(p,"完成",170,0,148,function() E:ClearSelection() end,true)
+    self.done=self:Action(p,"完成",170,0,148,function() E:ClearSelection() end)
     self.keepHere=I:Button(p,"保留位置",16,0,140,function()
         local a=E.selected
         E.kept={a=a,x=a.x,y=a.y,other=E.obstacle,ox=E.obstacle.x,oy=E.obstacle.y}
@@ -2064,7 +2080,7 @@ function E:BuildContext()
     self.option=self:CheckBox(p,"",16,0,184,function() E.option.fn() end)
     self.minor=I:Button(p,"",16,0,140,function() E.minor.fn() end)
     self.major=I:Button(p,"",170,0,148,function() E.major.fn() end)
-    self.accept=I:Button(p,"采用调整",170,0,148,function() E:EndTrial(true) end,true)
+    self.accept=self:Action(p,"采用调整",170,0,148,function() E:EndTrial(true) end)
     self.decline=I:Button(p,"保持原样",16,0,140,function() E:EndTrial(false) end)
     self.resetOne=I:Button(p,"撤销变更",124,0,94,function() E:Restore(E.selected) end)
     self.room=I:Button(p,"预览调整",16,0,304,function() E:FitBottom() end)
@@ -2906,7 +2922,7 @@ function E:Build()
     self.grid:SetAllPoints(v)
     self.lines={} self.grid:Hide()
     self.gx,self.gy=guide(v,true),guide(v,false)
-    local t=I:Panel(v,"HUD编辑模式",510,294,"TOP",0,-100,true)
+    local t=I:Panel(v,"HUD编辑模式",510,294,"TOP",0,-100)
     self.tools=t
     self.tip=CreateFrame("Frame",nil,v)
     self.tip:SetFrameLevel(135) self.tip:SetWidth(300) self.tip:SetHeight(25)
@@ -2917,7 +2933,8 @@ function E:Build()
     local l=I:Panel(v,"所有框体",202,483,"LEFT",12,0)
     self.list=l
     self.listClose=I:PanelClose(l,function() E:Panel(nil) E:Refresh() end)
-    I:Text(l,"查找",15,41,40)
+    local find=I:Text(l,"查找",15,41,40)
+    DFUI.tools.FitCaption(find,38,DFUI.tools.GUIFont(),DFUI.tools.ScaledSize(DFUI.Typography.body),"")
     self.search=I:Input(l,60,36,119)
     self.search:SetScript("OnTextChanged",function() E.offset=0 E:Filter() end)
     self.rows={}
@@ -2937,8 +2954,8 @@ function E:Build()
     local function page(delta)
         if E.offset+delta>=0 and E.offset+delta<E.total then E.offset=E.offset+delta E:Filter() end
     end
-    I:Button(l,"上一页",13,292,60,function() page(-8) end)
-    I:Button(l,"下一页",129,292,60,function() page(8) end)
+    self.prevPage=I:Button(l,"上一页",13,292,60,function() page(-8) end)
+    self.nextPage=I:Button(l,"下一页",129,292,60,function() page(8) end)
     self.count=I:Text(l,"",73,298,56,"note",nil,"CENTER")
     l:EnableMouseWheel(true)
     l:SetScript("OnMouseWheel",function() page(arg1>0 and -8 or 8) end)
@@ -2979,6 +2996,11 @@ function E:Build()
                     if loot and loot.lootPreview and loot.lootLive~=loot.f:IsVisible() then
                         E:Read(loot)
                         E:Draw(loot)
+                    end
+                    local mail=E.byId and E.byId.MiniMapMailFrame
+                    if mail and mail.live~=mail.f:IsVisible() then
+                        E:Draw(mail)
+                        if E.list:IsShown() then E:Filter() end
                     end
                 end
                 local p=E.byId and E.byId.PlayerFrame
@@ -3224,6 +3246,7 @@ function E:PlayerRect(a)
 end
 function E:Draw(a)
     local b=a.box
+    if a.f==MiniMapMailFrame then a.live=a.f:IsVisible() end
     local active=a==self.selected or self.multi and self.multi[a]
     local hover=a==self.hovered
     local sim=self:SampleVisible(a)
@@ -3267,7 +3290,8 @@ function E:Draw(a)
     b:SetWidth(math.max(width,12)) b:SetHeight(math.max(height,12))
     point(b,x,y)
     if active and self.selected==a and a.f==PlayerFrame and self.grip:IsShown() then self:PlaceGrip(a) end
-    b:SetFrameLevel(a.id=="DFUISkillAlertButton" and 103 or active and 100 or 80)
+    -- 即使小地图已选中，信封也要能单独接收拖动。
+    b:SetFrameLevel((a.f==MiniMapMailFrame or a.id=="DFUISkillAlertButton") and 103 or active and 100 or 80)
     local selected=active or self.selected and related(a,self.selected)
     local warning=outside(a)>.01
     -- Keep the outline, but let the player see the actual icons and text
@@ -3292,8 +3316,8 @@ function E:Filter()
     if not self.items then return end
     local q=self.search:GetText() or ""
     local groups={"全部框体","常用","动作条","单位框体","地图与任务","战斗提示","其他"}
-    self.category.text:SetText(DFUI.L(groups[self.categoryIndex]))
-    self.only.text:SetText(({DFUI.L("全部状态"),DFUI.L("只看已调整"),DFUI.L("只看越界")})[self.onlyIndex])
+    self:OptionText(self.category,groups[self.categoryIndex])
+    self:OptionText(self.only,({"全部状态","只看已调整","只看越界"})[self.onlyIndex])
     local count=0
     for _,b in ipairs(self.rows) do b:Hide() end
     for _,a in ipairs(self.items) do
@@ -3307,7 +3331,8 @@ function E:Filter()
             count=count+1
             local b=self.rows[count-self.offset]
             if b then
-                b.item=a b.text:SetText((self.selected==a and "|cffffd46b" or "|cffffffff")..(a.party==1 and DFUI.L("小队框体") or DFUI.L(a.name)).."|r"..(locked(a) and " · "..DFUI.L("已锁") or not a.chat and not a.f:IsVisible() and " · "..DFUI.L("预览") or ""))
+                b.item=a
+                self:OptionText(b,(self.selected==a and "|cffffd46b" or "|cffffffff")..(a.party==1 and DFUI.L("小队框体") or DFUI.L(a.name)).."|r"..(locked(a) and " · "..DFUI.L("已锁") or not a.chat and not a.f:IsVisible() and " · "..DFUI.L("预览") or ""))
                 b:Show()
             end
         end
@@ -3377,6 +3402,12 @@ end
 function E:Refresh()
     if self.rangePreview then self.rangePreview.cancelRange() end
     self:PreviewLayout()
+    -- 未移过的信封随信息栏移动，只同步选框，不写独立位置。
+    local mail=self.byId and self.byId.MiniMapMailFrame
+    if mail and not mail.dirty and mail~=self.selected and not DFUI_FRAMEPOS[mail.id] then
+        local x,y=mail.x,mail.y
+        if self:Read(mail) and (mail.x~=x or mail.y~=y) then self:Draw(mail) end
+    end
     -- The default watch follows the minimap until the watch itself is moved.
     local watch=self.byId and self.byId.DFUISkillAlertButton
     if watch and not watch.dirty and not DFUI_FRAMEPOS[watch.id] then
@@ -3647,6 +3678,7 @@ function E:Add(f,label,meter)
         a.common=true
         a.alias=" 技能提醒 怀表 冷却 小地图 快捷按钮 冷卻 懷錶 cooldown watch "..DFUI.SkillAlerts.L.manager
     end
+    if f==MiniMapMailFrame then a.alias=DFUI.L(label).." 新邮件 邮箱 信封 mail Mail" end
     if f==DFUIRollAnchor then
         a.alias=" 掷骰窗口 骰子 需求 贪婪 拾取 Roll roll ROLL "..DFUI.L(label)
     elseif f==DFUI.lootFrame then
@@ -4602,7 +4634,7 @@ local function paint(b,p)
     end
 end
 function E:SampleVisible(a)
-    if a.id=="DFUITooltipAnchor" then return true end
+    if a.id=="DFUITooltipAnchor" or a.id=="MiniMapMailFrame" then return true end
     if self.trial and self.trial.reveal and self.trial.reveal[a] then return true end
     if a.virtual then
         if a.id=="DFUIPartyGrid" then return self.party and self.prefs.Raid.partyMode end
@@ -4722,21 +4754,24 @@ local function unit(s,a,w,h)
         return t
     end
     local bx,by,bw=target and 27 or tot and 47.5 or 45,target and 29 or 13,target and 129 or tot and 60 or 69
+    local layout=(target or tot) and DFUI.UnitFrameArt(target and "Target" or "ToT")
     if target then
-        art(0,0,fw,fh,"UI-TargetingFrameDF1-Background.blp"):SetTexCoord(0,1,0,86/128)
+        art(0,0,fw,fh,layout.inset):SetTexCoord(0,1,0,86/128)
+    elseif tot and layout.inset then
+        art(8,4,112,56,layout.inset)
     else
         art(bx,14,bw,21):SetTexture(.04,.05,.08,1)
     end
-    local size=target and 62 or tot and 32 or 36
-    local portrait=art(target and 154 or tot and 13.5 or 6.5,target and 13 or tot and 10 or 6,size,size)
+    local size=layout and layout.size or 36
+    local portrait=art(target and layout.x-size/2 or tot and 13.5 or 6.5,target and layout.y-size/2 or tot and 10 or 6,size,size)
     if a.f==PetFrame then portrait:SetTexture("Interface\\Icons\\Ability_Hunter_Pet_Wolf")
     else samplePortrait(portrait,i) end
     local hp=art(bx,by,bw*pct/100,target and 30 or 18,"healthDF2.tga")
     hp:SetTexCoord(0,pct/100,0,1) hp:SetVertexColor(0,.9,.2)
     local mp=art(bx,target and 53 or 28,bw*.84,target and 12 or 7,"UI-HUD-UnitFrame-Target-PortraitOn-Bar-Mana-Status.blp")
     mp:SetTexCoord(0,.84,0,1) mp:SetVertexColor(.14,.39,.82)
-    if target then art(0,0,fw,fh,"UI-TargetingFrameDF1.blp"):SetTexCoord(0,1,0,86/128)
-    elseif tot then art(8,4,112,56,"pet.blp")
+    if target then art(0,0,fw,fh,layout.frame):SetTexCoord(0,1,0,86/128)
+    elseif tot then art(8,4,112,56,layout.frame)
     else art(0,0,fw,fh,"pet.blp") end
     local title=a.party and names[i] or a.f==TargetFrame and "目标" or a.f==DFUIFocusFrame and "焦点" or a.f==PetFrame and "宠物" or "目标的目标"
     -- The five-character sample name needs more space than the mini health bar.
@@ -4796,7 +4831,11 @@ function E:Illustrate(a,sim)
     end
     s.art.used=0 s.labels.used=0 s.borders.used=0
     local tag
-    if a.id=="DFUITooltipAnchor" then
+    if a.id=="MiniMapMailFrame" then
+        -- 只在编辑层画空信箱的示例，不触发原生来信事件和提醒动画。
+        local size=32/DFUI:UIParentToFrameScale(a.f)
+        region(s.art,"ARTWORK",(w-size)/2,(h-size)/2,size,size):SetTexture(DFUI:GetInfoOrCons("tex").."minimap\\mail.tga")
+    elseif a.id=="DFUITooltipAnchor" then
         local k=a.value
         local pad=9*k
         region(s.art,"BACKGROUND",0,0,w,h-9*k):SetTexture(.62,.62,.66)
@@ -5218,16 +5257,11 @@ function E:BuildManager()
         E.quick.owner=nil
         E:Context()
     end)
-    local function link(title,w,fn)
-        local b=DFUI.tools.CreateButton(t,title,w,26,true,DFUI.Typography.gold)
-        b:SetScript("OnClick",fn)
-        return b
-    end
-    local title=t.dfHeading
-    title:ClearAllPoints()
-    title:SetPoint("TOP",t,"TOP",0,-15)
+    -- The compact toolbar is shorter than the title and bottom corner tiles.
+    self.compactBorder=DFUI.env.AddSubBorder(t,t,3)
+    self.compactBorder:Hide()
     self.optionsBorder=managerOptionsBorder(t)
-    self.managerLabel=I:Text(t,"布局：",25,35,208)
+    self.managerLabel=I:Text(t,"布局：",25,35,208,"groupTitle")
     self.layoutRegion=CreateFrame("Frame",nil,t)
     self.layoutRegion:SetWidth(220) self.layoutRegion:SetHeight(50)
     self.layoutRegion:SetPoint("TOPLEFT",t,"TOPLEFT",20,-35)
@@ -5241,19 +5275,16 @@ function E:BuildManager()
     layout.text:SetPoint("LEFT",layout,"LEFT",14,2)
     layout:SetScript("OnClick",function() E:Page("library") end)
     self.managerClose=I:PanelClose(t,function() E:Exit() end)
-    -- EditModeManagerFrame.Tutorial / MainHelpPlateButton. Only the
-    -- inner 24 units receive clicks so the title remains draggable.
-    local tutorial=DFUI.tools.HelpButton(t,DFUI.L("HUD编辑模式"),DFUI.L("拖动标题可移开面板。拖动选中的框体调整位置，按方向键微调。按住 Alt 可自由移动。"),"tutorial")
-    tutorial:SetWidth(64) tutorial:SetHeight(64)
-    tutorial:SetPoint("TOPLEFT",t,"TOPLEFT",-20,20)
-    tutorial:SetHitRectInsets(20,20,20,20)
+    local tutorial=DFUI.tools.HelpButton(t,DFUI.L("HUD编辑模式"),DFUI.L("拖动标题可移开面板。拖动选中的框体调整位置，按方向键微调。按住 Alt 可自由移动。"))
+    tutorial:SetPoint("TOPLEFT",t,"TOPLEFT",3,1)
     self.managerHelp=tutorial
-    self.listToggle=DFUI.CreateActionButton(t,166,DFUI.L("所有框体"),function() E:Panel("list") end,32)
+    self.listToggle=self:Action(t,"所有框体",0,0,166,function() E:Panel("list") end,32)
     self.listToggle:SetHitRectInsets(-4,-4,-1,-2)
-    self.previewButton=link("隐藏编辑工具",128,function() E:Preview(true) end)
-    self.expand=link("展开主窗",130,function() E.expanded=true E:Refresh() end)
-    self.back=DFUI.CreateActionButton(t,220,DFUI.L("撤销所有变更"),function() if E.selected and not E.expanded then E:Undo() else E:RevertMoves() end end,28)
-    self.saveButton=DFUI.CreateActionButton(t,220,DFUI.L("保存并退出"),function() E:Commit() end,28)
+    self.stepUndo=self:Action(t,"撤销",0,0,102,function() E:Undo() end,32)
+    self.previewButton=self:Action(t,"隐藏编辑工具",0,0,166,function() E:Preview(true) end,32)
+    self.expand=self:Action(t,"展开主窗",0,0,86,function() E.expanded=true E:Refresh() end,28)
+    self.back=self:Action(t,"撤销所有变更",0,0,220,function() if E.selected and not E.expanded then E:Undo() else E:RevertMoves() end end,28)
+    self.saveButton=self:Action(t,"保存并退出",0,0,220,function() E:Commit() end,28)
     self.gridCheck=self:CheckBox(t,"显示网格",20,85,130,function() E:SetGrid(not E.grid:IsShown()) end)
     self.snapCheck=self:CheckBox(t,"贴附到界面元素上",20,120,230,function() E:ToggleSnap() end)
     self.advancedCheck=self:CheckBox(t,"高级选项",255,120,230,function()
@@ -5303,16 +5334,15 @@ function E:BuildManager()
         b.optionKey=key
         self.extraChecks[i]=b
     end
-    self.resumeMoves=link("继续战斗前的调整",144,function() E:ResumeMoves() end)
-    self.dropMoves=link("放弃调整",82,function() E.paused=nil E:Refresh() end)
+    self.resumeMoves=self:Action(t,"继续战斗前的调整",0,0,136,function() E:ResumeMoves() end,28)
+    self.dropMoves=self:Action(t,"放弃更改",0,0,100,function() E.paused=nil E:Refresh() end,28)
     DFUI.tools.ButtonRole(self.dropMoves,"danger")
-    self.stepUndo=link("撤销",72,function() E:Undo() end)
     self.raidSize=DFUI.tools.CreateIndiDropDown(t,nil,{"10 人","20 人","25 人","40 人"},102,26,function(v)
         local size=tonumber(string.sub(v,1,2))
         E:ChooseRaid(size,true)
     end)
     self.raidSize.choiceLabel=DFUI.L
-    skin.Button(self.raidSize,false)
+    self.raidSize.dfFitChoice=true
     if not self.raidSize.dfMenuArrow then skin.MenuArrow(self.raidSize) end
     self.previewLabel=I:Text(t,"模拟成员不可选中",255,55,225,"note",nil,"RIGHT")
     self.choices={}
@@ -5334,6 +5364,13 @@ function E:Manager()
     if self.clean or self.drag or self.slide then return end
     local full=not self.selected or self.expanded
     local team=full and self.raid>0
+    if self.managerFull~=full then
+        self.managerFull=full
+        for _,edge in ipairs(self.tools.edges) do
+            if full then edge:Show() else edge:Hide() end
+        end
+        if full then self.compactBorder:Hide() else self.compactBorder:Show() end
+    end
     for _,b in ipairs({self.managerLabel,self.previewLabel,self.listToggle,self.expand,self.raidSize,self.stepUndo,self.resumeMoves,self.dropMoves,
         self.advancedCheck,self.gridLess,self.gridMore,self.gridValue}) do b:Hide() end
     if self.skillCheck then self.skillCheck:Hide() end
@@ -5346,11 +5383,17 @@ function E:Manager()
         self.tools.dfHeading:Hide()
         self.managerClose:Hide() self.managerHelp:Hide() self.layoutButton:Hide()
         self.gridCheck:Hide() self.snapCheck:Hide() self.gridSlider:Hide()
-        show(self.expand,16,15,90)
-        show(self.previewButton,108,15,106)
-        show(self.back,216,15,64) show(self.saveButton,282,15,112)
+        show(self.expand,16,15,86)
+        show(self.previewButton,106,15,106)
+        self.previewButton:SetHeight(28)
+        self.previewButton:SetLabel(DFUI.L("隐藏编辑工具"))
+        show(self.back,216,15,76) show(self.saveButton,296,15,104)
         self.back:SetLabel(DFUI.L("撤销"))
-        self.saveButton:SetLabel(I.settingsOrigin and DFUI.L("保存并退出") or DFUI.L("保存"))
+        local save=I.settingsOrigin and DFUI.L("保存并退出") or DFUI.L("保存")
+        if I.settingsOrigin and DFUI.MeasureWidth(save,DFUI.tools.GUIFont(),10,"")>self.saveButton:GetWidth()-12 then
+            save=DFUI.L("保存")
+        end
+        self.saveButton:SetLabel(save)
         self:PlaceManager()
         return
     end
@@ -5390,11 +5433,12 @@ function E:Manager()
     snapArea(self.choices[4],120)
     show(self.raidSize,377,195)
     local count=(team and self.raid or self.lastRaidSize or 20).." 人"
-    self.raidSize.selectedValue=count self.raidSize.text:SetText(DFUI.L(count))
+    self.raidSize.selectedValue=count
+    DFUI.gui.SettingsSkin.ChoiceLabel(self.raidSize,DFUI.L(count))
     if available(self,4) then self.raidSize:Enable() else self.raidSize:Disable() end
     if self.paused then
-        self:OptionText(self.resumeMoves,self.paused.settings and DFUI.gui.EditPanelText("继续编辑") or "继续战斗前的调整")
-        show(self.resumeMoves,250,49) show(self.dropMoves,398,49)
+        self.resumeMoves:SetLabel(self.paused.settings and DFUI.gui.EditPanelText("继续编辑") or DFUI.L("继续战斗前的调整"))
+        show(self.resumeMoves,248,53) show(self.dropMoves,390,53)
     elseif self.party or team then self.previewLabel:Show() end
     local y=288
     local pet=self.choices[5]
@@ -5417,9 +5461,11 @@ function E:Manager()
     self.optionsBorder:SetHeight(y-160+30)
     self.optionsBorder:Show()
     show(self.listToggle,24,y+3,166)
-    show(self.stepUndo,210,y+6,90)
-    if self.history[1] then self.stepUndo:Enable() else self.stepUndo:Disable() end
-    show(self.previewButton,330,y+6,155)
+    show(self.stepUndo,204,y+3,102)
+    self.stepUndo:SetEnabledDF(self.history[1]~=nil)
+    show(self.previewButton,320,y+3,166)
+    self.previewButton:SetHeight(32)
+    self.previewButton:SetLabel(DFUI.L("隐藏编辑工具"))
     show(self.back,15,y+41,220) show(self.saveButton,275,y+41,220)
     -- Fit both captions after restoring the full button widths.
     self.back:SetLabel(DFUI.L("撤销所有变更"))
@@ -6739,9 +6785,6 @@ function E:BuildEditPanel(parent)
         if a and not I:Busy() and not E.drag and not E.slide then E:Restore(a) end
     end)
     p.settings=I:Button(p,L("打开设置页"),200,0,120,function() E:OpenPanelPage() end)
-    for _,b in ipairs({p.lock,p.guide,p.back,p.reset,p.settings}) do
-        g.SettingsSkin.Button(b,true)
-    end
     self:OptionText(p.reset,L("恢复此框体"))
     self:OptionText(p.back,"返回")
     self:OptionText(p.lock,"锁定")
@@ -6894,7 +6937,6 @@ function E:ShowEditPanel(a,top,spec)
             local button=p.links[i]
             if not button then
                 button=I:Button(p,"",16,0,width-4,function() E:OpenChild(button.part) end)
-                DFUI.gui.SettingsSkin.Button(button,true)
                 p.links[i]=button
             end
             button.part=child

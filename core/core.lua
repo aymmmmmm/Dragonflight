@@ -354,7 +354,11 @@ function DFUI:RunMods()
                 mem,threshold = gcinfo()
                 -- 只有连续两次回收不足 1/32 且离客户端自动回收阈值足够远，
                 -- 才允许多增长 8 MiB。保留最后的全量回收，不改客户端阈值。
-                if before-mem >= before/32 then
+                -- 大型任务库常驻时，首轮照常回收编译和加载产生的临时对象。
+                -- 后续仅在自动阈值还有 64 MiB 以上余量时合并中间回收。
+                if mem >= 98304 and type(threshold)=="number" and threshold-mem >= 65536 then
+                    nextStep = startupGCStepKiB*3
+                elseif before-mem >= before/32 then
                     nextStep = startupGCStepKiB
                 elseif nextStep > startupGCStepKiB and type(threshold)=="number"
                     and threshold-mem >= startupGCStepKiB*4 then
@@ -1009,6 +1013,48 @@ do
         return math.mod(sum, 65536)
     end
 
+    -- EditBox doubles pipes on paste and the import dialog strips line breaks.
+    -- Escape the whole payload (including frame names) only when necessary.
+    -- "!1~" cannot start a valid module or a DFUI2 section length. Old readers
+    -- reject it instead of silently applying escaped settings as literal text.
+    local function EncodeBody(body)
+        if not string.find(body, "[|%z\1-\31\127]") then return body end
+        return "!1~" .. string.gsub(body, "[%%|%z\1-\31\127]", function(c)
+            return string.format("%%%02X", string.byte(c))
+        end)
+    end
+
+    local function DecodeBody(body)
+        if string.sub(body, 1, 3) ~= "!1~" then return body end
+        local plain = string.gsub(string.sub(body, 4), "%%(%x%x)", function(hex)
+            return string.char(tonumber(hex, 16))
+        end)
+        if EncodeBody(plain) == body then return plain end
+    end
+
+    -- Old exports contain literal pipes. Undo exactly one complete EditBox
+    -- escaping pass only if the original checksum confirms the result.
+    local function VerifiedBody(body, expected, sep)
+        if Checksum(body) == expected then return body end
+        if sep == "|" then
+            if string.sub(body, 1, 1) ~= "|" then return end
+            body = string.sub(body, 2)
+        elseif not string.find(body, "||", 1, true) then
+            return
+        end
+        local plain = string.gsub(body, "||", "|")
+        if Checksum(plain) == expected and string.gsub(plain, "|", "||") == body then
+            return plain
+        end
+    end
+
+    -- Only diagnose an exact repeat. Never silently choose one of two codes.
+    function DFUI:IsRepeatedShareCode(code)
+        if type(code) ~= "string" or not string.find(code, "^DFUI[12]#") then return false end
+        local half = string.len(code) / 2
+        return half == math.floor(half) and string.sub(code, 1, half) == string.sub(code, half + 1)
+    end
+
     -- 只在引号和表外拆分，数组元素也使用同一套转义规则。
     local function SplitTopLevel(str, sep)
         local parts, depth, inQuote = {}, 0, false
@@ -1096,7 +1142,7 @@ do
     -- extension. Both sections use the existing data-only codec.
     function DFUI:PackPreset(profile, extra)
         local section=SerializeValue(extra)
-        local body=string.len(section).."~"..section..self:SerializeProfile(nil,profile)
+        local body=EncodeBody(string.len(section).."~"..section..self:SerializeProfile(nil,profile))
         return "DFUI2#"..Checksum(body).."~"..body
     end
 
@@ -1106,7 +1152,9 @@ do
         local extra
         if string.sub(code,1,6)=="DFUI2#" then
             local _,_,sum,body=string.find(code,"^DFUI2#(%d+)~(.+)$")
-            if not body or tonumber(sum)~=Checksum(body) then return end
+            body=body and VerifiedBody(body,tonumber(sum))
+            body=body and DecodeBody(body)
+            if not body then return end
             local _,_,len,tail=string.find(body,"^(%d+)~(.+)$")
             len=tonumber(len)
             if not len or len<2 or len>=string.len(tail) then return end
@@ -1149,7 +1197,7 @@ do
                 table.insert(modules, mod .. ":" .. table.concat(kvPairs, ","))
             end
         end
-        local body = table.concat(modules, "~")
+        local body = EncodeBody(table.concat(modules, "~"))
         local checksum = Checksum(body)
         return "DFUI1#" .. checksum .. "~" .. body
     end
@@ -1162,6 +1210,7 @@ do
         str = string.gsub(str, "%s+$", "")
         str = string.gsub(str, "\n", "")
         str = string.gsub(str, "\r", "")
+        if self:IsRepeatedShareCode(str) then return nil, "分享码重复，请清空后只粘贴一次" end
         local _, _, digits, sep, body = string.find(str, "^DFUI1#(%d+)([~|])(.*)$")
         -- 旧串首段正好是 RangeIndicator 时，分隔符本身也可能被客户端吞掉。
         if not digits then
@@ -1171,7 +1220,12 @@ do
         local expected = tonumber(digits or "")
         if not expected or expected > 65535 then return nil, "无效格式或校验和" end
         local info = { skipped=0, repaired=0, fonts=0, verified=true, keys=0 }
-        if Checksum(body) ~= expected then
+        local verified = VerifiedBody(body, expected, sep)
+        if verified then
+            if verified ~= body then info.repaired = info.repaired + 1 end
+            body = DecodeBody(verified)
+            if not body then return nil, "配置格式错误" end
+        else
             if sep ~= "|" then return nil, "校验和不匹配（数据可能被截断或损坏）" end
             -- 旧客户端可能吞掉模块边界的 |R。只接受唯一且校验通过的原文。
             local restored, matches = string.gsub(body, "([^R|])angeIndicator:", "%1|RangeIndicator:")

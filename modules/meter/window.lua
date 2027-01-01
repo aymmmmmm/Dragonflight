@@ -421,11 +421,14 @@ function M:Draw(w)
     local mini=c.mini and not editing
     local shortFrame=c.height<60
     local h=shortFrame and 24 or headerHeight
-    size(f,c.width,mini and h or c.height)
+    local height=mini and h or c.height
+    if f:GetWidth()~=c.width then f:SetWidth(c.width) end
+    if f:GetHeight()~=height then f:SetHeight(height) end
     local visible=editing or c.visibility==1 or c.visibility==2 and self.fighting
         or c.visibility==3 and (GetNumPartyMembers()>0 or GetNumRaidMembers()>0)
     if not visible then
-        f:Hide() d:Hide()
+        if f:IsShown() then f:Hide() end
+        if d:IsShown() then d:Hide() end
         if self.menu and self.menu.owner==w then self:Dismiss() end
         return
     end

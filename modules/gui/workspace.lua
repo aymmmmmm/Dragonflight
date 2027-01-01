@@ -116,7 +116,7 @@ function W:Style(fs,role,state,width)
     return fs
 end
 -- Shared presentation for profile, migration and diagnostics. Business handlers
--- stay with their original modules. Coordinates use the same 820-wide safe area.
+-- stay with their original modules. The workspace supplies the available width.
 function W:PageText(parent,text,x,y,size,width,tint)
     local fs=T.CreateFont(parent,size,text,tint or white,"LEFT")
     fs:SetJustifyH("LEFT")
@@ -125,7 +125,7 @@ function W:PageText(parent,text,x,y,size,width,tint)
     return at(fs,parent,x,y)
 end
 function W:PageButton(parent,title,x,y,width,fn,tint)
-    local b=T.CreateButton(parent,title,width,32,false,tint)
+    local b=T.CreateButton(parent,title,width,32,true,tint)
     style(b)
     if fn then b:SetScript("OnClick",fn) end
     return at(b,parent,x,y)
@@ -727,7 +727,7 @@ function W:Pair(set,spec)
     for _,id in ipairs(set) do
         local r=S.entries[id]
         local entry=S.elements and S.elements.controls[id]
-        if r.pendingKind then S:EnsureSettingsTab(r.tab) entry=S.elements and S.elements.controls[id] end
+        if r.pendingKind then S:EnsureSettingsRow(r) entry=S.elements and S.elements.controls[id] end
         local kind=entry and entry.widget==r.widget and entry.data.elementType
         if not r.widget then return end
         if spec and spec.kind=="pair" then
@@ -796,7 +796,7 @@ end
 local function available(spec)
     for _,id in ipairs(spec.ids) do
         local r=S.entries[id]
-        if r.pendingKind then S:EnsureSettingsTab(r.tab) end
+        if r.pendingKind then S:EnsureSettingsRow(r) end
         local w=r.widget
         if not w or w.dfExternal or S:Blocked(r) or S:Conflict(r) or W.pending[id] then return false end
         local parent=S:Prerequisite(r)
@@ -988,7 +988,7 @@ function W:CommonRows(o,page,y,rest,out,section)
                     elseif count==0 and not (self.v2 and self.basicPage and table.getn(o.groups)<=4) then
                         y=self:Heading(g,y)
                     end
-                    if r.pendingKind then S:EnsureSettingsTab(r.tab) end
+                    if r.pendingKind then S:EnsureSettingsRow(r) end
                     local n=set and table.getn(set)-1 or 0
                     local spec=specFor(set)
                     local switch,choice=self:Pair(set,spec)
@@ -1022,7 +1022,7 @@ function W:CommonRows(o,page,y,rest,out,section)
                         if open then
                             for j=2,n+1 do
                                 local mate=S.entries[set[j]]
-                                if mate.pendingKind then S:EnsureSettingsTab(mate.tab) end
+                                if mate.pendingKind then S:EnsureSettingsRow(mate) end
                                 y=self:Entry(mate,y)
                                 shown=shown+1
                             end
@@ -1555,9 +1555,13 @@ function W:Legacy(tab,r)
     self:Clear()
     self.content:Hide()
     local child=b.scrollChildren[tab]
-    if self.v2 and tab==5 and S.raidCard then S.raidCard:Columns(false) S.raidCard:Refresh() end
-    if self.v2 then child:SetScale(math.min(1,self.listWidth/math.max(840,child:GetWidth()))) end
-    if child.diagnostics then child.diagnostics:UseWorkspace(self) end
+    -- 自适应页在挂载前排版，字号只跟随设置和窗口缩放。
+    if child.layoutSettings then
+        child:SetScale(1)
+        child.layoutSettings(self.listWidth, self)
+    elseif self.v2 then
+        child:SetScale(math.min(1,self.listWidth/math.max(840,child:GetWidth())))
+    end
     b.selectedTab=tab
     child:Show()
     b.scrollFrame:SetScrollChild(child)
@@ -1623,7 +1627,7 @@ function W:Open(name,id,plan)
     for _,group in ipairs(obj.groups) do
         for _,key in ipairs(group.ids) do
             local r=S.entries[key]
-            if r and r.pendingKind then S:EnsureSettingsTab(r.tab) end
+            if r and r.pendingKind then S:EnsureSettingsRow(r) end
         end
     end
     if not self.current or self.current.name~=name or id then self.confirm=nil end

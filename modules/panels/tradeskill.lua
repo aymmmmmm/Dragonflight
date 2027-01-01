@@ -89,7 +89,7 @@ local function StyleCheckbox(cb)
     cb:SetDisabledCheckedTexture(ART.."checkbox-check-disabled.tga")
 end
 
--- 10.1 ProfessionsRankBar。tests/build_profession_art.js 每套动效取 24 帧，切换或进度变化时播放两秒。
+-- 10.1 ProfessionsRankBar。完整序列每页 24 格，切换或进度变化时播放两秒。
 local function RankKit(name)
     local key=DFUI.SkillLineNames[name] or name
     -- 急救和生存沿用背景画对应的炼金、铭文动效。
@@ -126,7 +126,12 @@ local function CreateRankBar(panel, scale, width, book)
         bg:SetAllPoints(frame)
         bg:SetTexture(ART.."rank-bg.tga")
     end
+    -- Page one already existed before the multi-page animation. Keep its
+    -- first frame underneath later pages even on a false-positive readback.
+    local backing
+    if not book then backing=frame:CreateTexture(nil,"BACKGROUND") backing:Hide() end
     local fill = frame:CreateTexture(nil,"BORDER")
+    if backing then backing:SetAllPoints(fill) end
     fill:SetPoint("TOPLEFT",frame,"TOPLEFT",inset,book and -4 or -3)
     fill:SetHeight(green and 16 or book and 12 or 18) -- BLP 最后 4 行透明
     local flare = frame:CreateTexture(nil,"ARTWORK")
@@ -144,8 +149,9 @@ local function CreateRankBar(panel, scale, width, book)
     local function draw()
         local now = GetTime()
         local elapsed = now-frame.start
-        local finished = book or frame.kit == "default" or elapsed >= 2
-        local index = frame.kit == "default" and 0 or math.min(23,math.floor(elapsed*12))
+        local animate=not book and frame.kit~="default" and DFUI.Motion and DFUI.Motion.enabled
+        local finished = not animate or elapsed >= 2
+        local index = animate and DFUI.Motion.rankIndex(frame.kit,elapsed) or 0
         if frame.fading then
             flare:SetAlpha(math.max(0,1-elapsed)^2)
             if elapsed >= 1 then
@@ -163,8 +169,13 @@ local function CreateRankBar(panel, scale, width, book)
         end
         local top, bottom = 0, 1
         if not green and frame.kit ~= "default" then
-            top = (1+index*20)/512
-            bottom = top + 18/512
+            top,bottom=DFUI.Motion.rankBounds(fill,frame.kit,index)
+            if backing then
+                if ratio>0 and index>=24 and frame.backingReady then
+                    backing:SetTexCoord(0,ratio,1/512,19/512)
+                    backing:Show()
+                else backing:Hide() end
+            end
         end
         if frame.ratio ~= ratio then
             frame.ratio = ratio
@@ -174,15 +185,14 @@ local function CreateRankBar(panel, scale, width, book)
             end
             local width = trackWidth*ratio
             if width > 0 then fill:SetWidth(width); fill:Show() else fill:Hide() end
-            if not book and frame.kit ~= "default" and width > 0 and (ratio < 1 or frame.fading) then
-                local w = math.min(width,53)
-                flare:SetWidth(w)
-                flare:SetTexCoord((1-w/53)*64/512,64/512,484/512,508/512)
+            if not green then DFUI.Motion.tip(frame,ratio,trackWidth,book and 12 or 18,fill) end
+            if frame.flareReady and width > 0 and (ratio < 1 or frame.fading) then
+                DFUI.Motion.rankFlare(flare,frame.kit,width)
                 flare:Show()
             else flare:Hide() end
         end
         if ratio > 0 then fill:SetTexCoord(0,ratio,top,bottom) end
-        if not frame.from and (finished or ratio == 0) then
+        if not frame.from and not frame.fading and (finished or ratio == 0) then
             frame:SetScript("OnUpdate",nil)
         end
     end
@@ -190,9 +200,12 @@ local function CreateRankBar(panel, scale, width, book)
         self:SetScript("OnUpdate",nil)
         self.kit, self.target, self.ratio, self.from, self.index = nil,nil,nil,nil,nil
         self.fading = nil
+        fill.rankKit,fill.rankPage,self.flareReady=nil,nil,nil
+        if backing then backing:Hide() self.backingReady=nil end
         if green then self.capLeft:Hide(); self.capRight:Hide() end
         fill:SetTexture("")
         flare:SetTexture("")
+        if self.dfValueTip then self.dfValueTip:Hide() end
         self:Hide()
     end
     function frame:Update(profession, rank, maxRank, caption)
@@ -202,13 +215,17 @@ local function CreateRankBar(panel, scale, width, book)
         if kit ~= self.kit then
             self:Reset()
             self.kit = kit
-            local path = ART.."rank-"..kit..".tga"
-            fill:SetTexture(green and PROF_TEX.."professions-progress-fill.blp" or path)
-            if not book and kit ~= "default" then flare:SetTexture(path) end
+            if green then fill:SetTexture(PROF_TEX.."professions-progress-fill.blp")
+            elseif kit=="default" then fill:SetTexture(ART.."rank-default.tga") end
+            if not book and kit~="default" then
+                self.backingReady=DFUI.TrySetTexture(backing,DFUI.Motion.rankPath(kit,0))
+                self.flareReady=DFUI.TrySetTexture(flare,DFUI.Motion.edges.."rank.tga")
+                if not self.flareReady then flare:Hide() end
+            end
         elseif self.target == ratio then return
         else
             self.from = self.ratio
-            self.fading = not book and kit ~= "default" and ratio == 1
+            self.fading = self.flareReady and ratio == 1
         end
         flare:SetAlpha(1)
         self.start = GetTime()
@@ -1033,11 +1050,28 @@ DFUI:NewMod("TradeSkill", 5, function()
         end)
     end
 
+    -- Resolve visible, selected and tracked recipes first. Other icons are
+    -- fetched by the existing texture warmup, never by index across rebuilds.
+    function recipes:Icon(item)
+        if not item.icon and not item.isHeader then
+            local iconFn = GetCraftIcon
+            if currentMode == "tradeskill" then iconFn = GetTradeSkillIcon end
+            local ok, tex = pcall(iconFn, item.index)
+            if ok and tex then
+                item.icon = tex
+                if not warmDone[tex] then
+                    table.insert(warmQueue, tex)
+                    warmDone[tex] = true
+                end
+            end
+        end
+        return item.icon
+    end
+
     local function ReadRows()
         local rows, seen = {}, {}
-        local trade = currentMode == "tradeskill"
-        local countFn, iconFn = GetNumCrafts, GetCraftIcon
-        if trade then countFn, iconFn = GetNumTradeSkills, GetTradeSkillIcon end
+        local countFn = GetNumCrafts
+        if currentMode == "tradeskill" then countFn = GetNumTradeSkills end
         local n = countFn() or 0
         for i = 1, n do
             local name, kind, count, expanded, sub = ReadRecipe(i)
@@ -1052,12 +1086,6 @@ DFUI:NewMod("TradeSkill", 5, function()
                         item.ambiguous = true
                     end
                     seen[item.key] = item
-                    local ok, tex = pcall(iconFn, i)
-                    if ok then item.icon = tex end
-                    if item.icon and not warmDone[item.icon] then
-                        table.insert(warmQueue, item.icon)
-                        warmDone[item.icon] = true
-                    end
                     if sub ~= "" then item.suffix = " (" .. string.gsub(sub, "^Rank ", DFUI.L("等级").." ") .. ")" end
                     item.countText = item.numAvail and item.numAvail > 0 and ("[" .. item.numAvail .. "]") or ""
                     -- Layer A: 预计算难度图标文件名（仅 tradeskill 模式）
@@ -1106,6 +1134,9 @@ DFUI:NewMod("TradeSkill", 5, function()
     RebuildRecipeData = function(filterOnly)
         if not currentMode then return end
         if not filterOnly or not recipes.rows then recipes.rows = ReadRows() end
+        if recipes.rows ~= recipes.warming then
+            recipes.warming, recipes.nextIcon, recipes.nextMaterial = recipes.rows, 1, 1
+        end
         local query = string.lower(searchBox:GetText() or "")
         local _, _, material = string.find(query, "^材料:%s*(.*)$")
         if not material then _, _, material = string.find(query, "^材料：%s*(.*)$") end
@@ -1445,10 +1476,11 @@ DFUI:NewMod("TradeSkill", 5, function()
         local names = {}
         for i = 1, n do
             local valid, name = pcall(info, item.index, i)
-            if valid and name then table.insert(names, name) end
+            if valid and name and name~="" then table.insert(names, name) end
         end
-        item.materialNames = string.lower(table.concat(names, "\n"))
-        return item.materialNames
+        local text = string.lower(table.concat(names, "\n"))
+        if table.getn(names)==n then item.materialNames=text end
+        return text
     end
 
     -- 节流期间列表可能已经重排。执行前和展示详情前都重新核对专业、配方、等级。
@@ -1532,12 +1564,12 @@ DFUI:NewMod("TradeSkill", 5, function()
                     btn.headerMid:Show()
                     btn.headerRight:Show()
                 else
-                    -- 配方行: 产物图标 + 名称（Render 仅读 Rebuild 预计算字段，不再拼字符串/查表/跨 C 边界）
+                    -- 配方行只在首次显示时补齐尚未预热的图标。
                     btn.collapseIcon:Hide()
                     btn.headerLeft:Hide()
                     btn.headerMid:Hide()
                     btn.headerRight:Hide()
-                    local texture = item.icon or DEFAULT_ICON  -- A: 预取自 RebuildRecipeData；nil 兜底问号
+                    local texture = recipes:Icon(item) or DEFAULT_ICON
                     local skillKey = item.skillKey  -- A: 难度图标文件名，预计算自 RebuildRecipeData
                     -- B2 难度图标: 仅在难度变化时更新贴图
                     if skillKey then
@@ -2579,7 +2611,7 @@ DFUI:NewMod("TradeSkill", 5, function()
             tracker:Pin({parts=items, profession=activeProfName, mode=currentMode, key=item.key,
                 -- 制作栏的 0 表示当前不可制作，追踪仍按至少一份计算材料缺口。
                 amount=trade and selected and math.min(9999,math.max(1, inputBox:ClampCount())) or 1,
-                icon=item.icon, name=name .. (item.suffix or "")}, pinned)
+                icon=recipes:Icon(item), name=name .. (item.suffix or "")}, pinned)
             self:TrackingChanged()
         end
         track:SetScript("OnClick", function()
@@ -2769,7 +2801,7 @@ DFUI:NewMod("TradeSkill", 5, function()
             return
         end
         detailFrame:Show()
-        local texture = recipes.target.icon
+        local texture = recipes:Icon(recipes.target)
         local reagents, describe = GetCraftNumReagents, GetCraftDescription
         if currentMode == "tradeskill" then
             reagents, describe = GetTradeSkillNumReagents, GetTradeSkillDescription
@@ -3284,7 +3316,10 @@ DFUI:NewMod("TradeSkill", 5, function()
     end
     searchBox:SetScript("OnEscapePressed", ClearRecipeSearch)
     searchBox.clearButton:SetScript("OnClick", ClearRecipeSearch)
+    -- Start indexing as the player approaches the search box. Explicit
+    -- queries still read all missing names, so results are never partial.
     searchBox:SetScript("OnEnter", function()
+        recipes.searchActive = true
         DFUI.tools.ShowPanelTip(this, "ANCHOR_RIGHT", DFUI.L("搜索配方或等级"),
             DFUI.L("按材料搜索可输入“材料：秘银矿石”或“mat:Mithril”。"))
     end)
@@ -3409,15 +3444,32 @@ DFUI:NewMod("TradeSkill", 5, function()
     local portraitIcons = {}
     PROF_BG_KEY["Fundiendo"]="mining"
     PROFESSION_SPELLS["Fundiendo"]=true
+    -- Revalidate tab bounds and each actionable slot on reopen. Spell or
+    -- skill changes, incomplete books and zone transitions force a full scan.
+    local function sameProfessionBook()
+        local tabs=panel.professionBook
+        if not tabs or table.getn(tabs)~=GetNumSpellTabs() or not knownProfessions[1] then return end
+        for i,tab in ipairs(tabs) do
+            local _,_,offset,count=GetSpellTabInfo(i)
+            if offset~=tab.offset or count~=tab.count then return end
+        end
+        for _,p in ipairs(knownProfessions) do
+            if not DFUI.IsActiveProfessionSpell(p.spellIndex,p.name,p.rank)
+                or not p.texture or p.texture~=GetSpellTexture(p.spellIndex,BOOKTYPE_SPELL) then return end
+        end
+        return true
+    end
     local function ScanSpellbookForProfessions()
         knownProfessions = {}
         portraitIcons = {}
         local seen = {}
         local total = GetNumSpellTabs() or 0
         local ready = total>0
+        local tabs={}
         for tab = 1, total do
             local _, _, offset, count = GetSpellTabInfo(tab)
             if offset and count then
+                tabs[tab]={offset=offset,count=count}
                 for si = offset + 1, offset + count do
                     local name,rank = GetSpellName(si, BOOKTYPE_SPELL)
                     if not name then ready=false end
@@ -3435,6 +3487,7 @@ DFUI:NewMod("TradeSkill", 5, function()
                 end
             else ready=false end
         end
+        panel.professionBook=ready and tabs or nil
         return ready
     end
 
@@ -3892,9 +3945,8 @@ DFUI:NewMod("TradeSkill", 5, function()
         -- 不 Hide 原生面板! 用 SetAlpha(0) 保持 API 连接
         -- ADDON_LOADED hook 已处理原生面板透明化
 
-        -- 重扫法术书 + 按需重建 tab（必须早于下面的专业身份判定：craft 误报兜底要查 knownProfessions）
-        -- 每次打开都重扫：新学的专业（如生存）当场出 tab，不必 /reload
-        RefreshProfessionTabs()
+        -- Survival may have no reliable API identity. Always rescan Craft.
+        if mode=="craft" or not sameProfessionBook() then RefreshProfessionTabs() end
 
         SyncProfession(mode)
         recipes.progress:Hide()
@@ -3942,6 +3994,7 @@ DFUI:NewMod("TradeSkill", 5, function()
         if searchBox and searchBox.SetText then
             searchBox:SetText("")
         end
+        recipes.warming, recipes.searchActive = nil, nil
         -- 释放背景画显存引用
         detailBg:SetTexture("")
         rankBar:Reset()
@@ -3972,6 +4025,25 @@ DFUI:NewMod("TradeSkill", 5, function()
         end
         if panel.pendingUpdate and panel.lastUpdate and (GetTime() - panel.lastUpdate) >= 0.1 then
             recipes:FlushUpdate()
+        end
+        if panel.pendingUpdate or not currentMode or (UnitAffectingCombat and UnitAffectingCombat("player"))
+            or (arg1 and type(arg1)=="number" and arg1>0.04) then return end
+        local rows=recipes.warming
+        if rows and rows==recipes.rows then
+            for step=1,6 do
+                local row=rows[recipes.nextIcon]
+                if not row then break end
+                recipes:Icon(row)
+                recipes.nextIcon=recipes.nextIcon+1
+            end
+            if recipes.searchActive then
+                for step=1,6 do
+                    local row=rows[recipes.nextMaterial]
+                    if not row then break end
+                    if not row.isHeader then recipes:MaterialNames(row) end
+                    recipes.nextMaterial=recipes.nextMaterial+1
+                end
+            end
         end
         -- Layer C: 分帧为图标建持久常驻纹理 (每帧最多 6 张)，各保留一个引用防逐出 → 上滚回看也命中常驻
         if table.getn(warmQueue) > 0 then
@@ -4015,11 +4087,39 @@ DFUI:NewMod("TradeSkill", 5, function()
     -- 只听 LEARNED_SPELL_IN_TAB：学专业必然往法术书加条目，必发此事件。
     -- 不听 SKILL_LINES_CHANGED —— 那是技能点上升就发，面板开着制造时高频连发，白扫法术书。
     panel:RegisterEvent("LEARNED_SPELL_IN_TAB")
+    panel:RegisterEvent("PLAYER_ENTERING_WORLD")
+    panel:RegisterEvent("CHAT_MSG_SYSTEM")
     panel:RegisterEvent("SPELLS_CHANGED")
     panel:RegisterEvent("SKILL_LINES_CHANGED")
 
     panel:SetScript("OnEvent", function()
-        if event == "TRADE_SKILL_SHOW" then
+        if event=="PLAYER_ENTERING_WORLD" or event=="SPELLS_CHANGED" or event=="LEARNED_SPELL_IN_TAB"
+            or event=="SKILL_LINES_CHANGED" then panel.professionBook=nil end
+        if event == "CHAT_MSG_SYSTEM" then
+            local name=DFUI.Motion and DFUI.Motion.recipeName(arg1)
+            if name then
+                local icon,profession
+                if (tradeSkillOpen or craftOpen) and recipes.rows then
+                    for _,item in ipairs(recipes.rows) do
+                        if item.name==name and not item.isHeader then
+                            profession=DFUI.SkillLineNames[activeProfName] or DFUI.SkillLineNames[recipes.apiName]
+                            icon=recipes:Icon(item)
+                            break
+                        end
+                    end
+                end
+                -- The trainer can issue a receipt with no open profession, or
+                -- before the recipe list refreshes. Never guess from the tab.
+                profession=profession or DFUI.RecipeProfession(name)
+                local badge=profession and DFUI.SkillLineIcons[profession]
+                if badge then icon="Interface\\Icons\\"..badge end
+                if not icon then
+                    local ok,item,_,_,_,_,_,_,_,texture=pcall(GetItemInfo,name)
+                    if ok and item==name then icon=texture end
+                end
+                DFUI.Motion.learned("recipe",name,icon)
+            end
+        elseif event == "TRADE_SKILL_SHOW" then
             tradeSkillOpen = true
             craftOpen = false
             OpenProfession("tradeskill")

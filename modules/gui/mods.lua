@@ -12,10 +12,7 @@ DFUI:NewMod("Gui-mods", 3, function()
     local SS = DFUI.tools.ScaledSize
 
     local Setup = {
-        TEXT_SIZE = 14,
-        PANEL_WIDTH = 680,
-        PANEL_INSET = 60,
-        CHECKBOX_V_SPACING = 28,
+        PANEL_WIDTH = 625,
         CHECKBOX_LEFT_PAD = 15,
         CAT_GAP = 12,
         init = false
@@ -136,61 +133,28 @@ DFUI:NewMod("Gui-mods", 3, function()
         if self.init then return end
         self.init = true
 
-        local yPos = 10
-
-        -- 描述
-        local descFont = T.CreateText(panel, "note", "模块开关在重载界面后生效")
-        descFont:SetPoint("TOP", panel, "TOP", 0, -yPos)
-        yPos = yPos + SS(13) + 9
-
-        -- 装饰线
-        T.GradientLine(panel, "TOP", -yPos, 1, 500)
-        yPos = yPos + 18
-
-        -- 重载按钮
-        local reloadBtn = DFUI.tools.CreateButton(panel, "重载界面", 160, 28, false, DFUI.Typography.gold)
-        reloadBtn:SetPoint("TOP", panel, "TOP", 0, -yPos)
-        reloadBtn:SetScript("OnClick", function()
-            ReloadUI()
-        end)
-        yPos = yPos + 42
-
-        -- 装饰线
-        T.GradientLine(panel, "TOP", -yPos, 1, 500)
-        yPos = yPos + 8
+        local work = DFUI.gui.Workspace
+        local skin = DFUI.gui.SettingsSkin
+        local note = work:PageText(panel,"模块开关在重载界面后生效",12,18,12,450,DFUI.Typography.hint)
+        -- 工作区底栏已有重载操作，独立页才需要页内按钮。
+        local reloadBtn = work:PageButton(panel,"重载界面",480,9,140,function() ReloadUI() end)
 
         -- One batch action still covers all four skin sections.
         local catCheckboxes,catModuleNames={},{}
-        local available = self.PANEL_WIDTH - self.CHECKBOX_LEFT_PAD * 2
-        local face, size = T.GUIFont(), SS(DFUI.Typography.style.check.size)
-        local maxColumns = SS(12) >= 16 and 4 or 5
+        local groups = {}
         -- 渲染各分类
-        for catIdx, cat in ipairs(categories) do
-            yPos = yPos + self.CAT_GAP
-
+        for _, cat in ipairs(categories) do
             local rows=cat.rows
             local modCount=table.getn(rows)
             if modCount>0 then
-                -- Reserve the checkbox, its label offset and a gap before the
-                -- next hit area. Long localized names only widen their own group.
-                local cell = 1
-                for _,entry in ipairs(rows) do
-                    local text = DFUI.L(labels[entry.m] or entry.m)
-                    cell = math.max(cell, math.ceil(DFUI.MeasureWidth(text, face, size, "")) + 33)
-                end
-                local columns = math.max(1, math.min(maxColumns, math.floor(available / cell)))
-                local spacing = math.floor(available / columns)
-                local totalRows = math.ceil(modCount / columns)
-
-                local descY = 12 + SS(T.CATEGORY_FONT_SIZE)
-                local sepY = math.max(38,descY+5)
-                local cbStartY = sepY + 8
-                local panelHeight = cbStartY + totalRows * self.CHECKBOX_V_SPACING + 12
-                local catPanel = CreateCategoryPanel(panel, self.PANEL_WIDTH, panelHeight)
-                catPanel:SetPoint("TOP", panel, "TOP", 0, -yPos)
-
+                local catPanel = CreateCategoryPanel(panel, self.PANEL_WIDTH, 44)
+                local group = {panel=catPanel, buttons={}, rows=rows, category=cat.topic or cat.name}
+                table.insert(groups,group)
                 -- 分类标题（面板内左上）
-                local headerFont = T.CreateGroupTitle(catPanel, cat.name, 15)
+                local headerFont = T.CreateGroupTitle(catPanel, cat.name, 7)
+                headerFont:SetTextColor(unpack(DFUI.Typography.white))
+                group.header=headerFont
+                skin.Divider(catPanel, 6, 0)
 
                 -- 模块数量标签
                 local countFont = T.CreateText(catPanel, "note", "(" .. modCount .. ")")
@@ -200,8 +164,10 @@ DFUI:NewMod("Gui-mods", 3, function()
                 -- 全选/全不选按钮
 
                 if cat.hasSelectAll then
-                    local toggleBtn = DFUI.tools.CreateButton(catPanel, "全选/取消全部面板皮肤", 240, 24)
-                    toggleBtn:SetPoint("TOPRIGHT", catPanel, "TOPRIGHT", -12, -9)
+                    local toggleBtn = T.CreateButton(catPanel, "全选/取消全部面板皮肤", 240, 32, true)
+                    group.toggle=toggleBtn
+                    work:Skin(toggleBtn)
+                    toggleBtn:SetPoint("TOPRIGHT", catPanel, "TOPRIGHT", -6, -4)
                     toggleBtn:SetScript("OnClick", function()
                         local allChecked = true
                         for ci = 1, table.getn(catCheckboxes) do
@@ -223,34 +189,62 @@ DFUI:NewMod("Gui-mods", 3, function()
                     end)
                 end
 
-                DFUI.gui.SettingsSkin.Divider(catPanel,15,sepY)
-
-                -- 渲染 checkbox（在面板内部定位）
                 for ci = 1, modCount do
                     local modName = rows[ci].m
-                    local col = math.mod(ci - 1, columns)
-                    local row = math.floor((ci - 1) / columns)
-
-                    local checkbox = DFUI.tools.CreateCheckbox(catPanel, nil, modName, "enabled", true)
+                    local checkbox = T.CreateCheckbox(catPanel, nil, modName, "enabled", true)
                     checkbox.label:SetText(DFUI.L(labels[modName] or modName))
-                    checkbox.labelLimit=spacing-26
-
-                    local xPos = self.CHECKBOX_LEFT_PAD + col * spacing
-                    local yOffset = cbStartY + row * self.CHECKBOX_V_SPACING
-                    DFUI.gui.SettingsSkin.AnchorControl(checkbox,catPanel,"TOPLEFT",xPos,-yOffset)
-                    DFUI.gui.Settings:Bind(modName,"enabled",checkbox,yPos+yOffset)
-
+                    group.buttons[ci]=checkbox
                     if cat.topic=="面板皮肤" then
                         table.insert(catCheckboxes, checkbox)
                         table.insert(catModuleNames, modName)
                     end
                 end
 
-                DFUI.gui.Settings:AddTopicCard(4,catPanel,cat.topic or cat.name,rows,yPos,self.CAT_GAP)
-                yPos = yPos + panelHeight
             end
         end
-        panel:SetHeight(yPos + 24)
+
+        local function layout(width, workspace)
+            local inset = self.CHECKBOX_LEFT_PAD
+            local available = width-20-2*inset
+            local step = math.max(32,SS(13)+12)
+            panel:SetWidth(width)
+            if workspace then reloadBtn:Hide() else reloadBtn:Show() end
+            work:Font(note,12,width-(workspace and 28 or 195))
+            local yPos=50
+            for _,group in ipairs(groups) do
+                local f=group.panel
+                if workspace then f:Show() end
+                f:SetWidth(width-20)
+                f:ClearAllPoints()
+                f:SetPoint("TOPLEFT",panel,"TOPLEFT",10,-yPos)
+                work:Font(group.header,14,width-(group.toggle and 360 or 116))
+                local cell=1
+                for _,cb in ipairs(group.buttons) do
+                    work:Font(cb.label,13,available-33)
+                    cell=math.max(cell,math.ceil(DFUI.MeasureWidth(cb.label:GetText(),cb.label))+33)
+                end
+                local columns=math.max(1,math.min(4,math.floor(available/cell)))
+                local stride=math.floor(available/columns)
+                for i,cb in ipairs(group.buttons) do
+                    local y=44+math.floor((i-1)/columns)*step
+                    local r=group.rows[i]
+                    cb.labelLimit=stride-26
+                    cb:ClearAllPoints()
+                    skin.AnchorControl(cb,f,"TOPLEFT",inset+math.mod(i-1,columns)*stride,-y)
+                    if not group.card then index:Bind(r.m,"enabled",cb,yPos+y)
+                    else r.top,r.cardOffset=yPos+y,y end
+                    skin.FitCheckArea(cb,cb.labelLimit,1)
+                end
+                f:SetHeight(44+math.ceil(table.getn(group.buttons)/columns)*step)
+                if not group.card then
+                    group.card=index:AddTopicCard(4,f,group.category,group.rows,yPos,self.CAT_GAP)
+                end
+                yPos=yPos+f:GetHeight()+self.CAT_GAP
+            end
+            panel:SetHeight(yPos+12)
+        end
+        panel.layoutSettings=layout
+        layout(Base.workspace and Base.workspace.listWidth or 800, Base.workspace)
     end
 
     -- Search and dependencies need the full index before any controls exist.

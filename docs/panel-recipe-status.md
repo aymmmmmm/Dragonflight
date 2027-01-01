@@ -6,8 +6,8 @@
 
 - 首次安装这批 TGA 后须完全退出并重新启动 WoW.exe。只执行 `/reload` 无法让 1.12 客户端发现新增文件。
 - 专业头像从法术书读取，缺少图标时显示问号。产物使用五档圆形品质框，材料保留 39×39 图标和 40×40 方框。列表、材料格及追踪条目共用专业悬停底纹。内框、金属外框及按钮沿用 DFUI。
-- 熟练度条按当前专业选择贴图。13 套动效各取 24 帧，切换专业或进度变化时播放两秒，满级时光效在一秒内淡出。急救和生存沿用原背景，熟练度条使用通用蓝色。没有熟练度上限时隐藏进度条。
-- [素材导出脚本](../tests/build_profession_art.js)读取工作区内 Dragonflight 10.1 的 BLP 和 UiTextureAtlasMember.csv。在插件根目录用 `node tests/build_profession_art.js --check` 重新生成并逐字节核对 35 张贴图。去掉 `--check` 会写入 [recipe 目录](../media/tex/panels/df/professions/recipe/)。
+- 熟练度条按当前专业选择贴图。13 套动效保留全部 778 帧，珠宝加工 44 帧，附魔 74 帧，另外 11 套各 60 帧，切换专业或进度变化时播放两秒，满级时光效在一秒内淡出。急救和生存分别沿用炼金和铭文动效，无法识别的专业使用通用蓝色。没有熟练度上限时隐藏进度条。
+- [素材导出脚本](../tests/build_profession_art.js)读取工作区内 Dragonflight 10.1 的 BLP 和 UiTextureAtlasMember.csv。在插件根目录用 `node tests/build_profession_art.js --check` 重新生成并逐字节核对 61 张贴图。去掉 `--check` 会写入 [recipe 目录](../media/tex/panels/df/professions/recipe/)。
 - 离线测试检查贴图路径、裁切、尺寸、状态切换与动效结束。实机还需检查圆形裁切、半透明叠色、缩放后的文字及边框。
 
 ## 配方筛选和追踪

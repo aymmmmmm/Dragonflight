@@ -1,9 +1,10 @@
--- Run in the addon root: lua50.exe tests/ui_layout.lua [zhCN|enUS]
+-- lua50.exe tests/ui_layout.lua [locale] [missingPartyFile|""] [mapTextureMode] [guiFontScale]
 -- Reuse the offline FrameXML fixtures and loaded modules. No character data is read.
 local log = print
 local missingPartyFile = arg[2]~="" and arg[2] or nil
 local mapTextureMode = arg[3] or "reload"
 dofile("tests/native.lua")
+if arg[4] then DFUI.tempDB["GUI-Dragonflight"].guiFontScale=assert(tonumber(arg[4])) end
 local function run(key)
     local fn = DFUI.modules[key].func
     setfenv(fn, DFUI:GetEnv())
@@ -430,6 +431,7 @@ do
     near(f.bar.w,100)
     assert(f.txt.text=="1.0" and f.txt.font[3]=="OUTLINE" and f.txt.parent==f.mhFrame)
     assert(f.bar.spark:IsShown() and f.bar.spark.point[2]==f.bar and f.bar.spark.point[3]=="RIGHT")
+    near(f.bar.spark:GetWidth(),3)
     now=102
     fire(f,"OnUpdate")
     assert(not f.bar.spark:IsShown() and f.bar.w==f.w)
@@ -441,6 +443,7 @@ do
     fire(f,"OnEvent",nil,nil,"CHAT_MSG_COMBAT_SELF_HITS")
     fire(f,"OnUpdate")
     assert(f.ohFrame:IsShown() and f.ohFrame.h==f.h and f.ohTxt.font[2]==f.txt.font[2])
+    near(f.ohBar.spark:GetWidth(),3)
     assert(f.ohFrame.point[2]==f and f.ohFrame.point[3]=="BOTTOM")
     now=103.8
     fire(f,"OnUpdate")
@@ -457,6 +460,7 @@ do
     assert(f.rangedFrame:IsShown() and not f.mhFrame:IsShown() and not f.ohFrame:IsShown())
     assert(f.rangedFrame.point[2]==f and f.rangedFrame.point[3]=="TOP")
     near(f.rangedBar.w,f.w/3)
+    near(f.rangedBar.spark:GetWidth(),3)
     fire(f,"OnEvent",nil,nil,"STOP_AUTOREPEAT_SPELL")
     fire(f,"OnUpdate")
     assert(not f:IsShown() and f.mhFrame:IsShown() and f.txt.text=="攻击")
@@ -1039,6 +1043,10 @@ do
     for key in string.gfind("PetFrame PetName PetFrameTexture PetPortrait TargetofTargetHealthBar TargetofTargetManaBar TargetofTargetName TargetofTargetTexture TargetofTargetPortrait TargetofTargetFrameDebuff1 TargetofTargetBackground","%S+") do
         _G[key]=CreateFrame(nil,key)
     end
+    for _,tex in ipairs({PetFrameTexture,TargetofTargetTexture,TargetofTargetBackground}) do
+        function tex:SetTexture(file) self.path=file end
+    end
+    function TargetofTargetBackground:SetAllPoints(t) self.anchor=t end
     for i=1,4 do
         for _,suffix in ipairs({"","Name","HealthBar","ManaBar","LeaderIcon","MasterIcon","Portrait","PVPIcon","Disconnect","Status","Texture"}) do
             local name="PartyMemberFrame"..i..suffix
@@ -1117,6 +1125,15 @@ do
     assert(PetPortrait.w==36 and PetPortrait.h==36 and PetPortrait.point[2]==PetFrameTexture)
     assert(PetPortrait.point[4]==24.5 and PetPortrait.point[5]==-24)
     assert(TargetofTargetTexture.w==112 and TargetofTargetTexture.h==56)
+    assert(string.find(PetFrameTexture.path,"\\pet",1,true))
+    local missing=DFUI_TEST_MISSING_HUD or {}
+    if missing["ToTPortrait.tga"] or missing["ToTInset.tga"] then
+        assert(string.find(TargetofTargetTexture.path,"\\pet.blp",1,true))
+        assert(not TargetofTargetBackground.path and TargetofTargetBackground.w==60)
+    else
+        assert(string.find(TargetofTargetTexture.path,"ToTPortrait.tga",1,true))
+        assert(string.find(TargetofTargetBackground.path,"ToTInset.tga",1,true) and TargetofTargetBackground.anchor==TargetofTargetTexture)
+    end
     near(TargetofTargetTexture.point[4]+24.5*112/128,21.9375)
     near(-TargetofTargetTexture.point[5]+24*56/64,22)
     assert(TargetofTargetPortrait.w==32 and TargetofTargetPortrait.h==32)
@@ -1376,17 +1393,28 @@ do
         assert(tex.w==256 and tex.h==128 and string.find(tex.path,file,1,true),tex.path)
         assert(uv and uv[1]==0 and uv[2]==1 and uv[3]==0 and uv[4]==1)
     end
-    check(TargetFrameBackground,"DF1-Background.blp")
-    check(TargetFrameTexture,"DF1.blp")
+    local missing=DFUI_TEST_MISSING_HUD or {}
+    local fallback=missing["TargetPortrait.tga"] or missing["TargetInset.tga"]
     local p=TargetFrame.portrait
-    assert(p.w==62 and p.h==62 and p.point[4]==-71 and p.point[5]==-44)
-    for class,file in {normal="DF1",worldboss="-Boss",rareelite="-RareElite",elite="-Elite",rare="-Rare"} do
+    local function normal()
+        check(TargetFrameBackground,fallback and "DF1-Background.blp" or "TargetInset.tga")
+        check(TargetFrameTexture,fallback and "UI-TargetingFrameDF1.blp" or "TargetPortrait.tga")
+        assert(p.w==(fallback and 62 or 58) and p.h==p.w)
+        assert(p.point[4]==(fallback and -71 or -73) and p.point[5]==(fallback and -44 or -42))
+    end
+    normal()
+    for class,file in {worldboss="-Boss",rareelite="-RareElite",elite="-Elite",rare="-Rare"} do
         classification=class
         TargetFrame_CheckClassification()
         check(TargetFrameTexture,file..".blp")
+        check(TargetFrameBackground,"DF1-Background.blp")
+        assert(p.w==62 and p.h==62 and p.point[4]==-71 and p.point[5]==-44)
+        classification="normal"
+        TargetFrame_CheckClassification()
+        normal()
     end
     TargetFrame_UpdateChallenges("player")
-    check(TargetFrameTexture,"DF1.blp")
+    normal()
     log("PASS: target portrait, classification and challenge frame UVs")
 end
 
@@ -2084,9 +2112,10 @@ do
             assert(hover.r==1 and hover.g==1 and hover.b==.1 and yellow.b==0)
             local header=s.rows[1]
             local role=DFUI.Typography.style
+            local sizes={groupTitle=13,windowTitle=14,rowMain=12,rowSub=11,note=11}
             local function styled(fs,name,color)
                 local c=color or role[name].color
-                assert(fs.font[2]==role[name].size and fs.font[3]=="" and fs.inkOffset[1]==1 and fs.inkOffset[2]==-1,name)
+                assert(fs.font[2]==sizes[name] and fs.font[3]=="" and fs.inkOffset[1]==1 and fs.inkOffset[2]==-1,name)
                 assert(fs.inkRGB[1]==c[1] and fs.inkRGB[2]==c[2] and fs.inkRGB[3]==c[3],name)
             end
             styled(header.textLabel,"groupTitle") styled(header.count,"note")
@@ -2135,8 +2164,8 @@ do
         near(s.rows[1].icon.point[4],r.check.point[4])
         near(s.rows[1].icon.point[5],s.rows[1].fold.point[5])
         near(goal.count.point[4],-5)
-        near(goal.textLabel.font[2],DFUI.Typography.style.rowSub.size)
-        near(r.textLabel.font[2],DFUI.Typography.style.rowMain.size)
+        near(goal.textLabel.font[2],11)
+        near(r.textLabel.font[2],12)
         assert(not r.glow:IsShown() and not s.tip:IsShown())
         -- Overlapping points share the decoration only. A distant objective keeps its own ring.
         do
@@ -2188,7 +2217,8 @@ do
         assert(not r.glow:IsShown())
         fire(r,"OnEnter")
         assert(DFUI_MapQuestFocus:IsShown() and position==4 and s.tip:IsShown() and r.glow:IsShown())
-        assert(r.selection:IsShown() and findRow(42,true).wash:IsShown() and s.tip:GetWidth()==269)
+        assert(not r.selection:IsShown() and findRow(42,true).wash:IsShown() and s.tip:GetWidth()==269)
+        assert(r.selection.point[1]=="BOTTOMRIGHT" and r.selection.point[5]==0)
         local wash=findRow(42,true).wash
         assert(wash.point[1]=="BOTTOMRIGHT" and wash.point[4]==2 and wash.point[5]==0)
         unrelated.IsShown=shown
@@ -2337,8 +2367,8 @@ do
             for _,i in ipairs({1,3,4,5}) do
                 local f=d.fields[i]
                 assert(f.inkRGB[1]==0 and f.inkRGB[2]==0 and f.inkRGB[3]==0)
-                local role=DFUI.Typography.style[i==1 and "inkTitle" or i==3 and "inkSection" or "inkBody"]
-                assert(f.font[2]==role.size and f.font[3]=="" and f.inkOffset[1]==0 and f.inkOffset[2]==0)
+                local size=i==1 and 14 or i==3 and 13 or 12
+                assert(f.font[2]==size and f.font[3]=="" and f.inkOffset[1]==0 and f.inkOffset[2]==0)
             end
             do
                 -- 按钮四种状态：默认、悬停、禁用，以及放弃任务的危险色。
@@ -2346,7 +2376,7 @@ do
                 local function check(b,role,state,flags)
                     local x,y,z=T.Color(role,state)
                     local c,font=b.label.inkRGB,b.label.font
-                    assert(c[1]==x and c[2]==y and c[3]==z and font[2]==T.body and font[3]==flags,role..(state or ""))
+                    assert(c[1]==x and c[2]==y and c[3]==z and font[2]==T.dense and font[3]==flags,role..(state or ""))
                     assert(b.label.inkOffset[1]==1)
                 end
                 check(d.back,"button",nil,"OUTLINE")
@@ -2356,10 +2386,52 @@ do
                 d.buttons.abandon:SetEnabledDF(false) check(d.buttons.abandon,"danger","disabled","")
                 d.buttons.abandon:SetEnabledDF(true) check(d.buttons.abandon,"danger",nil,"OUTLINE")
                 check(host.filterButton,"value",nil,"")
-                assert(fs.font[2]==T.style.value.size and fs.font[3]=="" and fs.inkRGB[1]==1)
+                assert(fs.font[2]==T.dense and fs.font[3]=="" and fs.inkRGB[1]==1)
                 assert(menu.items[1].label.font[3]=="" and menu.items[1].label.inkRGB[3]==1)
             end
-            assert(d.fields[5].text=="·  Collect" and d.goals[1].count.text=="2/7")
+            assert(d.fields[5].text=="Collect" and d.goals[1].count.text=="2/7")
+            assert(d.fields[1].point[4]==d.fields[2].point[4] and d.fields[2].font[2]==12)
+            assert(d.dock.title.font[2]==13 and d.goals[1].count.font[2]==12)
+            assert(d.fields[5].point[4]==19 and d.goals[1].count.point[4]==0)
+            assert(d.rewardRows[1].nameText.font[2]==12 and d.moneyRow.units[1].value.font[2]==12)
+            do
+                local g,fs=d.goals[1],d.fields[5]
+                assert(g.located.parent==g and g.located.layer=="ARTWORK")
+                assert(g.located:GetWidth()==16 and g.bullet:GetWidth()==5)
+                assert(g.located:IsShown()~=g.bullet:IsShown())
+                assert(g.located.point[4]==g.bullet.point[4] and g.located.point[5]==g.bullet.point[5])
+                near(fs.point[5]-g.point[5],g.count.point[5])
+                near(fs.point[5]-g.point[5]-fs.font[2]/2,g.located.point[5])
+                assert(fs.point[4]+fs:GetWidth()+10+DFUI.MeasureWidth(g.count.text,g.count)<=g:GetWidth())
+                if mapTextureMode~="missing" then
+                    assert(string.find(g.located.path,"waypoint.tga",1,true) and string.find(g.bullet.path,"dot.tga",1,true))
+                end
+                -- 同一行复用为多行目标、无计数完成项，再还原。模拟字体引擎返回两行实高。
+                local goal,getHeight=d.quest.goals[1],fs.GetStringHeight
+                local original,done=goal.text,goal.done
+                local function relayout()
+                    d.lastHeight=nil
+                    d:Display(d.quest,false)
+                end
+                local name="石皮野猪肉 石皮野猪肉 石皮野猪肉 石皮野猪肉"
+                goal.text=name.."：5/15"
+                fs.GetStringHeight=function() return 28 end
+                relayout()
+                assert(fs.text==name and g.count.text=="5/15" and g:GetHeight()==38)
+                near(fs.point[5]-g.point[5],g.count.point[5])
+                near(fs.point[4]+fs:GetWidth()+10+DFUI.MeasureWidth("5/15",g.count),g:GetWidth())
+                local firstX,firstY=fs.point[4],fs.point[5]
+                goal.text,goal.done="Return to camp",true
+                fs.GetStringHeight=getHeight
+                relayout()
+                assert(fs.text==goal.text and g.count.text=="" and g.doneMark:IsShown())
+                near(fs.point[4],firstX) near(fs.point[5],firstY)
+                near(g.doneMark.point[4]+16,g:GetWidth())
+                near(fs.point[4]+fs:GetWidth()+8,g.doneMark.point[4])
+                goal.text,goal.done=original,done
+                relayout()
+                assert(not g.doneMark:IsShown() and g.count.text=="2/7" and fs.text=="Collect")
+            end
             do
                 local timer,money,seconds,remaining=GetQuestLogTimeLeft,GetQuestLogRequiredMoney,SecondsToTime,TIME_REMAINING
                 local count=GetNumQuestLogRewards
@@ -2487,7 +2559,7 @@ do
             flush()
             assert(goalReads==1 and host.mapFooter.summary.progress=="4/7" and calls==beforeWatch+1,
                 "journal and summary did not share a single update")
-            assert(d.quest.id==42 and d.fields[5].text=="·  Collect" and d.goals[1].count.text=="4/7")
+            assert(d.quest.id==42 and d.fields[5].text=="Collect" and d.goals[1].count.text=="4/7")
             GetQuestLogLeaderBoard=oldGoal
             do
                 local oldMoney=GetQuestLogRewardMoney
@@ -2943,6 +3015,12 @@ do
             click(completed) flush()
             assert(s.detail.quest.id==42 and s.goalRegion and s.detail.number==s.goalRegion.number)
             assert(s.detail.goals[1].doneMark:IsShown() and s.detail.goals[1].located:IsShown())
+            do
+                local g=s.detail.goals[1]
+                assert(not g.bullet:IsShown() and g.count.text=="7/7")
+                near(g.doneMark.point[4]+16+2+DFUI.MeasureWidth(g.count.text,g.count),g:GetWidth())
+                near(g.doneMark.point[5]-8,g.located.point[5])
+            end
             assert(not s.detail.noPins or not s.detail.noPins:IsShown())
             assert(string.find(host.mapFooter.goalText,"35.9, 43.3",1,true))
             click(s.detail.goals[1]) flush()
@@ -2972,10 +3050,13 @@ do
             assert(string.find(host.mapFooter.goalText,"69.8, 83.4",1,true))
             local first,second=s.detail.goals[1],s.detail.goals[2]
             assert(first.located:IsShown() and not second.located:IsShown())
+            assert(not first.bullet:IsShown() and second.bullet:IsShown())
             click(s.detail.goals[2]) flush()
             assert(string.find(host.mapFooter.goalText,"Amberfin Murloc",1,true))
             assert(not string.find(host.mapFooter.goalText,"69.8",1,true))
             assert(not first.located:IsShown() and second.located:IsShown())
+            assert(first.bullet:IsShown() and not second.bullet:IsShown())
+            log("PASS: parchment goal icons, progress alignment and completion while locating")
             pfMap:UpdateNodes() flush()
             assert(not first.located:IsShown() and second.located:IsShown())
             assert(savedWaypoint==DFUI_CharacterDB.mapWaypoint and savedPins==pfMap.pins)
@@ -3338,7 +3419,7 @@ do
             s:Populate(groups,true)
             assert(findRow(605) and not findRow(606))
             local zh=GetLocale()=="zhCN" or GetLocale()=="zhTW"
-            near(findRow(601,true).textLabel.font[2],DFUI.Typography.style.rowSub.size)
+            near(findRow(601,true).textLabel.font[2],11)
             assert(findRow(601,true).count.text=="7/12" and findRow(601,true).textLabel.text=="Collect")
             fire(s.list,"OnMouseWheel",-1)
             assert(findRow(606) and findRow(606,true))

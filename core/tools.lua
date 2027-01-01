@@ -71,6 +71,21 @@ function DFUI.TrySetTexture(region, path)
     return a==b or a..".blp"==b or a..".tga"==b
 end
 
+-- 1.12 的 /reload 能看到新 Lua，但文件索引可能仍停留在启动时。
+-- 只用隐藏区域试读，避免失败时原生贴图沿用新尺寸、方向或裁片。
+local hudFiles,hudProbe={},nil
+function DFUI.HUDTextureReady(path)
+    if hudFiles[path]~=nil then return hudFiles[path] end
+    if not hudProbe then
+        hudProbe=UIParent:CreateTexture(nil,"BACKGROUND")
+        hudProbe:Hide()
+    end
+    local ok=DFUI.TrySetTexture(hudProbe,path)
+    hudProbe:SetTexture(nil)
+    hudFiles[path]=ok
+    return ok
+end
+
 function HideFrameTextures(frame)
     local regions = {frame:GetRegions()}
     for _, region in ipairs(regions) do
@@ -1563,8 +1578,8 @@ function DFUI.CreateRetailScrollbar(parent, listFrame, opts)
         end
         if tex then
             -- minimal 皮肤无 disabled 整图，到顶/底用 alpha 表示禁用
-            upBtn:SetAlpha((scrollOff <= 0) and 0.35 or 1)
-            dnBtn:SetAlpha((scrollOff >= maxOff) and 0.35 or 1)
+            upBtn:SetAlpha((scrollOff <= 0) and (opts.disabledAlpha or .35) or 1)
+            dnBtn:SetAlpha((scrollOff >= maxOff) and (opts.disabledAlpha or .35) or 1)
         else
             if scrollOff <= 0      then upBtn:Disable() else upBtn:Enable() end
             if scrollOff >= maxOff  then dnBtn:Disable() else dnBtn:Enable() end
@@ -1583,6 +1598,29 @@ function DFUI.CreateRetailScrollbar(parent, listFrame, opts)
     end
 
     return sb
+end
+
+do
+    local media=DFUI:GetInfoOrCons("media").."map\\"
+    -- 10.1 MinimalScrollBar 使用 2403/2404 的 8 像素端帽，不含大滑块的透明过渡段。
+    local scrollParts={
+        up={1,31,17,11}, ["up-down"]={1,44,17,11}, ["up-over"]={20,31,17,11},
+        down={1,18,17,11}, ["down-down"]={20,18,17,11}, ["down-over"]={39,18,17,11},
+        trackTop={40,54,8,8}, trackBot={40,44,8,8}, trackMid={1,0,8,1,true},
+        top={20,54,8,8}, ["top-down"]={30,44,8,8}, ["top-over"]={30,54,8,8},
+        mid={31,1,8,715,true}, ["mid-down"]={11,1,8,715,true}, ["mid-over"]={21,1,8,715,true},
+        bot={39,31,8,8}, ["bot-down"]={49,31,8,8}, ["bot-over"]={20,44,8,8},
+    }
+    local function scrollRegion(t,id)
+        local r=scrollParts[id]
+        local w,h=64,64
+        -- 纵向渐变压至 512 高，归一化坐标仍按 10.1 源图的 1024 高计算。
+        if r[5] then h=1024 end
+        t:SetTexture(media..(r[5] and "scroll-track.tga" or "scroll-proportional.tga"))
+        t:SetTexCoord(r[1]/w,(r[1]+r[3])/w,r[2]/h,(r[2]+r[4])/h)
+    end
+    DFUI.MinimalScrollAtlas={region=scrollRegion,up="up",down="down",trackTop="trackTop",trackMid="trackMid",
+        trackBot="trackBot",trackCapH=8,thumbTop="top",thumb="mid",thumbBot="bot"}
 end
 
 -- DF minimal 风滚动条整图素材集 (media\tex\interface\buttons\minimal-sb-*，全 retail 精确坐标抠图)

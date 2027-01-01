@@ -211,7 +211,6 @@ function DFUI:InitUnitBars(mod,setup,callbacks,driver,...)
         "stateDriver","hideFrame"}) do pcall(stop,setup[k]) end
     pcall(stop,setup.texts.healthTextFrame)
     pcall(stop,setup.texts.manaTextFrame)
-    if setup.seam then pcall(setup.seam.Hide,setup.seam) end
     if callbacks.classPortrait and self.portraitEvents then pcall(callbacks.classPortrait,false,true) end
     for i=table.getn(undo),1,-1 do pcall(undo[i]) end
     for i=table.getn(restore),1,-1 do pcall(restore[i]) end
@@ -305,6 +304,7 @@ function CreateStatusBar(parent, width, height, animConfig)
     function bar:Update()
         if self.max <= 0 then
             self.fill:SetWidth(0)
+            if self.dfValueTip then self.dfValueTip:Hide() end
             self.fill:SetHeight(self:GetHeight())
             hidePrediction(self.predict)
             hidePrediction(self.predictCap)
@@ -332,6 +332,11 @@ function CreateStatusBar(parent, width, height, animConfig)
             self.fill:SetWidth(self:GetWidth() * pct)
             self.fill:SetHeight(self:GetHeight())
         end
+        if self.cutoutTexture==HEALTH_DF and self.fillDirection~='RIGHT_TO_LEFT'
+            and self.fillDirection~='BOTTOM_TO_TOP' and DFUI.Motion then
+            local top,h=DFUI.HealthFillBounds(self:GetHeight())
+            DFUI.Motion.tip(self,pct,self:GetWidth(),h,self.fill,(self:GetHeight()-h)/2-top)
+        elseif self.dfValueTip then self.dfValueTip:Hide() end
         -- 预读层必须跟着重算: 血条是 lerp 平滑动画的, 只在轮询时算一次
         -- 会让预读条起点在动画期间与血条末端脱节
         if self.predict then self:UpdatePrediction() end
@@ -698,6 +703,7 @@ function CreateStatusBar(parent, width, height, animConfig)
         local A = self.absorb
         if not A then return end
         A.fill:Hide()
+        if A.tip then A.tip:Hide() end
         A.glow:Hide()
         for i = 1, table.getn(A.stripes) do A.stripes[i]:Hide() end
     end
@@ -798,6 +804,18 @@ function CreateStatusBar(parent, width, height, animConfig)
         for i = used + 1, slots do A.stripes[i]:Hide() end
 
         -- ── 溢出光柱: retail 锚在血条右端内缩 7px, 宽 16 (unitframe.lua:104-107)
+        -- Never shade a different segment or overlap the overflow marker.
+        if want>=1 and not over and DFUI.Motion then
+            if not A.tip then
+                A.tip=self:CreateTexture(nil,'OVERLAY')
+                A.tipReady=DFUI.TrySetTexture(A.tip,DFUI.Motion.edges..'tip.tga')
+                A.tip:SetPoint('RIGHT',A.fill,'RIGHT',0,0)
+            end
+            A.tip:SetWidth(math.min(want,H*.5))
+            A.tip:SetHeight(H)
+            A.tip:SetAlpha(alpha*math.min(1,want/3,(room-want)/2))
+            if A.tipReady then A.tip:Show() else A.tip:Hide() end
+        elseif A.tip then A.tip:Hide() end
         if over and self.absorbGlowShow ~= false then
             local off = self.absorbGlowOffset or -7
             A.glow:ClearAllPoints()
