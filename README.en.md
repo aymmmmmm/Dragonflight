@@ -10,7 +10,7 @@
 
 ## What's new in 2.3
 
-- **Skill alerts**　Set timers, sounds or flashes for spells, items and auras. Alerts are off by default and saved per character.
+- **Cooldowns and alerts**　Group essential and utility abilities, adjust icon sizes and set timers, sounds or flashes. Alerts are off by default and saved per character.
 - **HUD editing**　Select a frame to adjust its position, size and appearance. Preview loot windows, group rolls and tooltips.
 - **Combat**　Track up to three important buffs and see how much time a hit adds to your cast. Raid members and auras now refresh correctly after changing zones.
 - **Maps and professions**　Check recommended zone levels, follow crafting progress and share a recipe’s material list.
@@ -27,6 +27,8 @@ Open `/dfui` and go to **Overview → New in this version** to find the new sett
 
 ## Gallery
 
+[HUD editor](#hud-editor) · [Cooldowns](#cooldowns-and-alerts) · [Loot](#loot-and-group-rolls) · [Raids](#raids-and-combat) · [Map](#world-map-and-quest-log) · [Spellbook](#spellbook) · [Talents](#talent-planner) · [Bags](#bags-and-bank)
+
 The screenshots show the Simplified Chinese client.
 
 ### Three layouts
@@ -37,13 +39,21 @@ Use `/dfsetup` to preview Classic Era, Dragonflight and Compact. Switching layou
 
 ### HUD editor
 
-Use `/dfedit` out of combat. Drag frames into place and save. Hold **Alt** while dragging to temporarily disable snapping.
+Use `/dfedit` out of combat. Drag the blue frames to position your party, unit frames, cooldown groups and action bars independently.
+
+![Full HUD editor with draggable party, player, cooldown and action bar frames in blue](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/bdb353def8a30a8c09a384b07117a88260722f0a/docs/images/hud-overview.webp)
+
+Select a frame to adjust its size, appearance and anchor point. Use the grid for alignment and hold **Alt** while dragging to temporarily disable snapping.
 
 ![HUD grid, target frame settings and tooltip preview](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/hud-edit.webp)
 
-### Skill alerts
+### Cooldowns and alerts
 
-Open `/dfalerts` out of combat and right-click an ability to add an alert. The examples show a sound and a visual effect when Rend comes off cooldown.
+Keep **Essential** abilities near the center of the screen with larger icons. Put **Utility** abilities in a separate group. Each group has its own icon size, spacing and row length. Show it all the time, only in combat or only while abilities are on cooldown.
+
+![Large warrior ability icons with smaller cooldowns in separate rows below the character](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/bdb353def8a30a8c09a384b07117a88260722f0a/docs/images/cooldown-tracking.webp)
+
+Open `/dfalerts` out of combat and drag abilities between groups. Right-click an ability to set a sound or flash when its cooldown ends, or to override the group’s visibility rules.
 
 ![Choosing a sound or a golden flash for Rend](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/skill-alerts.webp)
 
@@ -53,21 +63,21 @@ Preview loot windows and group rolls in the **Bags · Loot** settings. A line be
 
 ![Loot window settings, item quantities and binding types in the group roll preview](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/loot-roll.webp)
 
-<details>
-<summary><strong>Combat, raid frames and action bars</strong> · 3 images</summary>
+### Raids and combat
 
-Preview a five-player party or a 40-player raid. Simulate combat to check threat indicators and incoming heals. Use `/dfbind` to assign two keys to the same action button.
+Preview a five-player party or a 40-player raid. Simulate combat to check threat indicators and incoming heals.
 
 ![Frame size and spacing for parties and raids](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/raid-settings.webp)
 
 ![Simulated raid combat with nameplates, shields and interrupts](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/combat.webp)
 
+### Action bars and key bindings
+
+Use `/dfbind` to look up an ability or key. You can assign two keys to the same action button.
+
 ![Action bar styles and two key bindings for one button](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/action-settings.webp)
 
-</details>
-
-<details>
-<summary><strong>World map and quest log</strong> · 2 images</summary>
+### World map and quest log
 
 Press **M** to open the map. **Alt-click** an empty spot to mark a destination. With pfQuest and matching quest data, you can highlight a quest area from the quest log.
 
@@ -75,33 +85,39 @@ Press **M** to open the map. **Alt-click** an empty spot to mark a destination. 
 
 ![Eastern Plaguelands quest log and a highlighted quest area in Feralas](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/quest-log.webp)
 
-</details>
+### Character and equipment
 
-<details>
-<summary><strong>Character, spellbook and talents</strong> · 3 images</summary>
-
-Press **C** to check stats and item level. Hold **Shift** while hovering over equipment to compare items. Search across spellbook tabs and save up to 20 talent builds in the planner.
+Press **C** to check stats and item level. Hold **Shift** while hovering over equipment to compare items. Double-click a saved set to equip it.
 
 ![Character stats, item level, equipment sets and titles](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/equipment.webp)
 
+### Spellbook
+
+Search across spellbook tabs, hover over a spell to highlight it on your action bars or look up a key to see what it casts.
+
 ![Spell search and action bar key bindings](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/spellbook.webp)
+
+### Talent planner
+
+Try different builds without spending talent points. Save up to 20 builds in the planner.
 
 ![A warrior’s current talents and a planned build](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/talents.webp)
 
-</details>
+### Professions and crafting
 
-<details>
-<summary><strong>Crafting, bags and bank</strong> · 3 images</summary>
-
-See missing reagents in the crafting panel. Combine bags, group items by category or keep bags separate. Inventory snapshots show what each character had in the bank at their last visit.
+Search recipes, check output quantities and see which reagents you still need. With the chat box closed, **Shift-click** a recipe to track its materials.
 
 ![Engineering recipes, output quantities and missing reagents](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/crafting.webp)
 
+### Bags and bank
+
+Combine bags, group items by category or keep bags separate. Inventory snapshots show what each character had in the bank at their last visit.
+
 ![Combined bags, categories and inventory across characters](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/bags.webp)
 
-![Bag sorting, vendor protection and a bank snapshot](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/bag-menu.webp)
+Use vendor protection to prevent sales from an entire bag. Excluding a bag from sorting still allows you to sell its contents.
 
-</details>
+![Bag sorting, vendor protection and a bank snapshot](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/bag-menu.webp)
 
 ## Commands
 

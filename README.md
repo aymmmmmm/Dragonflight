@@ -10,7 +10,7 @@
 
 ## 2.3 更新亮点
 
-- **技能提醒**　为技能、物品和光环设置倒计时、声音或闪光。提醒按角色保存，默认关闭。
+- **技能冷却与提醒**　分组追踪重要技能和效能技能，独立设置图标大小、倒计时与声光提醒。提醒按角色保存，默认关闭。
 - **HUD 编辑**　直接选中框体调整位置、大小和外观。新增拾取、投骰和鼠标提示预览。
 - **战斗信息**　追踪最多三个重要增益，查看施法受击延迟。修复切换区域后团队成员与光环刷新问题。
 - **地图与专业**　地图显示区域推荐等级。制作时可查看进度、分享材料清单。
@@ -27,6 +27,8 @@
 
 ## 界面图集
 
+[HUD 编辑](#hud-编辑) · [技能冷却](#技能冷却与提醒) · [拾取](#拾取与团队投骰) · [团队](#团队与战斗) · [地图](#世界地图与任务日志) · [法术书](#法术书) · [天赋](#天赋规划) · [背包](#背包与银行)
+
 ### 三套布局
 
 输入 `/dfsetup` 预览经典旧世、巨龙时代和紧凑布局。切换布局保留字体、快捷键和功能开关，共用档案的角色会同步更新。
@@ -35,13 +37,21 @@
 
 ### HUD 编辑
 
-脱战后输入 `/dfedit`，拖动框体并保存。按住 **Alt** 拖动可临时关闭吸附。
+脱战后输入 `/dfedit`。蓝色框体都可以拖动，队伍、头像、冷却组和动作条可分别摆放。
+
+![HUD 编辑全景，蓝色区域标出可移动的队伍、头像、技能冷却组与动作条](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/bdb353def8a30a8c09a384b07117a88260722f0a/docs/images/hud-overview.webp)
+
+选中框体可单独调整大小、外观和锚点。开启网格辅助对齐，按住 **Alt** 拖动可临时关闭吸附。
 
 ![HUD 编辑网格、目标框体设置和鼠标提示预览](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/hud-edit.webp)
 
-### 技能提醒
+### 技能冷却与提醒
 
-脱战后输入 `/dfalerts`，右键点击技能添加提醒。下图以「撕裂」冷却结束时的声音和闪光为例。
+「重要技能冷却」可放在视线中央，用大图标显示关键技能。其他技能可放到「效能技能冷却」组，独立调整大小、间距和每行数量。每组可设为常驻、仅战斗或仅在冷却时显示。
+
+![战士将重要技能放大置于角色下方，其他冷却图标分行排列](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/bdb353def8a30a8c09a384b07117a88260722f0a/docs/images/cooldown-tracking.webp)
+
+脱战后输入 `/dfalerts`，拖动技能分组。右键点击技能可设置冷却结束时的声音和闪光，也可为单个技能指定显示条件。
 
 ![为撕裂设置低沉撞击声和金色流光](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/skill-alerts.webp)
 
@@ -51,21 +61,21 @@
 
 ![拾取窗口、战利品列表和两种绑定类型的投骰预览](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/loot-roll.webp)
 
-<details>
-<summary><strong>战斗、团队与动作条</strong>　3 张</summary>
+### 团队与战斗
 
-团队框架支持 5 人小队和 40 人团队预览。开启模拟战斗可检查仇恨提示和治疗预读。输入 `/dfbind` 可为同一动作按钮绑定两个按键。
+团队框架支持 5 人小队和 40 人团队预览。开启模拟战斗可检查仇恨提示和治疗预读。
 
 ![团队框体尺寸和间距设置，以及小队与团队预览](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/raid-settings.webp)
 
 ![模拟战斗中的团队血条、敌方姓名板、护盾和施法打断](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/combat.webp)
 
+### 动作条与快捷键
+
+输入 `/dfbind` 查找技能和按键。每个动作按钮可绑定两个按键。
+
 ![主动作条样式与双键绑定窗口](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/action-settings.webp)
 
-</details>
-
-<details>
-<summary><strong>世界地图与任务日志</strong>　2 张</summary>
+### 世界地图与任务日志
 
 按 **M** 打开地图，按住 **Alt** 并左键点击空白处标记目的地。安装 pfQuest 且有匹配数据时，可从任务日志定位任务区域。
 
@@ -73,33 +83,39 @@
 
 ![东瘟疫之地任务日志与菲拉斯任务区域高亮](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/quest-log.webp)
 
-</details>
+### 角色与装备
 
-<details>
-<summary><strong>角色、法术书与天赋</strong>　3 张</summary>
-
-按 **C** 查看属性和装备等级，按住 **Shift** 悬停比较装备。法术书支持跨分类搜索，天赋规划可保存 20 套方案。
+按 **C** 查看属性和装备等级。按住 **Shift** 悬停比较装备，双击已保存的套装即可换装。
 
 ![装备等级、角色属性、套装与称号](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/equipment.webp)
 
+### 法术书
+
+跨分类搜索技能，悬停查看对应的动作条位置，也可按键名反查已绑定的技能。
+
 ![搜索技能并查找对应的动作条按键](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/spellbook.webp)
+
+### 天赋规划
+
+在「规划」页模拟加点，最多保存 20 套方案，不消耗实际天赋点。
 
 ![战士当前天赋与规划方案对照](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/talents.webp)
 
-</details>
+### 专业与制作
 
-<details>
-<summary><strong>专业、背包与银行</strong>　3 张</summary>
-
-制作面板显示材料缺口。背包支持组合、分类和独立显示。开启库存快照后，可查询其他角色上次访问银行时的库存。
+搜索配方，查看产量和材料缺口。关闭聊天输入框后，按住 **Shift** 点击配方可追踪所需材料。
 
 ![工程学配方、产量与材料缺口](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/crafting.webp)
 
+### 背包与银行
+
+背包支持组合、分类和独立显示。开启库存快照后，可查询其他角色上次访问银行时的库存。
+
 ![组合背包、分类收纳与跨角色库存](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/bags.webp)
 
-![背包整理菜单、出售保护与银行快照](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/bag-menu.webp)
+「包位出售保护」可防止整包物品被出售。「整理排除」只影响整理和合堆，物品仍可出售。
 
-</details>
+![背包整理菜单、出售保护与银行快照](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/bag-menu.webp)
 
 ## 常用命令
 
