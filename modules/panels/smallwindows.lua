@@ -109,7 +109,7 @@ DFUI.Tweaks:Login(function()
     end
 
     -- Menu backdrops are separate children. The queue skin can still fade its
-    -- own backdrop; never replace DropDownList scripts or its button pool.
+    -- own backdrop independently of the native buttons.
     local function menu(f)
         if not f or f.dfSmallMenu then return end
         local tl,tr,bl,br=part(f,"ttl"),part(f,"ttr"),part(f,"tbl"),part(f,"tbr")
@@ -117,6 +117,9 @@ DFUI.Tweaks:Login(function()
         local center=part(f,"tc")
         if not (tl and tr and bl and br and top and bot and left and right and center) then return end
         f:SetBackdrop(nil)
+        if f==DropDownList1MenuBackdrop then
+            for _,edge in ipairs({tl,tr,bl,br,top,bot,left,right}) do edge:SetDrawLayer("BORDER") end
+        end
         local function corner(t,point)
             size(t,7,7)
             t:SetPoint(point,f,point,0,0)
@@ -130,9 +133,123 @@ DFUI.Tweaks:Login(function()
         right:SetPoint("TOPRIGHT",tr,"BOTTOMRIGHT",0,0) right:SetPoint("BOTTOMRIGHT",br,"TOPRIGHT",0,0)
         cover(center,f,-7,-7)
         center:SetVertexColor(.09,.09,.12,1)
-        f.dfSmallMenu=true
+        f.dfSmallMenu=center
     end
     DFUI.StyleSmallMenu=menu
+
+    -- UnitPopup_OnUpdate enables buttons by their original indices. Only move
+    -- the existing rows. Section titles and dividers must not take a button ID.
+    local function targetMenu(list,bg)
+        if not list or not bg or not bg.dfSmallMenu then return end
+        local center=bg.dfSmallMenu
+        local saved
+        local headings={}
+        local function heading(key)
+            if not headings[key] then
+                -- A running 1.12 client may not have indexed a new TGA yet.
+                local line=bg:CreateTexture(nil,"ARTWORK")
+                bind(line,"menuDivider")
+                local label=bg:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+                label:SetText(DFUI.L(key))
+                line:SetHeight(8)
+                line:Hide() label:Hide()
+                headings[key]={line=line,label=label}
+            end
+            return headings[key]
+        end
+        local function place(region,parent,x,y)
+            region:ClearAllPoints()
+            region:SetPoint("TOPLEFT",parent,"TOPLEFT",x,-y)
+        end
+        local function indent(row,x)
+            row.text:ClearAllPoints()
+            row.text:SetPoint("LEFT",row.button,"LEFT",x,0)
+        end
+        local top={RAID_TARGET_ICON=true,DFUI_SET_FOCUS=true,DFUI_CLEAR_FOCUS=true}
+        local other={REPORT=true,IGNORE=true,MOVE=true,MOVE_RESET=true,CANCEL=true}
+        HookScript(list,"OnShow",function()
+            if saved or UIDROPDOWNMENU_OPEN_MENU~="TargetFrameDropDown" or list.noResize then return end
+            local d=TargetFrameDropDown
+            if not d or d.unit~="target" or (d.which~="PLAYER" and d.which~="PARTY") then return end
+            local n=list.numButtons or 0
+            if n<2 or not DropDownList1Button1 or DropDownList1Button1:GetText()~=d.name then return end
+            local rows={w=list:GetWidth(),h=list:GetHeight()}
+            local groups={{},{title="互动"},{title="其他"}}
+            local width,height=104,16
+            for i=1,n do
+                local key="DropDownList1Button"..i
+                local b,t,hi=_G[key],_G[key.."NormalText"],_G[key.."Highlight"]
+                -- Only borrow the stock, left-aligned UnitPopup rows.
+                if not b or not t or not hi or not b.notCheckable or b.hasColorSwatch
+                    or (i>1 and b.owner~=d.which) then return end
+                local x,y=DFUI:RelativeOffset(b,list,"TOPLEFT")
+                if not x then return end
+                local r={button=b,text=t,hi=hi,x=x,y=y,w=b:GetWidth(),h=b:GetHeight()}
+                rows[i]=r
+                local length=t:GetStringWidth() or 0
+                if length<=0 then length=t:GetWidth() end
+                width=math.max(width,math.ceil(length)+32+(b.hasArrow and 20 or 0))
+                height=math.max(height,r.h,math.ceil(textHeight(t))+3)
+                local group=groups[2]
+                if i==1 or top[b.value] then group=groups[1]
+                elseif other[b.value] then group=groups[3] end
+                if b.value=="INVITE" and i>1 then table.insert(group,1,r) else table.insert(group,r) end
+            end
+            local y=10
+            for _,group in ipairs(groups) do
+                if group.title and group[1] then
+                    local h=heading(group.title)
+                    width=math.max(width,math.ceil(h.label:GetStringWidth() or 0)+32)
+                    group.header=h
+                    group.y=y
+                    y=y+8+math.max(16,math.ceil(textHeight(h.label))+3)
+                end
+                for _,row in ipairs(group) do
+                    row.offset=y
+                    y=y+height
+                end
+            end
+            -- ToggleDropDownMenu checks screen edges immediately after OnShow.
+            saved=rows
+            size(list,width,y+10)
+            -- TooltipDefaultLayout overlaps the translucent edges by 4 units.
+            center:ClearAllPoints()
+            cover(center,bg,-3,-3)
+            for _,group in ipairs(groups) do
+                local h=group.header
+                if h then
+                    place(h.line,bg,14,group.y)
+                    h.line:SetWidth(width-28)
+                    place(h.label,bg,16,group.y+10)
+                    h.line:Show() h.label:Show()
+                end
+            end
+            for _,r in ipairs(rows) do
+                -- The stock highlight fills the button. Keep both edges one
+                -- unit inside the 7-unit NineSlice, with 8 more before text.
+                place(r.button,list,8,r.offset)
+                size(r.button,width-16,height)
+                indent(r,8)
+                r.hi:SetDrawLayer("HIGHLIGHT")
+            end
+        end)
+        HookScript(list,"OnHide",function()
+            if not saved then return end
+            for _,h in pairs(headings) do h.line:Hide() h.label:Hide() end
+            center:ClearAllPoints()
+            cover(center,bg,-7,-7)
+            size(list,saved.w,saved.h)
+            for _,r in ipairs(saved) do
+                place(r.button,list,r.x,-r.y)
+                size(r.button,r.w,r.h)
+                indent(r,0)
+                r.hi:Hide()
+                r.hi:SetDrawLayer("BACKGROUND")
+            end
+            saved=nil
+        end)
+    end
+
     -- Preserve dynamic SetBackdropBorderColor calls (quality, reactions).
     local function tooltip(f)
         if not f or f.dfSmallTip then return end
@@ -848,6 +965,7 @@ DFUI.Tweaks:Login(function()
             j=j+1
         end
     end
+    targetMenu(DropDownList1,DropDownList1MenuBackdrop)
     if ChatFrameEditBox and not ChatFrameEditBox.dfSmallInput then chatInput(ChatFrameEditBox) end
 
     local roles={"Tank","Healer","Damage1","Damage2","Damage3"}

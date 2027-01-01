@@ -366,7 +366,7 @@ assert(WorldStateScoreFrameTab1.LeftActive.height==42 and WorldStateScoreFrameTa
 assert(WorldStateScoreFrameTab2Text.y==2 and WorldStateScoreFrameTab2.height==32)
 assert(WorldStateScoreFrameTab2:GetText()==FACTION_ALLIANCE.." ("..math.ceil(count/2)..")")
 assert(WorldStateScoreFrameTab3:GetText()==FACTION_HORDE.." ("..math.floor(count/2)..")")
-local selfText=(GetLocale()=="zhCN" or GetLocale()=="zhTW") and "我" or "Me"
+local selfText=({zhCN="我",zhTW="我",deDE="Ich",frFR="Moi",esES="Yo",ruRU="Я",koKR="나"})[GetLocale()] or "Me"
 assert(WorldStateScoreFrameTab1._dfSelState and contains(WorldStateScoreButton4,selfText))
 assert(WorldStateScoreButton1Column1Text.content==0 and WorldStateScoreButton1Column2Text.content==2)
 assert(not WorldStateScoreButton1Column2Icon:IsShown() and not WorldStateScoreWinnerFrame:IsShown())

@@ -737,8 +737,8 @@ DFUI:NewMod("Focus", 1, function()
         table.insert(menu, val)
     end
 
-    UnitPopupButtons["DFUI_SET_FOCUS"]   = { text = "设置焦点", dist = 0 }
-    UnitPopupButtons["DFUI_CLEAR_FOCUS"] = { text = "取消焦点", dist = 0 }
+    UnitPopupButtons["DFUI_SET_FOCUS"]   = { text = DFUI.L("设置焦点"), dist = 0 }
+    UnitPopupButtons["DFUI_CLEAR_FOCUS"] = { text = DFUI.L("取消焦点"), dist = 0 }
 
     for _,kind in ipairs({"PARTY","RAID","PLAYER","SELF"}) do
         local list=UnitPopupMenus and UnitPopupMenus[kind]
