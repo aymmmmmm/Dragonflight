@@ -27,7 +27,7 @@ Open `/dfui` and go to **Overview → New in this version** to find the new sett
 
 ## Gallery
 
-[HUD editor](#hud-editor) · [Cooldowns](#cooldowns-and-alerts) · [Loot](#loot-and-group-rolls) · [Raids](#raids-and-combat) · [Map](#world-map-and-quest-log) · [Spellbook](#spellbook) · [Talents](#talent-planner) · [Bags](#bags-and-bank)
+[HUD editor](#hud-editor) · [Cooldowns](#cooldowns-and-alerts) · [Adventure Guide](#adventure-guide) · [Loot](#loot-and-group-rolls) · [Raids](#raids-and-combat) · [Map](#world-map-and-quest-log) · [Spellbook](#spellbook) · [Talents](#talent-planner) · [Bags](#bags-and-bank)
 
 The screenshots show the Simplified Chinese client.
 
@@ -56,6 +56,18 @@ Keep **Essential** abilities near the center of the screen with larger icons. Pu
 Open `/dfalerts` out of combat and drag abilities between groups. Right-click an ability to set a sound or flash when its cooldown ends, or to override the group’s visibility rules.
 
 ![Choosing a sound or a golden flash for Rend](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/skill-alerts.webp)
+
+### Adventure Guide
+
+**Available on the main branch.** The 2.3 download does not include the guide. Click the red book next to the world map button or type `/dfguide`. Browse 36 dungeon sections and 10 raid sections, or search by boss, item or quest.
+
+![Dungeon directory and Edwin VanCleef’s loot table in the Deadmines](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/a2cb31514c6822b1b0e4a2f95eb2a6991749c673/docs/images/adventure-loot.webp)
+
+Select a boss to see drop rates. Hover over gear for its stats, hold **Shift** to compare it, or **Shift-click** to try it on.
+
+Open a related quest to check each step and its rewards. Use the location button beside the turn-in NPC to see the destination on the map and start navigation.
+
+![Quest rewards in the Deadmines and the turn-in location in Westfall](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/a2cb31514c6822b1b0e4a2f95eb2a6991749c673/docs/images/adventure-quests.webp)
 
 ### Loot and group rolls
 
@@ -127,6 +139,7 @@ Use vendor protection to prevent sales from an entire bag. Excluding a bag from 
 | `/dfsetup` | Preview layouts or import settings |
 | `/dfedit` | Edit the HUD |
 | `/dfbind` | Assign or look up key bindings |
+| `/dfguide` · `/dfdm` | Open the Adventure Guide or jump to VanCleef’s loot in the Deadmines (main branch) |
 | `/dfalerts` | Manage spell, item and aura alerts |
 | `/dfplates` | Open the full nameplate editor |
 | `/dfmeter` | Show combat statistics |
