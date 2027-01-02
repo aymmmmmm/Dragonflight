@@ -2243,13 +2243,13 @@ do
     assert(not DFUI.bagToggleButton:IsShown())
     set("Micro","microSpacing",4)
     assert(not DFUIEBCMicroButton:IsShown() and not DFUILFTMicroButton:IsShown() and not DFUIPvPMicroButton:IsShown(),"unavailable client buttons visible")
-    assert(DFUI.microMenuContainer.w==8*24)
+    assert(DFUI.microMenuContainer.w==9*24)
     local added=0
     LFT_Toggle=function() added=added+1 end
     ShowTWBGQueueMenu=LFT_Toggle
     ShowEBCMinimapDropdown=LFT_Toggle EBCMinimapDropdown=CreateFrame()
     fire(find("Micro","ADDON_LOADED"),"ADDON_LOADED")
-    assert(DFUI.microMenuContainer.w==11*24)
+    assert(DFUI.microMenuContainer.w==12*24)
     for _,b in ipairs({DFUIEBCMicroButton,DFUILFTMicroButton,DFUIPvPMicroButton}) do
         assert(b:IsShown()) b:GetScript("OnClick")()
     end

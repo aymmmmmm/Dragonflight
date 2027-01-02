@@ -267,7 +267,7 @@ local function observe(id)
         state.calls=state.calls+1 state.value=v
         if id=="Micro.microSpacing" then
             local n=0
-            for i=1,11 do if DFUI.MicroButtonAvailable(i) then n=n+1 end end
+            for i=1,DFUI.MicroButtonCount do if DFUI.MicroButtonAvailable(i) then n=n+1 end end
             DFUIMicroMenuContainer:SetWidth(n*(20+v))
         end
     end}

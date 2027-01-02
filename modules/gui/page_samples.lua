@@ -708,7 +708,7 @@ function P:Micro(mode)
     local w,h=20*d.microScale,30*d.microScale
     self.requested=1.65
     local visible={}
-    for i=1,11 do
+    for i=1,DFUI.MicroButtonCount do
         if DFUI.MicroButtonAvailable(i) then table.insert(visible,i) end
     end
     local middle=(table.getn(visible)+1)/2

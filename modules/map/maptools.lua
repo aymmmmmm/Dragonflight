@@ -135,6 +135,7 @@ local function makeWaypoints(host, button, bar)
         stopPing()
         if arg1=="RightButton" then
             p,db.mapWaypoint,armed=nil,nil,false
+            DFUI.MapNavigation.guidePoint=nil
             DFUI.MapNavigation:Refresh()
         elseif IsShiftKeyDown() then
             armed=false
@@ -162,6 +163,7 @@ local function makeWaypoints(host, button, bar)
                     if IsShiftKeyDown() then share() return end
                     if DFUI.tempDB.Map.enabled and DFUI.tempDB.Map.trackWaypoint then
                         DFUI.MapNavigation.rarePoint=nil
+                        DFUI.MapNavigation.guidePoint=nil
                         p.paused=not p.paused or nil
                         DFUI.MapNavigation:Refresh()
                         refresh()
@@ -187,6 +189,7 @@ local function makeWaypoints(host, button, bar)
                     stopPing()
                     db.mapWaypoint=p
                     DFUI.MapNavigation.rarePoint=nil
+                    DFUI.MapNavigation.guidePoint=nil
                     DFUI.MapNavigation:Refresh()
                     armed=false
                     refresh()
@@ -335,6 +338,8 @@ local function createGoalLayer(map,button)
         end
     end
     function layer:Display(q,g,c,z,points,text)
+        -- Guide coordinates have no quest-log identity or sidebar number.
+        q=q or {}
         self.id,self.c,self.zone,self.points=q.id,c,z,points
         self.file=GetMapInfo and GetMapInfo()
         self.questName,self.index,self.slot,self.kind=q.name,q.index,g and g.slot,g and g.kind
@@ -368,6 +373,10 @@ function N:ShowGoalLocation(q,target,g)
     for id in pairs(zones) do
         local name=P.GoalZone(id)
         if name then names[string.gsub(name,"%s+$","")]=id end
+        -- A static point can also resolve without pfQuest's localized database.
+        if target.point and target.zoneNames and id==target.point[3] then
+            for _,alias in ipairs(target.zoneNames) do names[alias]=id end
+        end
     end
     if not next(names) then return end
     local c,z,points,label,preferred

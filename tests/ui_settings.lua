@@ -2183,8 +2183,9 @@ local function previewTests()
                 EBCMinimapDropdown={}
                 ShowEBCMinimapDropdown=mask>=4 and noop or nil
                 P:Select("Micro",1)
-                local count=8+(ShowTWBGQueueMenu and 1 or 0)+(LFT_Toggle and 1 or 0)+(ShowEBCMinimapDropdown and 1 or 0)
+                local count=9+(ShowTWBGQueueMenu and 1 or 0)+(LFT_Toggle and 1 or 0)+(ShowEBCMinimapDropdown and 1 or 0)
                 assert(P.nt==count and string.find(P.textures[3].path,"talents-disabled.tga",1,true))
+                assert(P.textures[count-2].uv[1]==1/256 and P.textures[count-2].uv[3]==271/512)
                 assert(P.textures[count].uv[1]==201/256)
                 assert(math.abs(P.textures[1].previewX+P.textures[count].previewX+30)<.001)
             end

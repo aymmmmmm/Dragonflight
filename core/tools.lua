@@ -1611,6 +1611,7 @@ function DFUI.CreateRetailScrollbar(parent, listFrame, opts)
 
     sb.thumb = thumb
     sb.track = track
+    sb.upButton, sb.downButton = upBtn, dnBtn
 
     -- 由滚动逻辑调用：同步 thumb 几何 + 到顶/底禁用对应箭头（disabled 整图）
     sb.UpdateThumb = function(scrollOff, maxOff, visRows, totalRows)

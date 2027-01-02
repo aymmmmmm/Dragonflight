@@ -157,6 +157,7 @@ local function build(side)
         if nav.rarePoint then
             nav.rarePoint=nil
         elseif p.point and p.point.file==GetMapInfo() and nav:CanTrack() then
+            nav.guidePoint=nil
             nav.rarePoint=p.point
         end
         nav:Refresh()

@@ -12,7 +12,7 @@ from texture_sizes import check_texture_sizes
 # Keep the offline guide and its linked pages in the verified archive.
 PLAYER_DOCS = ("README.en.md", "docs/changes-2.3.md", "docs/changes-2.2.md",
                "docs/settings-guide.md", "docs/p1-presets.md", "docs/upgrade.md",
-               "docs/motion.md", "docs/skill-alerts.md", "docs/dispel.md")
+               "docs/motion.md", "docs/skill-alerts.md", "docs/dispel.md", "docs/adventure-guide.md")
 
 
 def runtime_media(root):
@@ -35,6 +35,7 @@ def contents(root):
         raise ValueError("Check Dragonflight.toc")
     files = scripts + sorted(media) + ["Bindings.xml", "Dragonflight.toc", "Dragonflight-Fix.toc", "core/fix.lua", "README.md",
         "licenses/PlateLabels.txt", "licenses/ShaguPlates.txt", "licenses/ShaguTweaks.txt", "licenses/ShaguTweaks-extras.txt"]
+    files.extend("licenses/Atlas-CFM/" + name for name in ("README.txt", "LICENSE-Atlas-CFM", "maps.txt"))
     files.extend(PLAYER_DOCS)
     if len(files) != len({x.casefold() for x in files}):
         raise ValueError("Duplicate addon paths")

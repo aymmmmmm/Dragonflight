@@ -64,11 +64,48 @@ for _,gap in ipairs({0,2,3,15}) do
     menu.microSpacing(gap)
     assert(low.anchor==TalentMicroButton and low.x==0 and low.y==0)
     assert(TalentMicroButton.x==2*(20+gap) and QuestLogMicroButton.x==3*(20+gap))
-    assert(DFUI.microMenuContainer.w==8*(20+gap))
+    assert(DFUI.microMenuContainer.w==9*(20+gap))
+    assert(DFUIAdventureMicroButton.x==6*(20+gap) and MainMenuMicroButton.x==7*(20+gap))
 end
 ShowTWBGQueueMenu,LFT_Toggle,EBCMinimapDropdown,ShowEBCMinimapDropdown=noop,noop,{},noop
 menu.microSpacing(3)
-assert(DFUI.microMenuContainer.w==11*23 and WorldMapMicroButton.x==8*23)
+assert(DFUI.microMenuContainer.w==12*23 and WorldMapMicroButton.x==8*23)
+do
+    local b=assert(DFUIAdventureMicroButton)
+    assert(b.x==9*23 and b.y==0 and b.w==20 and b.h==30 and b:IsShown())
+    assert(b.anchor==DFUI.microMenuContainer and MainMenuMicroButton.x==10*23 and HelpMicroButton.x==11*23)
+    for _,color in ipairs({false,true}) do
+        menu.switchColor(color)
+        local function check(t,suffix,u,v)
+            if color then assert(string.find(t.path,"book-"..suffix..".tga",1,true))
+            else assert(t.uv[1]==u/256 and t.uv[3]==v/512) end
+        end
+        check(b:GetNormalTexture(),"regular",1,271)
+        check(b:GetPushedTexture(),"faded",201,163)
+        check(b:GetHighlightTexture(),"highlight",161,163)
+        local p=DFUIPvPMicroButton:GetNormalTexture()
+        assert(string.find(p.path,"pvp-swords.tga",1,true) and p.uv[3]==(color and 0 or 80/256))
+    end
+    local original,tooltip=SlashCmdList.DFUIADVENTURE,GameTooltip
+    assert(type(original)=="function" and not DFUIAdventureGuide)
+    local calls=0
+    SlashCmdList.DFUIADVENTURE=function(msg) assert(msg=="") calls=calls+1 end
+    GameTooltip={}
+    function GameTooltip:SetOwner(t) self.owner=t end
+    function GameTooltip:SetText(t) self.title=t end
+    function GameTooltip:AddLine(t) self.hint=t end
+    function GameTooltip:Show() self.visible=true end
+    function GameTooltip:Hide() self.visible=false end
+    b:GetScript("OnEnter")()
+    assert(GameTooltip.owner==b and GameTooltip.visible and GameTooltip.title==DFUI.L("冒险指南") and GameTooltip.hint)
+    b:GetScript("OnLeave")()
+    assert(not GameTooltip.visible and calls==0)
+    b:GetScript("OnEnter")()
+    b:GetScript("OnClick")()
+    b:GetScript("OnClick")()
+    assert(not GameTooltip.visible and calls==2)
+    SlashCmdList.DFUIADVENTURE,GameTooltip=original,tooltip
+end
 level=10
 fireEvent("PLAYER_LEVEL_UP")
 assert(not low:IsShown() and TalentMicroButton:IsShown())

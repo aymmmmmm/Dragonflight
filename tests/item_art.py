@@ -71,7 +71,7 @@ def check_item_art(root):
                  for suffix in (".tga", "-icon.tga"))
     micro = tex / "micromenu"
     paths.extend([tex / "interface/redbutton2x.BLP", micro / "uimicromenu2x.tga",
-                  micro / "color_micro/talents-disabled.tga"])
+                  micro / "pvp-swords.tga", micro / "color_micro/talents-disabled.tga"])
     sheet = (micro / "player-classes.tga").read_bytes()
     assert sheet[2] == 2 and struct.unpack_from("<HHBB", sheet, 12) == (512, 512, 32, 40)
     assert len(sheet) == 18 + 512*512*4

@@ -3720,6 +3720,458 @@ media/tex/gui/settings/tab-right.tga
 media/tex/gui/settings/thumb.tga
 media/tex/gui/settings/window-highlight.tga
 media/tex/interface/UI-Background-Rock.blp
+media/tex/guide/TheDeadmines.blp
+media/tex/guide/TheDeadminesEnt.blp
+media/tex/guide/atlas/BlackfathomDeeps.blp
+media/tex/guide/atlas/BlackfathomDeepsEnt.blp
+media/tex/guide/atlas/BlackrockDepths.blp
+media/tex/guide/atlas/BlackrockMountainEnt.blp
+media/tex/guide/atlas/BlackrockSpireLower.blp
+media/tex/guide/atlas/BlackrockSpireUpper.blp
+media/tex/guide/atlas/BlackwingLair.blp
+media/tex/guide/atlas/CavernsOfTimeBlackMorass.blp
+media/tex/guide/atlas/DireMaulEast.blp
+media/tex/guide/atlas/DireMaulEnt.blp
+media/tex/guide/atlas/DireMaulNorth.blp
+media/tex/guide/atlas/DireMaulWest.blp
+media/tex/guide/atlas/DragonmawRetreat.blp
+media/tex/guide/atlas/EmeraldSanctum.blp
+media/tex/guide/atlas/FrostmaneHollow.blp
+media/tex/guide/atlas/GilneasCity.blp
+media/tex/guide/atlas/Gnomeregan.blp
+media/tex/guide/atlas/GnomereganEnt.blp
+media/tex/guide/atlas/HateforgeQuarry.blp
+media/tex/guide/atlas/KarazhanCrypt.blp
+media/tex/guide/atlas/LowerKarazhan.blp
+media/tex/guide/atlas/Maraudon.blp
+media/tex/guide/atlas/MaraudonEnt.blp
+media/tex/guide/atlas/MoltenCore.blp
+media/tex/guide/atlas/Naxxramas.blp
+media/tex/guide/atlas/OnyxiasLair.blp
+media/tex/guide/atlas/RagefireChasm.blp
+media/tex/guide/atlas/RazorfenDowns.blp
+media/tex/guide/atlas/RazorfenKraul.blp
+media/tex/guide/atlas/ScarletMonasteryArmory.blp
+media/tex/guide/atlas/ScarletMonasteryCathedral.blp
+media/tex/guide/atlas/ScarletMonasteryEnt.blp
+media/tex/guide/atlas/ScarletMonasteryGraveyard.blp
+media/tex/guide/atlas/ScarletMonasteryLibrary.blp
+media/tex/guide/atlas/Scholomance.blp
+media/tex/guide/atlas/ShadowfangKeep.blp
+media/tex/guide/atlas/StormwindVault.blp
+media/tex/guide/atlas/StormwroughtRuins.blp
+media/tex/guide/atlas/Stratholme.blp
+media/tex/guide/atlas/TheCrescentGrove.blp
+media/tex/guide/atlas/TheDeadmines.blp
+media/tex/guide/atlas/TheDeadminesEnt.blp
+media/tex/guide/atlas/TheRuinsofAhnQiraj.blp
+media/tex/guide/atlas/TheStockade.blp
+media/tex/guide/atlas/TheSunkenTemple.blp
+media/tex/guide/atlas/TheSunkenTempleEnt.blp
+media/tex/guide/atlas/TheTempleofAhnQiraj.blp
+media/tex/guide/atlas/TimbermawHold.blp
+media/tex/guide/atlas/TowerofKarazhan.blp
+media/tex/guide/atlas/Uldaman.blp
+media/tex/guide/atlas/UldamanEnt.blp
+media/tex/guide/atlas/WailingCaverns.blp
+media/tex/guide/atlas/WailingCavernsEnt.blp
+media/tex/guide/atlas/WindhornCanyon.blp
+media/tex/guide/atlas/ZulFarrak.blp
+media/tex/guide/atlas/ZulGurub.blp
+media/tex/guide/library/boss-admiral ripsnarl.tga
+media/tex/guide/library/boss-agathelos the raging.tga
+media/tex/guide/library/boss-aggem thorncurse.tga
+media/tex/guide/library/boss-akumai.tga
+media/tex/guide/library/boss-alzzin the wildshaper.tga
+media/tex/guide/library/boss-ambassador flamelash.tga
+media/tex/guide/library/boss-amnennar the coldbringer.tga
+media/tex/guide/library/boss-ancient stone keeper.tga
+media/tex/guide/library/boss-anomalus.tga
+media/tex/guide/library/boss-antusul.tga
+media/tex/guide/library/boss-anubrekhan.tga
+media/tex/guide/library/boss-anubshiah.tga
+media/tex/guide/library/boss-arcanist doan.tga
+media/tex/guide/library/boss-archaedas.tga
+media/tex/guide/library/boss-armsmaster harlan.tga
+media/tex/guide/library/boss-attumen the huntsman.tga
+media/tex/guide/library/boss-avatar of hakkar.tga
+media/tex/guide/library/boss-ayamiss the hunter.tga
+media/tex/guide/library/boss-azurethosthewingedtyphoon.tga
+media/tex/guide/library/boss-baelgar.tga
+media/tex/guide/library/boss-baelog.tga
+media/tex/guide/library/boss-bainebloodhoof.tga
+media/tex/guide/library/boss-balakar khan.tga
+media/tex/guide/library/boss-balnazzar.tga
+media/tex/guide/library/boss-baron aquanis.tga
+media/tex/guide/library/boss-baron ashbury.tga
+media/tex/guide/library/boss-baron geddon.tga
+media/tex/guide/library/boss-baron silverlaine.tga
+media/tex/guide/library/boss-baroness anastari.tga
+media/tex/guide/library/boss-battleguard sartura.tga
+media/tex/guide/library/boss-bazzalan.tga
+media/tex/guide/library/boss-blackrock assault commander.tga
+media/tex/guide/library/boss-blood guard porung.tga
+media/tex/guide/library/boss-blood queen lanathel.tga
+media/tex/guide/library/boss-blood shaman.tga
+media/tex/guide/library/boss-bloodlord mandokir.tga
+media/tex/guide/library/boss-bloodmage thalnos.tga
+media/tex/guide/library/boss-brackenspore.tga
+media/tex/guide/library/boss-broodlord lashlayer.tga
+media/tex/guide/library/boss-brutallus.tga
+media/tex/guide/library/boss-buru the gorger.tga
+media/tex/guide/library/boss-captain kromcrush.tga
+media/tex/guide/library/boss-captaingreenskin.tga
+media/tex/guide/library/boss-celebras the cursed.tga
+media/tex/guide/library/boss-charlga razorflank.tga
+media/tex/guide/library/boss-chess alliance.tga
+media/tex/guide/library/boss-chess horde.tga
+media/tex/guide/library/boss-chief ukorz sandscalp.tga
+media/tex/guide/library/boss-chorush the observer.tga
+media/tex/guide/library/boss-chromaggus.tga
+media/tex/guide/library/boss-chrono lord deja.tga
+media/tex/guide/library/boss-chrono lord epoch.tga
+media/tex/guide/library/boss-commander springvale.tga
+media/tex/guide/library/boss-commander stoutbeard.tga
+media/tex/guide/library/boss-cookie.tga
+media/tex/guide/library/boss-crowd pummeler 9-60.tga
+media/tex/guide/library/boss-cthun.tga
+media/tex/guide/library/boss-dark keeper ofgut.tga
+media/tex/guide/library/boss-dark keeper pelver.tga
+media/tex/guide/library/boss-dark keeper uggel.tga
+media/tex/guide/library/boss-dark shaman koranthal.tga
+media/tex/guide/library/boss-darkmaster gandling.tga
+media/tex/guide/library/boss-death speaker jargba.tga
+media/tex/guide/library/boss-doctor theolen krastinov.tga
+media/tex/guide/library/boss-drahga shadowburner.tga
+media/tex/guide/library/boss-dreamscythe.tga
+media/tex/guide/library/boss-ebonroc.tga
+media/tex/guide/library/boss-edwinvancleef.tga
+media/tex/guide/library/boss-electrocutioner 6000.tga
+media/tex/guide/library/boss-emperor thaurissan.tga
+media/tex/guide/library/boss-epoch hunter.tga
+media/tex/guide/library/boss-eviscerator.tga
+media/tex/guide/library/boss-fankriss the unyielding.tga
+media/tex/guide/library/boss-fel lord betrug.tga
+media/tex/guide/library/boss-fineous darkvire.tga
+media/tex/guide/library/boss-firemaw.tga
+media/tex/guide/library/boss-flamegor.tga
+media/tex/guide/library/boss-foe reaper 5000.tga
+media/tex/guide/library/boss-four horseman.tga
+media/tex/guide/library/boss-gahzrilla.tga
+media/tex/guide/library/boss-galgann firehammer.tga
+media/tex/guide/library/boss-garr.tga
+media/tex/guide/library/boss-gatewatcher gyro kill.tga
+media/tex/guide/library/boss-gehennas.tga
+media/tex/guide/library/boss-gelihast.tga
+media/tex/guide/library/boss-general angerforge.tga
+media/tex/guide/library/boss-general drakkisath.tga
+media/tex/guide/library/boss-general rajaxx.tga
+media/tex/guide/library/boss-general umbriss.tga
+media/tex/guide/library/boss-ghamoo-ra.tga
+media/tex/guide/library/boss-gilnid.tga
+media/tex/guide/library/boss-gizrul the slavener.tga
+media/tex/guide/library/boss-glubtok.tga
+media/tex/guide/library/boss-gluth.tga
+media/tex/guide/library/boss-glutton.tga
+media/tex/guide/library/boss-gnarlroot.tga
+media/tex/guide/library/boss-golem lord argelmach.tga
+media/tex/guide/library/boss-golemagg the incinerator.tga
+media/tex/guide/library/boss-gorosh the dervish.tga
+media/tex/guide/library/boss-gothik the harvester.tga
+media/tex/guide/library/boss-grand magus telestra.tga
+media/tex/guide/library/boss-grand widow faerlina.tga
+media/tex/guide/library/boss-grilek.tga
+media/tex/guide/library/boss-grimlok.tga
+media/tex/guide/library/boss-grizzle.tga
+media/tex/guide/library/boss-grobbulus.tga
+media/tex/guide/library/boss-grubbis.tga
+media/tex/guide/library/boss-guard fengus.tga
+media/tex/guide/library/boss-guard moldar.tga
+media/tex/guide/library/boss-guard slipkik.tga
+media/tex/guide/library/boss-gyth.tga
+media/tex/guide/library/boss-hakar.tga
+media/tex/guide/library/boss-halycon.tga
+media/tex/guide/library/boss-hazzarah.tga
+media/tex/guide/library/boss-hearthsinger forresten.tga
+media/tex/guide/library/boss-hedrum the creeper.tga
+media/tex/guide/library/boss-heigan the unclean.tga
+media/tex/guide/library/boss-helix gearbreaker.tga
+media/tex/guide/library/boss-herod.tga
+media/tex/guide/library/boss-high inquisitor fairbanks.tga
+media/tex/guide/library/boss-high inquisitor whitemane.tga
+media/tex/guide/library/boss-high interrogator gerstahn.tga
+media/tex/guide/library/boss-high priest venoxis.tga
+media/tex/guide/library/boss-highlord omokk.tga
+media/tex/guide/library/boss-houndmaster braun.tga
+media/tex/guide/library/boss-houndmaster grebmar.tga
+media/tex/guide/library/boss-houndmaster loksey.tga
+media/tex/guide/library/boss-hurley blackbreath.tga
+media/tex/guide/library/boss-hydromancer thespia.tga
+media/tex/guide/library/boss-hydromancer velratha.tga
+media/tex/guide/library/boss-hydrospawn.tga
+media/tex/guide/library/boss-illyanna ravenoak.tga
+media/tex/guide/library/boss-immolthar.tga
+media/tex/guide/library/boss-instructor galford.tga
+media/tex/guide/library/boss-instructor malicia.tga
+media/tex/guide/library/boss-instructor razuvious.tga
+media/tex/guide/library/boss-interrogator vishas.tga
+media/tex/guide/library/boss-iron juggernaut.tga
+media/tex/guide/library/boss-ironaya.tga
+media/tex/guide/library/boss-ironmarch commander tharbek.tga
+media/tex/guide/library/boss-ivus-the-forest-lord.tga
+media/tex/guide/library/boss-jammalan the prophet.tga
+media/tex/guide/library/boss-jandice barov.tga
+media/tex/guide/library/boss-jergosh the invoker.tga
+media/tex/guide/library/boss-jindo the godbreaker.tga
+media/tex/guide/library/boss-kelthuzad.tga
+media/tex/guide/library/boss-king gordok.tga
+media/tex/guide/library/boss-kirtonos the herald.tga
+media/tex/guide/library/boss-kormok.tga
+media/tex/guide/library/boss-kresh.tga
+media/tex/guide/library/boss-kurinnaxx.tga
+media/tex/guide/library/boss-kuroggrimtotem.tga
+media/tex/guide/library/boss-lady anacondra.tga
+media/tex/guide/library/boss-lady illucia barov.tga
+media/tex/guide/library/boss-lady sarevess.tga
+media/tex/guide/library/boss-landslide.tga
+media/tex/guide/library/boss-lethtendris.tga
+media/tex/guide/library/boss-loatheb.tga
+media/tex/guide/library/boss-lord alexei barov.tga
+media/tex/guide/library/boss-lord aurius rivendare.tga
+media/tex/guide/library/boss-lord cobrahn.tga
+media/tex/guide/library/boss-lord godfrey.tga
+media/tex/guide/library/boss-lord incendius.tga
+media/tex/guide/library/boss-lord pythas.tga
+media/tex/guide/library/boss-lord roccor.tga
+media/tex/guide/library/boss-lord serpentis.tga
+media/tex/guide/library/boss-lord vyletongue.tga
+media/tex/guide/library/boss-lord walden.tga
+media/tex/guide/library/boss-lordstormsong.tga
+media/tex/guide/library/boss-lorekeeper polkelt.tga
+media/tex/guide/library/boss-lorgus jett.tga
+media/tex/guide/library/boss-lucifron.tga
+media/tex/guide/library/boss-maexxna.tga
+media/tex/guide/library/boss-magister kalendris.tga
+media/tex/guide/library/boss-magistrate barthilas.tga
+media/tex/guide/library/boss-magmadar.tga
+media/tex/guide/library/boss-magmus.tga
+media/tex/guide/library/boss-majordomo executus.tga
+media/tex/guide/library/boss-maleki the pallid.tga
+media/tex/guide/library/boss-marduk blackpool.tga
+media/tex/guide/library/boss-mekgineer thermaplugg.tga
+media/tex/guide/library/boss-mephistroth.tga
+media/tex/guide/library/boss-millificent manastorm.tga
+media/tex/guide/library/boss-moam.tga
+media/tex/guide/library/boss-mordresh fire eye.tga
+media/tex/guide/library/boss-moroes.tga
+media/tex/guide/library/boss-mother smolderweb.tga
+media/tex/guide/library/boss-mrsmite.tga
+media/tex/guide/library/boss-mutanus the devourer.tga
+media/tex/guide/library/boss-nefarian.tga
+media/tex/guide/library/boss-nekrum gutchewer.tga
+media/tex/guide/library/boss-nerubenkan.tga
+media/tex/guide/library/boss-noth the plaguebringer.tga
+media/tex/guide/library/boss-noxxion.tga
+media/tex/guide/library/boss-obsidian sentinel.tga
+media/tex/guide/library/boss-oggleflint.tga
+media/tex/guide/library/boss-okthor the breaker.tga
+media/tex/guide/library/boss-olaf.tga
+media/tex/guide/library/boss-old serrakis.tga
+media/tex/guide/library/boss-onyxia.tga
+media/tex/guide/library/boss-ossirian the unscarred.tga
+media/tex/guide/library/boss-ouro.tga
+media/tex/guide/library/boss-overlord ramtusk.tga
+media/tex/guide/library/boss-overlord wyrmthalak.tga
+media/tex/guide/library/boss-pandemonius.tga
+media/tex/guide/library/boss-patchwerk.tga
+media/tex/guide/library/boss-phalanx.tga
+media/tex/guide/library/boss-plugger spazzring.tga
+media/tex/guide/library/boss-postmastermalown.tga
+media/tex/guide/library/boss-prince tortheldrin.tga
+media/tex/guide/library/boss-princess huhuran.tga
+media/tex/guide/library/boss-princess moira bronzebeard.tga
+media/tex/guide/library/boss-princess theradras.tga
+media/tex/guide/library/boss-pyroguard emberseer.tga
+media/tex/guide/library/boss-pyromancer loregrain.tga
+media/tex/guide/library/boss-quartermaster zigris.tga
+media/tex/guide/library/boss-rage winterchill.tga
+media/tex/guide/library/boss-ragnaros.tga
+media/tex/guide/library/boss-ramstein the gorger.tga
+media/tex/guide/library/boss-ras frostwhisper.tga
+media/tex/guide/library/boss-rattlegore.tga
+media/tex/guide/library/boss-razorgore the untamed.tga
+media/tex/guide/library/boss-razorlash.tga
+media/tex/guide/library/boss-renataki.tga
+media/tex/guide/library/boss-revelosh.tga
+media/tex/guide/library/boss-rhahkzor.tga
+media/tex/guide/library/boss-ribbly screwspigot.tga
+media/tex/guide/library/boss-rotgrip.tga
+media/tex/guide/library/boss-ruuzlu.tga
+media/tex/guide/library/boss-salramm the fleshcrafter.tga
+media/tex/guide/library/boss-sapphiron.tga
+media/tex/guide/library/boss-scarlet commander mograine.tga
+media/tex/guide/library/boss-serpentrix.tga
+media/tex/guide/library/boss-shade of eranikus.tga
+media/tex/guide/library/boss-shade of medivh.tga
+media/tex/guide/library/boss-shadow hunter voshgajin.tga
+media/tex/guide/library/boss-shadowpriest sezzizz.tga
+media/tex/guide/library/boss-shazzrah.tga
+media/tex/guide/library/boss-shriekwing.tga
+media/tex/guide/library/boss-silithid royalty.tga
+media/tex/guide/library/boss-skum.tga
+media/tex/guide/library/boss-sneed.tga
+media/tex/guide/library/boss-stomper kreeg.tga
+media/tex/guide/library/boss-sulfuron harbinger.tga
+media/tex/guide/library/boss-supremelordkazzak.tga
+media/tex/guide/library/boss-taragaman the hungerer.tga
+media/tex/guide/library/boss-techbot.tga
+media/tex/guide/library/boss-temporus.tga
+media/tex/guide/library/boss-tendris warpwood.tga
+media/tex/guide/library/boss-thaddius.tga
+media/tex/guide/library/boss-the amalgam of souls.tga
+media/tex/guide/library/boss-the beast.tga
+media/tex/guide/library/boss-the black knight.tga
+media/tex/guide/library/boss-the prophet skeram.tga
+media/tex/guide/library/boss-the raging tempest.tga
+media/tex/guide/library/boss-the ravenian.tga
+media/tex/guide/library/boss-the unforgiven.tga
+media/tex/guide/library/boss-theka the martyr.tga
+media/tex/guide/library/boss-thunderlord general.tga
+media/tex/guide/library/boss-timmy the cruel.tga
+media/tex/guide/library/boss-tinkerer gizlock.tga
+media/tex/guide/library/boss-treemouth.tga
+media/tex/guide/library/boss-tutenkash.tga
+media/tex/guide/library/boss-twilight lord kelris.tga
+media/tex/guide/library/boss-twin emperors.tga
+media/tex/guide/library/boss-urok doomhowl.tga
+media/tex/guide/library/boss-vaelastrasz the corrupt.tga
+media/tex/guide/library/boss-valithria dreamwalker.tga
+media/tex/guide/library/boss-vectus.tga
+media/tex/guide/library/boss-verdan the everliving.tga
+media/tex/guide/library/boss-viscidus.tga
+media/tex/guide/library/boss-viscous fallout.tga
+media/tex/guide/library/boss-war master voone.tga
+media/tex/guide/library/boss-warchief rend blackhand.tga
+media/tex/guide/library/boss-warder stilgiss.tga
+media/tex/guide/library/boss-willey hopebreaker.tga
+media/tex/guide/library/boss-witch doctor zumrah.tga
+media/tex/guide/library/boss-wushoolay.tga
+media/tex/guide/library/boss-zevrim thornhoof.tga
+media/tex/guide/library/dungeonbutton-blackfathomdeeps.tga
+media/tex/guide/library/dungeonbutton-blackrockdepths.tga
+media/tex/guide/library/dungeonbutton-blackrockspire.tga
+media/tex/guide/library/dungeonbutton-blackwinglair.tga
+media/tex/guide/library/dungeonbutton-cavernsoftime.tga
+media/tex/guide/library/dungeonbutton-deadmines.tga
+media/tex/guide/library/dungeonbutton-diremaul.tga
+media/tex/guide/library/dungeonbutton-gnomeregan.tga
+media/tex/guide/library/dungeonbutton-karazhan.tga
+media/tex/guide/library/dungeonbutton-maraudon.tga
+media/tex/guide/library/dungeonbutton-moltencore.tga
+media/tex/guide/library/dungeonbutton-naxxramas.tga
+media/tex/guide/library/dungeonbutton-onyxia.tga
+media/tex/guide/library/dungeonbutton-ragefirechasm.tga
+media/tex/guide/library/dungeonbutton-razorfendowns.tga
+media/tex/guide/library/dungeonbutton-razorfenkraul.tga
+media/tex/guide/library/dungeonbutton-ruinsofahnqiraj.tga
+media/tex/guide/library/dungeonbutton-scarletmonastery.tga
+media/tex/guide/library/dungeonbutton-scholomance.tga
+media/tex/guide/library/dungeonbutton-shadowfangkeep.tga
+media/tex/guide/library/dungeonbutton-stratholme.tga
+media/tex/guide/library/dungeonbutton-sunkentemple.tga
+media/tex/guide/library/dungeonbutton-templeofahnqiraj.tga
+media/tex/guide/library/dungeonbutton-thestockade.tga
+media/tex/guide/library/dungeonbutton-uldaman.tga
+media/tex/guide/library/dungeonbutton-upperblackrockspire.tga
+media/tex/guide/library/dungeonbutton-wailingcaverns.tga
+media/tex/guide/library/dungeonbutton-zulfarrak.tga
+media/tex/guide/library/dungeonbutton-zulgurub.tga
+media/tex/guide/library/seals.tga
+media/tex/guide/library/zone1.blp
+media/tex/guide/library/zone10.blp
+media/tex/guide/library/zone11.blp
+media/tex/guide/library/zone12.blp
+media/tex/guide/library/zone130.blp
+media/tex/guide/library/zone1377.blp
+media/tex/guide/library/zone139.blp
+media/tex/guide/library/zone14.blp
+media/tex/guide/library/zone141.blp
+media/tex/guide/library/zone148.blp
+media/tex/guide/library/zone1497.blp
+media/tex/guide/library/zone15.blp
+media/tex/guide/library/zone1519.blp
+media/tex/guide/library/zone1537.blp
+media/tex/guide/library/zone16.blp
+media/tex/guide/library/zone1637.blp
+media/tex/guide/library/zone17.blp
+media/tex/guide/library/zone2040.blp
+media/tex/guide/library/zone215.blp
+media/tex/guide/library/zone25.blp
+media/tex/guide/library/zone267.blp
+media/tex/guide/library/zone28.blp
+media/tex/guide/library/zone3.blp
+media/tex/guide/library/zone33.blp
+media/tex/guide/library/zone331.blp
+media/tex/guide/library/zone357.blp
+media/tex/guide/library/zone36.blp
+media/tex/guide/library/zone361.blp
+media/tex/guide/library/zone38.blp
+media/tex/guide/library/zone4.blp
+media/tex/guide/library/zone40.blp
+media/tex/guide/library/zone400.blp
+media/tex/guide/library/zone405.blp
+media/tex/guide/library/zone406.blp
+media/tex/guide/library/zone408.blp
+media/tex/guide/library/zone41.blp
+media/tex/guide/library/zone44.blp
+media/tex/guide/library/zone440.blp
+media/tex/guide/library/zone45.blp
+media/tex/guide/library/zone46.blp
+media/tex/guide/library/zone47.blp
+media/tex/guide/library/zone490.blp
+media/tex/guide/library/zone493.blp
+media/tex/guide/library/zone51.blp
+media/tex/guide/library/zone5121.blp
+media/tex/guide/library/zone5179.blp
+media/tex/guide/library/zone5561.blp
+media/tex/guide/library/zone5581.blp
+media/tex/guide/library/zone5602.blp
+media/tex/guide/library/zone5642.blp
+media/tex/guide/library/zone616.blp
+media/tex/guide/library/zone618.blp
+media/tex/guide/library/zone8.blp
+media/tex/guide/library/zone85.blp
+media/tex/guide/page.tga
+media/tex/guide/ship.tga
+media/tex/guide/temporaryportrait-female-human.blp
+media/tex/guide/temporaryportrait-male-gilnean.blp
+media/tex/guide/temporaryportrait-male-human.blp
+media/tex/guide/temporaryportrait-male-kultiran.blp
+media/tex/guide/temporaryportrait-male-scourge.blp
+media/tex/guide/ui-targetingframe-skull.blp
+media/tex/guide/v2-ej0.tga
+media/tex/guide/v2-ej1.tga
+media/tex/guide/v2-ejt.tga
+media/tex/guide/v2-faces.tga
+media/tex/guide/v2-icons0.tga
+media/tex/guide/v2-icons1.tga
+media/tex/guide/v2-icons2.tga
+media/tex/guide/v2-icons3.tga
+media/tex/guide/v2-left.tga
+media/tex/guide/v2-lore.tga
+media/tex/guide/v2-map-1.blp
+media/tex/guide/v2-map-14.blp
+media/tex/guide/v2-map-1519.blp
+media/tex/guide/v2-map-1638.blp
+media/tex/guide/v2-map-17.blp
+media/tex/guide/v2-map-40.blp
+media/tex/guide/v2-map-44.blp
+media/tex/guide/v2-map-entry.blp
+media/tex/guide/v2-map-inside.blp
+media/tex/guide/v2-map-ship.blp
+media/tex/guide/v2-nav.tga
+media/tex/guide/v2-navt.tga
+media/tex/guide/v2-scroll.tga
 media/tex/interface/UI-Background-Rock.tga
 media/tex/interface/UIFrameMetal2x.blp
 media/tex/interface/UIFrameMetal2x2.blp
@@ -3859,6 +4311,7 @@ media/tex/micromenu/color_micro/wow-highlight.tga
 media/tex/micromenu/color_micro/wow-regular.tga
 media/tex/micromenu/player-classes.tga
 media/tex/micromenu/uimicromenu2x.tga
+media/tex/micromenu/pvp-swords.tga
 media/tex/minimap/MinimapArrow.blp
 media/tex/minimap/MinimapRound.tga
 media/tex/minimap/ZoomIn32-disabled.tga

@@ -19,13 +19,15 @@ local menu = {
     {"talents", region(161,1), region(81,271), region(81,1)},
     {"quest", region(201,271), region(121,271), region(41,433)},
     {"tabard", region(41,55), region(1,1), region(41,1)},
-    {"book", region(1,271), region(201,163), region(161,163)},
+    {"pvp"},
     {"eye", region(1,163), region(81,109), region(41,109)},
     {"horseshoe", region(82,325,37,49), region(82,378,37,51), region(82,378,37,51)},
     {"shield", region(161,109), region(161,55), region(201,55)},
+    {"book", region(1,271), region(201,163), region(161,163)},
     {"wow", region(1,109), region(161,271), region(121,325)},
     {"question", region(201,217), region(121,217), region(161,217)},
 }
+DFUI.MicroButtonCount = table.getn(menu)
 local microPath = DFUI:GetInfoOrCons("tex").."micromenu\\"
 local colorUV = {37/128,88/128,29/128,99/128}
 local states = {"regular","faded","highlight","disabled"}
@@ -52,6 +54,11 @@ local function microArt(index,state,color)
         -- 登录早期职业尚未就绪时用原版角色剪影。
     end
     local entry = menu[index]
+    -- The red journal belongs to the guide. Give PvP its own crossed swords.
+    if entry[1]=="pvp" then
+        local x,y=(state-1)*52,color and 0 or 80
+        return microPath.."pvp-swords.tga",{x/256,(x+52)/256,y/256,(y+78)/256}
+    end
     if color and entry[1] then
         return microPath.."color_micro\\"..entry[1].."-"..states[state]..".tga", colorUV
     end
@@ -277,10 +284,26 @@ DFUI:NewMod("Micro", 1, function()
 
     function Setup:CreateContainer()
         self.microMenuContainer = CreateFrame("Frame", "DFUIMicroMenuContainer", UIParent)
-        self.microMenuContainer:SetWidth((self.buttonWidth + 2) * 10)
+        self.microMenuContainer:SetWidth((self.buttonWidth + self.buttonSpacing) * DFUI.MicroButtonCount)
         self.microMenuContainer:SetHeight(self.buttonHeight)
         self.microMenuContainer:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -15, 15)
         self.microMenuContainer:SetClampedToScreen(true)
+    end
+
+    function Setup:GuideButton()
+        local button=CreateFrame("Button","DFUIAdventureMicroButton",self.microMenuContainer)
+        self.guideButton=button
+        button:SetScript("OnClick",function()
+            GameTooltip:Hide()
+            _G.SlashCmdList.DFUIADVENTURE("")
+        end)
+        button:SetScript("OnEnter",function()
+            GameTooltip:SetOwner(button,"ANCHOR_LEFT")
+            GameTooltip:SetText(DFUI.L("冒险指南"),1,1,1)
+            GameTooltip:AddLine(DFUI.L("查看副本地图、掉落、任务和奖励。"))
+            GameTooltip:Show()
+        end)
+        button:SetScript("OnLeave",function() GameTooltip:Hide() end)
     end
 
     function Setup:BlizzardButtons()
@@ -291,6 +314,7 @@ DFUI:NewMod("Micro", 1, function()
             QuestLogMicroButton,
             SocialsMicroButton,
             WorldMapMicroButton,
+            self.guideButton,
             MainMenuMicroButton,
             HelpMicroButton,
         }
@@ -558,6 +582,7 @@ DFUI:NewMod("Micro", 1, function()
 
     function Setup:Run()
         self:CreateContainer()
+        self:GuideButton()
         self:BlizzardButtons()
         self:PvPButton()
         self:LFTButton()

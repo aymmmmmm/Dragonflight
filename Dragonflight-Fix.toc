@@ -154,6 +154,12 @@ modules\panels\keybinding.lua
 modules\panels\largeart.lua
 modules\panels\groupfinder.lua
 modules\panels\largewindows.lua
+data\deadmines.lua
+data\adventureart.lua
+data\adventureinstances.lua
+modules\panels\adventurelibrary.lua
+modules\panels\adventurepages.lua
+modules\panels\adventure.lua
 modules\panels\smallart.lua
 modules\panels\questtracker.lua
 modules\panels\smallwindows.lua

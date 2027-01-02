@@ -4303,7 +4303,7 @@ local function commitRect(a)
     local w,h
     if a.id=="DFUIMicroMenuContainer" and panel["Micro.microSpacing"] then
         local count=0
-        for i=1,11 do if DFUI.MicroButtonAvailable(i) then count=count+1 end end
+        for i=1,DFUI.MicroButtonCount do if DFUI.MicroButtonAvailable(i) then count=count+1 end end
         w=(20+panel["Micro.microSpacing"])*count
     elseif a.id=="DFUI_XPBar" or a.id=="DFUI_RepBar" then
         local prefix=a.id=="DFUI_XPBar" and "Xprep.xpBar" or "Xprep.repBar"

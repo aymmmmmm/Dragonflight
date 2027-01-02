@@ -170,12 +170,12 @@ function nav:CanTrack()
 end
 
 function nav:Refresh()
-    -- A personal pin can supersede rare navigation while the journal is open.
+    -- A personal pin or guide can supersede rare navigation while the journal is open.
     local side=DFUI.Tweaks.journalSidebar
     if side and side.rareOpen then side.rarePanel:Route()
     elseif side and side.rarePin then side.rarePin:Draw(self.rarePoint) end
     if not self.layer then return end
-    local point=self.rarePoint or (_G.DFUI_CharacterDB and _G.DFUI_CharacterDB.mapWaypoint)
+    local point=self.guidePoint or self.rarePoint or (_G.DFUI_CharacterDB and _G.DFUI_CharacterDB.mapWaypoint)
     self.point,self.file,self.arrival=nil,nil,nil
     self.layer:Hide()
     self.driver:SetScript("OnUpdate",nil)
