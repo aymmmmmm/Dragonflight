@@ -3,6 +3,13 @@ local report=print
 DFUI_TEST_TOC=arg[2]
 dofile("tests/native.lua")
 local R=DFUI.Rares
+-- Exercise both 10.1 artwork and the old client's missing-file fallback.
+local ready=DFUI.HUDTextureReady
+local textured=arg[2]~="Dragonflight-Fix.toc"
+DFUI.HUDTextureReady=function(path)
+    if string.find(path,"scenarioparts.blp",1,true) then return textured end
+    return ready(path)
+end
 R:Start()
 local db=DFUI.tempDB.WorldMap
 db.enabled=true
@@ -85,6 +92,12 @@ DFUI_CharacterDB={}
 fresh()
 local d=discover()
 assert(sounds[1]=="RaidWarning" and R.current.id==62639)
+assert(R.notice:GetWidth()==311 and R.notice:GetHeight()==78)
+assert((not R.notice.bg)==textured)
+assert(not R.notice.more:IsShown())
+tick(.8)
+fire(R.notice,"OnUpdate",.8)
+assert(R.notice:IsShown() and not R.notice.glow:IsShown() and not R.notice:GetScript("OnUpdate"))
 hover="id1"
 signal("UPDATE_MOUSEOVER_UNIT")
 assert(table.getn(sounds)==1)
@@ -92,11 +105,13 @@ tick()
 assert(selected=="id1" and table.getn(requests)==1)
 signal("PLAYER_TARGET_CHANGED")
 assert(table.getn(sounds)==1 and R.notice.choose.dfDisabled)
-tick(2)
-assert(not R.notice:IsShown())
+tick(120)
+assert(R.notice:IsShown() and R.notice.state=="已选中" and not R.notice.choose:IsShown())
 dead=true
 signal("UNIT_HEALTH","target")
 assert(not d.rareIcon:IsShown() and not next(R.active))
+assert(R.notice:IsShown() and R.notice.state=="确认死亡" and R.notice.choose.dfDisabled)
+assert(R.notice.status:IsShown() and R.notice.status:GetText()==DFUI.L("确认死亡"))
 assert(not R.driver:GetScript("OnUpdate"))
 local row
 for _,a in ipairs(R.spawns.GrimReaches) do if a[1]==62639 then row=a end end
@@ -164,10 +179,17 @@ db.rareAuto=true
 fresh()
 range=nil
 discover()
-tick(9)
-assert(not selected and R.notice.mini:IsShown())
-fire(R.notice.mini,"OnClick")
-assert(not R.notice.mini:IsShown())
+tick(300)
+assert(not selected and R.notice:IsShown() and button:IsShown() and not button.dfDisabled)
+local function click(b)
+    fire(b,"OnMouseDown","LeftButton")
+    fire(b,"OnClick","LeftButton")
+end
+click(R.notice.close)
+assert(not R.current and not R.notice:IsShown() and not R.notice:GetScript("OnUpdate"))
+range=10
+tick()
+assert(not selected,"closed notice must cancel deferred selection")
 for _,e in ipairs({"SPELLCAST_START","SPELLCAST_CHANNEL_START"}) do
     fresh()
     signal(e)
@@ -219,14 +241,28 @@ local count=table.getn(sounds)
 d=discover()
 assert(R.notice.glow:IsShown() and table.getn(sounds)==count+1)
 fire(button,"OnMouseDown","LeftButton")
+fire(R.notice.close,"OnMouseDown","LeftButton")
+local first=R.current
 slot="id2"
 db.rareFlash=false
 discover()
 assert(not R.notice.glow:IsShown() and not R.notice:GetScript("OnUpdate"))
 fire(button,"OnClick","LeftButton")
 assert(not selected,"alert changed between mouse down and click")
+fire(R.notice.close,"OnClick","LeftButton")
+assert(table.getn(R.notices)==2 and R.current~=first and R.notice.more:IsShown())
+local second=R.current
+local soundsBefore=table.getn(sounds)
+click(R.notice.more)
+assert(R.current==first and table.getn(R.notices)==2)
+click(R.notice.more)
+assert(R.current==second and table.getn(sounds)==soundsBefore)
+click(R.notice.close)
+assert(R.current==first and R.notice:IsShown() and not R.notice.more:IsShown())
 tick()
-assert(not selected)
+assert(not selected and R.notice.state=="目标离开" and button.dfDisabled)
+click(R.notice.close)
+assert(not R.current and not R.notice:IsShown() and table.getn(R.notices)==0)
 R:Release(d)
 tick()
 assert(not DFUI_CharacterDB.rareDeaths[62639],"released plate is not a death")
@@ -239,8 +275,10 @@ count=table.getn(sounds)
 R:Release(d)
 tick(2)
 assert(not next(R.active))
+assert(R.notice:IsShown() and button.dfDisabled and not R.driver:GetScript("OnUpdate"))
 d=plate()
 assert(R:Observe(slot,d))
+assert(R.current==d.rareRecord and not button.dfDisabled and table.getn(R.notices)==1)
 assert(table.getn(sounds)==count,"duplicate on rediscovery")
 R:Release(d)
 tick(db.rareRepeat)
@@ -256,6 +294,20 @@ tick(2)
 d=discover()
 assert(not DFUI_CharacterDB.rareDeaths[62639],"live sighting must clear old estimate")
 
+-- A world transition invalidates the binding, not the outstanding acknowledgement.
+signal("PLAYER_LEAVING_WORLD")
+signal("PLAYER_ENTERING_WORLD")
+tick(7200)
+assert(R.notice:IsShown() and R.notice.state=="目标离开" and button.dfDisabled)
+assert(not R.driver:GetScript("OnUpdate") and not R.notice:GetScript("OnUpdate"))
+click(R.notice.close)
+assert(not R.current and not R.notice:IsShown())
+fresh()
+d=discover()
+click(R.notice.close)
+dead=true
+signal("UNIT_HEALTH","id1")
+assert(DFUI_CharacterDB.rareDeaths[62639]==time() and not R.notice:IsShown())
 -- Rare tracking owns enabled rare ranks only. The safety warning still covers elites.
 fresh()
 local assist=DFUI.Assist
@@ -290,6 +342,7 @@ UnitGUID=nil
 signal("UPDATE_MOUSEOVER_UNIT")
 tick()
 assert(R.current and not selected and button.dfDisabled)
+assert(R.notice.state=="请点击姓名板" and not button:IsShown() and R.notice:IsShown())
 -- On stock clients a brief hover must not displace an already tracked target.
 fresh()
 selected="id1"
@@ -303,5 +356,5 @@ dead=true
 signal("UNIT_HEALTH","target")
 assert(DFUI_CharacterDB.rareDeaths[62639]==time(),"lost stock target death")
 R:Reset()
-assert(not R.driver:GetScript("OnUpdate"))
-report("PASS rares: exact identity, combat, manual clicks, 40 yd, duplicates, casts, death, timer, stale plates and no GUID",GetLocale())
+assert(not R.driver:GetScript("OnUpdate") and not R.notice:IsShown() and not next(R.notices))
+report("PASS rares: persistent notices, closing, cycling, combat, 40 yd, duplicates, casts, death, stale plates and no GUID",GetLocale())

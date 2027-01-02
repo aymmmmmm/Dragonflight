@@ -25,7 +25,8 @@ return function(side,click,fire,created)
     end
     local values=0
     for _,b in ipairs(created) do
-        if b.key=="rareRange" or b.key=="rareRepeat" or b.key=="rareDuration" then
+        assert(b.key~="rareDuration","persistent alerts have no display timer")
+        if b.key=="rareRange" or b.key=="rareRepeat" then
             values=values+1
             font(b.label,DFUI.Typography.dense)
             local db=DFUI.tempDB.WorldMap
@@ -36,7 +37,7 @@ return function(side,click,fire,created)
             assert(db[b.key]==before)
         end
     end
-    assert(values==3)
+    assert(values==2)
     font(p.route.label,DFUI.Typography.dense)
     font(side.rareCount,style.note)
     click(p.filterButton)

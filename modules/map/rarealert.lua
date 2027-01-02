@@ -17,130 +17,216 @@ function R:Mark(d,r)
     d.rareIcon:Show()
 end
 
+-- 10.1 AlertFrameSystems.xml 的场景通知。贴图与点击区分开，透明外沿不拦截鼠标。
+local atlas=DFUI:GetInfoOrCons("media").."map\\scenarioparts.blp"
+R.notices={}
+
 local function build()
-    local f=DFUI.CreateRetailInset(UIParent,{name="DFUI_RareAlert",levelOffset=12})
+    local textured=DFUI.HUDTextureReady(atlas)
+    local f
+    if textured then
+        f=CreateFrame("Frame","DFUI_RareAlert",UIParent)
+    else
+        -- 客户端运行时更新插件，新增贴图可能要重启后才能读取。
+        f=DFUI.CreateRetailInset(UIParent,{name="DFUI_RareAlert",levelOffset=12})
+        f.bg:SetVertexColor(.5,.45,.36)
+    end
     R.notice=f
+    f:Hide()
     f:ClearAllPoints()
-    f:SetWidth(314) f:SetHeight(54)
+    f:SetWidth(311) f:SetHeight(78)
     f:SetClampedToScreen(true)
     f:SetFrameStrata("HIGH")
-    f.bg:SetVertexColor(.5,.45,.36)
-    local icon=f:CreateTexture(nil,"ARTWORK")
-    icon:SetPoint("LEFT",f,"LEFT",3,0)
-    f.icon=icon
-    local glow=f:CreateTexture(nil,"BORDER")
-    glow:SetAllPoints(f)
+    f:EnableMouse(false)
+    local function slice(layer,x,y,w,h)
+        local t=f:CreateTexture(nil,layer)
+        t:SetTexture(atlas)
+        t:SetTexCoord(x/512,(x+w)/512,y/512,(y+h)/512)
+        t:SetWidth(w) t:SetHeight(h)
+        return t
+    end
+    local glow
+    if textured then
+        slice("BACKGROUND",330,1,47,52):SetPoint("LEFT",f,"LEFT",15,0)
+        slice("BORDER",1,97,311,78):SetPoint("CENTER",f,"CENTER",0,0)
+        glow=slice("ARTWORK",1,1,327,94)
+        glow:SetPoint("CENTER",f,"CENTER",0,0)
+    else
+        glow=f:CreateTexture(nil,"BORDER")
+        glow:SetTexture(1,1,1)
+        glow:SetAllPoints(f)
+    end
     glow:SetBlendMode("ADD")
     f.glow=glow
     function f:StopFlash()
         glow:Hide()
         self:SetScript("OnUpdate",nil)
     end
+    f:StopFlash()
     local function pulse()
         local t=GetTime()-f.start
-        if t>=1 then f:StopFlash()
-        else glow:SetAlpha(.55*(1-t)) end
+        if t>=.7 then f:StopFlash()
+        else glow:SetAlpha(.48*math.min(t/.2,(.7-t)/.5)) end
     end
     function f:Flash(r)
-        glow:SetTexture(1,r.elite and .41 or .8,.12)
+        glow:SetVertexColor(1,r.elite and .41 or .8,.12)
         f.start=GetTime()
         pulse()
         glow:Show()
         f:SetScript("OnUpdate",pulse)
     end
-    local rank=f:CreateFontString(nil,"OVERLAY")
-    rank:SetPoint("LEFT",f,"LEFT",50,10)
-    T.Apply(rank,"note")
-    local name=f:CreateFontString(nil,"OVERLAY")
-    T.Apply(name,"rowMain")
-    name:SetPoint("LEFT",f,"LEFT",50,-9)
-    f.rank,f.name=rank,name
-    local pressed
-    local choose=DFUI.CreateActionButton(f,93,DFUI.L("选择目标"),function()
-        local r=pressed
-        pressed=nil
-        if r and r==R.current and r.serial==f.pressSerial then
-            R:Choose(r,false)
-            R:UpdateAlert()
-        end
-    end,26)
-    HookScript(choose,"OnMouseDown",function()
-        pressed=R.current
-        f.pressSerial=pressed and pressed.serial
-    end)
-    choose:SetPoint("RIGHT",f,"RIGHT",-24,0)
+
+    local icon=f:CreateTexture(nil,"OVERLAY")
+    icon:SetPoint("CENTER",f,"LEFT",39,0)
+    f.icon=icon
+    local function line(role,size)
+        local text=f:CreateFontString(nil,"OVERLAY")
+        T.Apply(text,role,nil,nil,size)
+        return text
+    end
+    f.rank=line("note",T.dense)
+    f.rank:SetPoint("LEFT",f,"LEFT",76,10)
+    f.name=line("rowMain",T.section)
+    f.name:SetPoint("LEFT",f,"LEFT",76,-9)
+    f.status=line("note",T.dense)
+    f.status:SetPoint("RIGHT",f,"RIGHT",-30,-9)
+    f.count=line("button",T.dense)
+    f.count:SetPoint("BOTTOMRIGHT",f,"BOTTOMLEFT",60,16)
+
+    -- 按下与释放之间可能有另一只稀有出现。关闭、翻页和选择都只操作原来那条。
+    local function bind(button,action)
+        local pressed,serial
+        local function clear() pressed,serial=nil,nil end
+        HookScript(button,"OnMouseDown",function()
+            pressed=R.current
+            serial=pressed and pressed.serial
+        end)
+        HookScript(button,"OnHide",clear)
+        button:SetScript("OnClick",function()
+            local r=pressed
+            local valid=r and r==R.current and r.serial==serial
+            clear()
+            if valid and not button.dfDisabled then action(r) end
+        end)
+    end
+    local choose=DFUI.CreateActionButton(f,78,DFUI.L("选择目标"),nil,26)
+    choose:SetPoint("RIGHT",f,"RIGHT",-30,0)
+    choose:SetLabel(DFUI.L("选择目标"),T.dense)
     f.choose=choose
-    local mini=CreateFrame("Button",nil,f)
-    mini:SetAllPoints(f)
-    mini:SetScript("OnClick",function() R:Expand() end)
-    f.mini=mini
-    local close=DFUI.CreateActionButton(f,18,"×",function()
-        if f.state=="live" then R:Fold()
-        else R.current=nil f:Hide() end
-    end,18)
-    close:SetPoint("TOPRIGHT",f,"TOPRIGHT",-3,-3)
-    f.close=close
-    f:SetScript("OnHide",function()
-        pressed=nil
-        f:StopFlash()
+    bind(choose,function(r)
+        R:Choose(r,false)
+        R:UpdateAlert()
     end)
+    local close=DFUI.CreateRedButton(f,"close")
+    close:SetPoint("TOPRIGHT",f,"TOPRIGHT",-6,-5)
+    bind(close,function() R:AdvanceAlert(true) end)
+    f.close=close
+    local more=CreateFrame("Button",nil,f)
+    more:SetWidth(46) more:SetHeight(46)
+    more:SetPoint("CENTER",icon,"CENTER",0,0)
+    more:SetScript("OnEnter",function() DFUI.tools.ShowPanelTip(more,"ANCHOR_LEFT",DFUI.L("下一页")) end)
+    more:SetScript("OnLeave",DFUI.tools.LeavePanelTip)
+    more:SetScript("OnHide",DFUI.tools.LeavePanelTip)
+    bind(more,function() R:AdvanceAlert(false) end)
+    f.more=more
+    local info=CreateFrame("Frame",nil,f)
+    info:SetPoint("LEFT",f,"LEFT",73,0)
+    info:SetHeight(42)
+    info:EnableMouse(true)
+    info:SetScript("OnEnter",function()
+        DFUI.tools.ShowPanelTip(info,"ANCHOR_RIGHT",R.current.name,f.fullRank,f.fullStatus)
+    end)
+    info:SetScript("OnLeave",DFUI.tools.LeavePanelTip)
+    info:SetScript("OnHide",DFUI.tools.LeavePanelTip)
+    f.info=info
+    f:SetScript("OnHide",function() f:StopFlash() end)
     return f
 end
 
-function R:Fold()
-    local f=self.notice
-    f.mini:Show() f.choose:Hide() f.rank:Hide() f.close:Hide()
-    f:SetWidth(198) f:SetHeight(31)
-    f.icon:SetWidth(29) f.icon:SetHeight(29)
-    f.name:SetPoint("LEFT",f,"LEFT",35,0)
-    f.name:SetText(DFUI.TruncateToWidth(self.current.name,154,f.name))
-end
-function R:Expand()
-    local f=self.notice
-    f.mini:Hide() f.choose:Show() f.rank:Show() f.close:Show()
-    f:SetWidth(314) f:SetHeight(54)
-    f.icon:SetWidth(43) f.icon:SetHeight(43)
-    f.name:SetPoint("LEFT",f,"LEFT",50,-9)
-    f.name:SetText(DFUI.TruncateToWidth(self.current.name,143,f.name))
-    f.untilTime=GetTime()+DFUI.tempDB.WorldMap.rareDuration
-end
 function R:UpdateAlert()
     local r,f=self.current,self.notice
     if not r then return end
     local u,already=self:Selectable(r)
-    local now=GetTime()
-    local state=self.active[r.key]~=r and "gone" or already and "selected" or "live"
-    if f.state~=state or f.available~=u then
-        f.state,f.available=state,u
-        if state~="live" then
-            if f.mini:IsShown() then self.current=nil f:Hide() return end
-            f.untilTime=now+1.5
-        end
-        f.choose:SetEnabledDF(u and not already)
-        f.choose:SetLabel(DFUI.L(state=="gone" and "目标离开" or already and "已选中" or
-            u and "选择目标" or "请点击姓名板"))
+    local state=r.dead and "确认死亡" or self.active[r.key]~=r and "目标离开" or
+        already and "已选中" or not u and "请点击姓名板" or "选择目标"
+    if f.state==state then return end
+    f.state=state
+    local canChoose=state=="选择目标"
+    f.choose:SetEnabledDF(canChoose)
+    f.fullStatus=DFUI.L(state)
+    local w=78
+    if canChoose then
+        f.status:Hide()
+        f.choose:Show()
+    else
+        f.choose:Hide()
+        w=math.min(104,math.ceil(DFUI.MeasureWidth(f.fullStatus,f.status)))
+        f.status:SetText(DFUI.TruncateToWidth(f.fullStatus,104,f.status))
+        f.status:SetTextColor(unpack(already and T.green or T.hint))
+        f.status:Show()
     end
-    if now>=f.untilTime and not f.mini:IsShown() then
-        if state~="live" then self.current=nil f:Hide()
-        elseif not MouseIsOver or not MouseIsOver(f) then self:Fold() end
-    end
+    local available=311-76-30-w-8
+    f.name:SetText(DFUI.TruncateToWidth(r.name,available,f.name))
+    f.rank:SetText(DFUI.TruncateToWidth(f.fullRank,canChoose and available or 197,f.rank))
+    f.info:SetWidth(canChoose and 127 or 208)
+    if f.name:GetText()~=r.name or f.rank:GetText()~=f.fullRank or
+        (not canChoose and f.status:GetText()~=f.fullStatus) then f.info:Show()
+    else f.info:Hide() end
 end
-function R:Alert(r)
-    local db=DFUI.tempDB.WorldMap
-    local f=self.notice or build()
-    self.current=r
+
+local function display(r)
+    local f=R.notice or build()
+    R.current=r
     f.state=nil
+    f:StopFlash()
+    if not r then f:Hide() return end
     f:ClearAllPoints()
     if PlayerFrame and PlayerFrame:IsVisible() then
-        f:SetPoint("BOTTOMLEFT",PlayerFrame,"TOPLEFT",0,12)
-    else f:SetPoint("BOTTOMLEFT",UIParent,"BOTTOMLEFT",45,165) end
-    f.icon:SetTexture(self.Icon(r.elite))
+        f:SetPoint("BOTTOMLEFT",PlayerFrame,"TOPLEFT",-10,4)
+    else f:SetPoint("BOTTOMLEFT",UIParent,"BOTTOMLEFT",35,157) end
+    local size=r.elite and 45 or 36
+    f.icon:SetWidth(size) f.icon:SetHeight(size)
+    f.icon:SetTexture(R.Icon(r.elite))
     local level=r.level and r.level>0 and r.level or "??"
-    f.rank:SetText(DFUI.TruncateToWidth("["..level.."] "..DFUI.L(r.elite and "稀有精英" or "稀有"),143,f.rank))
-    f.rank:SetTextColor(1,r.elite and .55 or .82,.12)
-    self:Expand()
+    f.fullRank="["..level.."] "..DFUI.L(r.elite and "稀有精英" or "稀有")
+    f.rank:SetTextColor(unpack(r.elite and T.orange or T.pale))
+    local other=table.getn(R.notices)-1
+    if other>0 then
+        f.count:SetText("+"..other)
+        f.count:Show() f.more:Show()
+    else f.count:Hide() f.more:Hide() end
+    R:UpdateAlert()
     f:Show()
-    self:UpdateAlert()
-    if db.rareFlash then f:Flash(r) else f:StopFlash() end
+end
+
+function R:AdvanceAlert(dismiss)
+    local queue=self.notices
+    local r=table.remove(queue)
+    if not r then return end
+    r.auto=nil
+    if not dismiss then table.insert(queue,1,r) end
+    display(queue[table.getn(queue)])
+end
+
+-- 短暂丢失姓名板后重见同一单位，恢复手动选择，保留原顺序与提示音冷却。
+function R:RebindAlert(r)
+    for i,old in ipairs(self.notices) do
+        if old.key==r.key then
+            self.notices[i]=r
+            if old==self.current then display(r) end
+            return
+        end
+    end
+end
+
+function R:Alert(r)
+    local db=DFUI.tempDB.WorldMap
+    local queue=self.notices
+    for i,old in ipairs(queue) do
+        if old.key==r.key then table.remove(queue,i) break end
+    end
+    table.insert(queue,r)
+    display(r)
+    if db.rareFlash then self.notice:Flash(r) end
     if db.rareSound then PlaySound(r.elite and "LevelUp" or "RaidWarning") end
 end

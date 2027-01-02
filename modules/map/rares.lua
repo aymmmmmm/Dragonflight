@@ -5,7 +5,7 @@ local R={active={},last={},spawns=DFUI_Libs.rareSpawns}
 DFUI.Rares=R
 DFUI:NewDefaults("WorldMap",{
     rareEnabled={true},rareNormal={true},rareElite={true},rareSound={true},rareFlash={true},
-    rareAuto={true},rareRange={40},rareRepeat={600},rareDuration={8},
+    rareAuto={true},rareRange={40},rareRepeat={600},
 })
 local art=DFUI:GetInfoOrCons("media").."map\\VignetteKill"
 function R.Icon(elite) return art..(elite and "Elite.tga" or ".tga") end
@@ -127,6 +127,7 @@ end
 local function expired(r)
     local u=binding(r)
     if u and UnitIsDead(u) then
+        r.dead=true
         if r.id then deaths()[r.id]=time() end
         R.last[r.key]=nil
         return true
@@ -141,7 +142,8 @@ local function check()
         elseif r.auto then R:Choose(r,true) end
     end
     if R.UpdateAlert then R:UpdateAlert() end
-    if not next(R.active) and not R.current then
+    -- 未读提醒可以常驻，只有活体需要继续核验。
+    if not next(R.active) then
         R.driver:UnregisterEvent("UNIT_HEALTH")
         R.driver:SetScript("OnUpdate",nil)
     end
@@ -162,6 +164,7 @@ function R:Observe(u,d,rank)
     if d and (not guid or guid~=d.guid or d.invalid or d.dead) then return end
     local key=guid or (rank..":"..name)
     local r=self.active[key]
+    local created=not r
     if r and (name~=r.name or rank~=r.rank) then return end
     local now=GetTime()
     if not r then
@@ -194,6 +197,8 @@ function R:Observe(u,d,rank)
     if r.notify then
         r.notify=nil
         if self.Alert then self:Alert(r) end
+    elseif created and self.RebindAlert then
+        self:RebindAlert(r)
     end
     return r
 end
@@ -201,16 +206,26 @@ function R:Release(d)
     local r=d.rareRecord
     if not r then return end
     if r.guid and same(r,r.guid) and UnitIsDead(r.guid) then
+        r.dead=true
         if r.id then deaths()[r.id]=time() end
         self.last[r.key]=nil
     end
     unmark(r)
 end
-function R:Reset()
-    for _,r in pairs(self.active) do unmark(r) end
+function R:Reset(keepNotices)
+    for _,r in pairs(self.active) do
+        r.auto=nil
+        unmark(r)
+    end
     self.active={}
-    self.current=nil
-    if self.notice then self.notice:Hide() end
+    if keepNotices and self.current then
+        self.notice:StopFlash()
+        self:UpdateAlert()
+    else
+        self.current=nil
+        self.notices={}
+        if self.notice then self.notice:Hide() end
+    end
     if self.driver then
         self.driver:UnregisterEvent("UNIT_HEALTH")
         self.driver:SetScript("OnUpdate",nil)
@@ -247,7 +262,7 @@ function R:Start()
             for _,r in pairs(R.active) do r.auto=nil end
         elseif event=="PLAYER_REGEN_ENABLED" then R.combat=nil
         elseif event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_LEAVING_WORLD" then
-            R:Reset()
+            R:Reset(true)
             R.casting,R.channel,R.combat=nil,nil,nil
         elseif event=="SPELLCAST_CHANNEL_START" then R.channel=true
         elseif event=="SPELLCAST_CHANNEL_STOP" then R.channel=nil

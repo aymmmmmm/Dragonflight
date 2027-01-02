@@ -3041,7 +3041,6 @@ add("闪光提醒","Flash","閃光提醒","Aufleuchten","Éclat","Destello","В�
 add("脱战无目标时自动选中","Auto-target when idle","脫戰無目標時自動選取","Autom. Ziel außerhalb des Kampfes","Cibler si libre hors combat","Elegir sin objetivo fuera de combate","Автовыбор вне боя без цели","비전투 시 대상 자동 선택")
 add("自动选择距离","Target range","自動選取距離","Zielreichweite","Portée de ciblage","Alcance","Дальность","선택 거리")
 add("重复提醒间隔","Repeat delay","重複提醒間隔","Wiederholung","Répétition","Repetir tras","Повтор через","반복 간격")
-add("提醒显示时间","Alert duration","提醒顯示時間","Anzeigedauer","Durée","Duración","Длительность","표시 시간")
 add("未收录稀有怪","No known rares","未收錄稀有怪","Keine Einträge","Aucun rare connu","Sin raros conocidos","Нет данных","등록된 희귀 없음")
 add("请点击姓名板","Click nameplate","請點擊名條","Namensplakette anklicken","Cliquer sur la barre","Usa la placa","Нажмите на имя","이름표 클릭")
 add("稀有精英","Rare elite","稀有精英","Seltener Elitegegner","Élite rare","Élite raro","Редкий элитный","희귀 정예")

@@ -87,7 +87,6 @@ local function options(panel)
     y=y+8
     add("rareRange","自动选择距离",{20,30,40},function(n) return n..DFUI.L(" 码") end)
     add("rareRepeat","重复提醒间隔",{60,300,600,1800},function(n) return SecondsToTime(n) end)
-    add("rareDuration","提醒显示时间",{5,8,12,20},function(n) return SecondsToTime(n) end)
     menu:SetHeight(y+8)
     function cover:BeforeOpen() sync() end
     panel.settings=cover
