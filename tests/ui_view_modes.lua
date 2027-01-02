@@ -18,7 +18,7 @@ local function forbidden() error("view invoked a setting handler") end
 for _,name in ipairs({"ReloadUI","SetCVar","SetBinding","SaveBindings"}) do setglobal(name,forbidden) end
 S.Write,S.Shortcut,S.Reset,S.ResetPlate=forbidden,forbidden,forbidden,forbidden
 local index=W:DirectoryIndex()
-assert(index.total==695 and index.pages==90 and table.getn(index)==14)
+assert(index.total==695+61 and index.pages==92 and table.getn(index)==16)
 local seen,count={},0
 for _,folder in ipairs(index) do
     assert(W.objectButtons[folder.key])
@@ -28,7 +28,7 @@ for _,folder in ipairs(index) do
         count=count+page.count
     end
 end
-assert(count==695)
+assert(count==695+61)
 for name in pairs(W.objects) do assert(seen[name],name) end
 for id in pairs(S.entries) do assert(seen[W.routes[id].object.name],id) end
 local function sharedWindow()
@@ -71,7 +71,7 @@ end
 switch(true)
 assert(table.getn(W.homePicks)==8 and W.homePicks[1]=="HealPredict.enabled")
 switch(false)
-assert(W.overviewLinks:IsShown() and table.getn(W.overviewLinks.links)==11)
+assert(W.overviewLinks:IsShown() and table.getn(W.overviewLinks.links)==13)
 click(W.overviewLinks.links[10])
 assert(W.current.name=="SuperWoW" and W.objectButtons.SuperWoW.marker:IsShown())
 W:Open("概览")
@@ -122,7 +122,7 @@ for _,key in ipairs({"档案","关于","团队工具","玩家","辅助功能","�
 end
 click(W.directoryButton)
 fire(S.edit,"OnTextChanged")
-assert(W.directory and table.getn(W.visible)==15)
+assert(W.directory and table.getn(W.visible)==17)
 click(W.visible[14].button)
 assert(W.current.name=="SuperWoW" and not W.categories:IsShown())
 click(W.back)
@@ -138,7 +138,7 @@ assert(not W.searching and W.current.name=="动作条" and not W.binding:IsShown
 click(W.back)
 assert(W.directory and W.directoryGroup=="动作条" and base.scrollFrame:GetVerticalScroll()==offset)
 click(W.visible[1].button)
-assert(not W.directory and table.getn(S.results)==695)
+assert(not W.directory and table.getn(S.results)==index.total)
 click(W.resultBack)
 assert(W.directory and W.directoryGroup=="动作条" and base.scrollFrame:GetVerticalScroll()==offset)
 click(W.resultBack)
@@ -166,7 +166,7 @@ home()
 click(W.directoryButton)
 assert(W.directory)
 click(W.visible[1].button)
-assert(not W.directory and table.getn(S.results)==695)
+assert(not W.directory and table.getn(S.results)==index.total)
 local found={}
 for _,r in ipairs(S.results) do
     assert(S.entries[r.id]==r and not found[r.id],r.id)
@@ -190,11 +190,12 @@ local function checkExtension(ready)
     assert(W.objectButtons.SuperWoW.marker:IsShown() and not W.objectButtons["模块开关"].marker:IsShown())
     assert(not W.categories:IsShown() and not W.folders.SuperWoW and base.selectedTab==6)
     assert(W.visible[1].text:GetText()==sw.status:GetText())
-    assert(table.getn(W.current.groups)==3)
+    assert(table.getn(W.current.groups)==4)
     local n=0
     for id,r in pairs(S.entries) do
         if r.m=="SuperWoW" then
             n=n+1
+            if W.current.part~=W.routes[id] then W:Open("SuperWoW",id) end
             assert(W.routes[id].object==W.current and W.rows[id]:IsShown(),id)
             if ready then
                 local row=W.rows[id]

@@ -157,6 +157,21 @@ local function writeLoot(key,choice)
 end
 
 function S:Write(m,k,v,silent)
+    local native=self.entries[m.."."..k]
+    local extensions=self.base and self.base.workspace and self.base.workspace.extensions
+    if native and native.extension then
+        if not extensions then return false end
+        return extensions:Write(native,v)
+    end
+    if m=="SuperWoW" and native and extensions then
+        local reason=extensions:SuperReason(k)
+        if reason then
+            native.swLock=reason
+            self:Sync(native)
+            self.base.workspace:Feedback(reason,"error")
+            return false
+        end
+    end
     if self:RestoresScheme(m.."."..k,v) then
         DFUI.RestoreColorScheme(v)
         for _,item in pairs(self.entries) do if item.m=="Colors" then self:Sync(item) end end
@@ -180,7 +195,13 @@ function S:Write(m,k,v,silent)
     local entry=self.entries and self.entries[m.."."..k]
     if w and entry and delivered~=nil then w:Delivery(entry,delivered) end
     if mode or not same(before,after) then
-        if m=="SuperWoW" and DFUI.gui.SuperWoW then DFUI.gui.SuperWoW:ApplySetting(k) end
+        if m=="SuperWoW" and DFUI.gui.SuperWoW and (DFUI.gui.SuperWoW:ApplySetting(k)==false or
+            (extensions and not extensions:VerifySuper(k,after))) then
+            DFUI:SetTempDBNoCallback(m,k,before)
+            if entry then self:Sync(entry) end
+            if w then w:Feedback("应用失败，请重载重试","error") end
+            return false
+        end
         DFUI.tools.CloseHelp()
         if self.elements and (mode or (m=="Player" and k=="textShow") or (m=="Assist" and (k=="autoBoP" or k=="masterOn"))
             or (m=="SuperWoW" and (k=="shiftloot" or k=="autoloot")) or (m=="Raid" and k=="compact")
@@ -233,6 +254,7 @@ function S:Shortcut(m,k,v)
 end
 
 function S:Values(r)
+    if r.extension then return r.native,r.extension[3] end
     if r.m=="Loot" and self.lootChoices[r.k] then return lootValue(r.k),self.lootChoices[r.k][1] end
     if r.m=="full" then
         local store,key=self:PlateStore(r)
@@ -241,6 +263,7 @@ function S:Values(r)
     return DFUI:ControlValue(r.m,r.k),DFUI.defaults[r.m][r.k][1]
 end
 function S:Different(r)
+    if r.extension and r.native==nil then return false end
     local value,default=self:Values(r)
     if r.m=="full" then
         if value==nil then return false end
@@ -332,6 +355,7 @@ end
 function S:SyncWorkspaceControl(r)
     local w=r.workspaceControl
     if not w then return end
+    if r.extension and r.native==nil then w:Hide() return end
     local v=self:Values(r)
     w.isDisabled=r.widget and r.widget.isDisabled
     -- The workspace has its own plate selector. The original tab's widget
@@ -422,6 +446,7 @@ function S:GuardChoice(m,k,value,fromSearch)
 end
 
 function S:ResetOne(r,confirmed)
+    if r.swLock or r.extension and r.lock then return false end
     if externalPlates(r) then return false end
     if not self:Different(r) and not (r.field and DFUI.Plates.active and DFUI.Plates.active.repaired[r.field]) then return false end
     if r.m=="full" and not self:CanEditPlate(r) then return false end

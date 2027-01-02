@@ -51,9 +51,10 @@ function DFUI:InsertSpellLink(index, bookType)
         MacroFrameText:Insert(name .. (rank and rank ~= "" and "("..rank..")" or ""))
     elseif SUPERWOW_VERSION and DFUI:GetTempDB("SuperWoW", "spellLink") and tonumber(id) and tonumber(id) > 0 then
         local label = name
-        if SpellInfo then
-            label = SpellInfo(tonumber(id))
-            if not label or label == "" then
+        if type(SpellInfo)=="function" then
+            local ok, title = pcall(SpellInfo,tonumber(id))
+            label = title
+            if not ok or type(label)~="string" or label == "" then
                 DEFAULT_CHAT_FRAME:AddMessage(DFUI.L("[DFUI] 法术链接暂不可用，请重试。"))
                 return true
             end
@@ -131,7 +132,7 @@ DFUI:NewMod("Gui-superwow", 3, function()
     function Setup:ApplyClickthrough()
         if not SUPERWOW_VERSION or type(Clickthrough)~="function" then return end
         local val = DFUI:GetTempDB("SuperWoW", "clickthrough")
-        Clickthrough(val and 1 or 0)
+        return Clickthrough(val and 1 or 0)
     end
 
     function Setup:ApplyFov()
@@ -144,19 +145,19 @@ DFUI:NewMod("Gui-superwow", 3, function()
     function Setup:ApplyBackgroundSound()
         if not SUPERWOW_VERSION then return end
         local val = DFUI:GetTempDB("SuperWoW", "backgroundsound")
-        SetCVar("BackgroundSound", val and "1" or "0")
+        return SetCVar("BackgroundSound", val and "1" or "0")
     end
 
     function Setup:ApplyLootSparkle()
         if not SUPERWOW_VERSION then return end
         local val = DFUI:GetTempDB("SuperWoW", "lootSparkle")
-        SetCVar("LootSparkle", val and "1" or "0")
+        return SetCVar("LootSparkle", val and "1" or "0")
     end
 
     function Setup:ApplySelectionCircle()
         if not SUPERWOW_VERSION then return end
         local val = DFUI:GetTempDB("SuperWoW", "selectionCircleStyle")
-        SetCVar("SelectionCircleStyle", tostring(val or 1))
+        return SetCVar("SelectionCircleStyle", tostring(val or 1))
     end
 
     local channels = {"SoundSoftwareChannels", "SoundMaxHardwareChannels"}
@@ -208,7 +209,10 @@ DFUI:NewMod("Gui-superwow", 3, function()
             return
         end
         local apply = clientOptions[key]
-        if apply and SUPERWOW_VERSION then apply(self) end
+        if apply and SUPERWOW_VERSION then
+            local ok,result=pcall(apply,self)
+            return ok and result~=false
+        end
     end
     function Setup:ApplySavedSettings()
         local applied = {}
@@ -216,8 +220,8 @@ DFUI:NewMod("Gui-superwow", 3, function()
             local value = DFUI:GetTempDB("SuperWoW", key)
             local reset = key == "fov" and DFUI:GetTempDB("SuperWoW", "resetFov")
             if value ~= nil and (reset or value ~= DFUI.defaults.SuperWoW[key][1]) and not applied[apply] then
-                apply(self)
-                if reset then DFUI:SetTempDBNoCallback("SuperWoW", "resetFov", false) end
+                local ok,result=pcall(apply,self)
+                if reset and ok and result~=false then DFUI:SetTempDBNoCallback("SuperWoW", "resetFov", false) end
                 applied[apply] = true
             end
         end
@@ -278,9 +282,8 @@ DFUI:NewMod("Gui-superwow", 3, function()
             self.origUnitFrame_OnEnter = UnitFrame_OnEnter
             _G.UnitFrame_OnEnter = function()
                 Setup.origUnitFrame_OnEnter()
-                if SetMouseoverUnit and this and this.unit and DFUI:GetTempDB("SuperWoW", "mouseoverCast") then
-                    Setup.mouseoverActive = true
-                    SetMouseoverUnit(this.unit)
+                if type(SetMouseoverUnit)=="function" and this and this.unit and DFUI:GetTempDB("SuperWoW", "mouseoverCast") then
+                    Setup.mouseoverActive = pcall(SetMouseoverUnit,this.unit)
                 end
             end
         end
@@ -289,9 +292,9 @@ DFUI:NewMod("Gui-superwow", 3, function()
             self.origUnitFrame_OnLeave = UnitFrame_OnLeave
             _G.UnitFrame_OnLeave = function()
                 Setup.origUnitFrame_OnLeave()
-                if Setup.mouseoverActive and SetMouseoverUnit then
+                if Setup.mouseoverActive and type(SetMouseoverUnit)=="function" then
                     Setup.mouseoverActive = false
-                    SetMouseoverUnit()
+                    pcall(SetMouseoverUnit)
                 end
             end
         end

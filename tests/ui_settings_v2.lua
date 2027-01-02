@@ -543,6 +543,10 @@ if arg[1]=="zhCN" and arg[2]=="1.0" then
         end
         if not obj.tab and name~="迁移与恢复" then
             W:Open(name)
+            if obj.extension then
+                for _,b in ipairs(obj.buttons) do click(b) end
+                click(obj.buttons[1])
+            end
             for _,group in ipairs(obj.groups) do
                 for _,id in ipairs(group.ids) do assert(S.entries[id],id) end
             end
@@ -935,6 +939,7 @@ do
     for visit=1,2 do
         W:Open("诊断")
         W:Open("SuperWoW")
+        click(W.current.buttons[2])
         for _,key in ipairs({"castTracking","macroExtend","spellLink","mouseoverCast","guidCombatText","enchantLink","chatBubbles"}) do
             local id="SuperWoW."..key
             local r,row=S.entries[id],assert(W.rows[id],id)

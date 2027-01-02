@@ -42,7 +42,7 @@ for id,tier in pairs(tiers) do
     total=total+1
 end
 for id in pairs(W.routes) do assert(tiers[id],"setting without tier "..id) end
-assert(count.main==207 and count.edit==152 and count.more==204 and count.global==52 and count.keep==80,
+assert(count.main==207 and count.edit==152 and count.more==204 and count.global==52 and count.keep==80+61,
     count.main.." "..count.edit.." "..count.more.." "..count.global.." "..count.keep)
 print("PASS tiers cover every route",total)
 
@@ -244,7 +244,7 @@ end
 -- SuperWoW owns one rail entry and all its settings. Other pages keep their parent tabs.
 local n=0
 for _ in pairs(W.objectButtons) do n=n+1 end
-assert(n==14,n)
+assert(n==16,n)
 local L=DFUI.Presets.L
 for _,case in ipairs({{"团队","玩家","头像与团队"},{"布局","玩家","头像与团队"},{"微型菜单","动作条","动作条"},
     {"声望条","动作条","动作条"},{"聊天","小地图","地图与聊天"},{"时间戳","小地图","地图与聊天"},

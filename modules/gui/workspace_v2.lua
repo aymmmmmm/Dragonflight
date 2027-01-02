@@ -323,6 +323,13 @@ function W:Navigation()
     self.objects["团队工具"]={name="团队工具",section="单位与团队",tab=5,groups={}}
     table.insert(self.sections["单位与团队"],"团队工具")
     self:BuildCategories()
+    -- A reload can see edited files but miss new files. Keep the legacy
+    -- SuperWoW page and the rest of the settings window usable in that case.
+    if G.Extensions and G.ExtensionOptions and G.ExtensionCommon then
+        G.Extensions:Register()
+        self.extensions=G.Extensions
+        nav[3]={"其他","模块开关","SuperWoW","Nampower","UnitXP","诊断"}
+    end
     self.objectButtons,self.folders={},{}
     for _,names in ipairs(folders) do
         for _,name in ipairs(names) do self.folders[name]=names end
@@ -1225,7 +1232,7 @@ function W:Entry(r,y)
     if self:HUDTarget(r.id) then return self:HUDEntry(r,y) end
     if r.action then return self:Line(y,S:Title(r),"打开",function() S:Jump(r) end) end
     if r.pendingKind then S:EnsureSettingsRow(r) end
-    if r.field and not S:CanEditPlate(r) or not r.field and not r.widget then
+    if r.field and not S:CanEditPlate(r) or not r.field and not r.widget and not r.extension then
         local reason=self.homeToolbar and S:Reason(r) or (r.field and "需启用完整模式" or "当前不可用")
         y=self:Line(y,S:Title(r).."  ·  "..DFUI.L(reason),r.field and "查看模式" or "查看分组",function()
             if r.field then W:Open("姓名板") else S:Jump(r) end
@@ -1348,7 +1355,7 @@ function W:Dashboard()
         if state.owned and next(state.owned) then
             local edited=0
             for id in pairs(self.routes) do
-                if S:PersonalEdit(S.entries[id],state.owned) then edited=edited+1 end
+                if S.entries[id] and S:PersonalEdit(S.entries[id],state.owned) then edited=edited+1 end
             end
             if edited>0 then
                 y=self:Line(y,G.HomeLabel("方案内个人改动").."  ·  "..edited,localized("查看全部"),function()

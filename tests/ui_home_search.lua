@@ -61,7 +61,7 @@ local history=S:HistoryCopy()
 -- Every page owns its common rows. An all-folded tab must still be usable.
 local pages,foldOnly=0,0
 for name,obj in pairs(W.objects) do
-    if not obj.tab and obj.groups[1] and name~="姓名板" and name~="完整姓名板" and name~="模块开关" and name~="SuperWoW" then
+    if not obj.tab and obj.groups[1] and name~="姓名板" and name~="完整姓名板" and name~="模块开关" and not obj.extension then
         W:Open(name)
         assert(W.current==obj and W.basicPage and W.otherRows==0,name)
         local expected={edit=0,more=0,global=0}
@@ -232,14 +232,14 @@ end
 for i,r in ipairs(S.results) do
     local f=assert(W.resultRows[i],r.id)
     if f.id then
-        assert(f.id==r.id and f.input and f:IsShown(),r.id)
+        assert(f.id==r.id and (f.input or r.extension and r.lock) and f:IsShown(),r.id)
         live=live+1
     else
         assert(r.m=="SuperWoW" and not r.widget and f.button:IsShown(),r.id)
         unavailable=unavailable+1
     end
 end
-assert(live+unavailable==695)
+assert(live+unavailable==695+61)
 W:ExitSearch()
 print("PASS search controls, unavailable links, dependencies, keyboard, preview",live,unavailable)
 

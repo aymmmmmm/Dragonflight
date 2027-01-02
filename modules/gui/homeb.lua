@@ -73,6 +73,8 @@ DFUI:NewMod("GUI-Dragonflight", 4, function()
         if DFUI.Interaction and DFUI.Interaction.mode then return end
         if self.enableWorkspace and not self.workspace then
             DFUI.gui.Workspace:Attach(self,Setup,true)
+        elseif self.workspace and self.workspace.extensions and not self.mainFrame:IsShown() then
+            self.workspace.extensions:Refresh()
         end
         reveal(self.mainFrame)
         reveal(self.titleFrame)

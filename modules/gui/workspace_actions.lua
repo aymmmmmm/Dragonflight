@@ -478,7 +478,9 @@ function W:Actions(row,r)
     T.ButtonRole(b,"button")
     local external=(r.m=="Nameplates" or r.id=="Ui.showPlates") and DFUI_Libs.libnameplate:Mode()=="external"
     if row.alsoReset then row.alsoReset:Hide() end
-    if external then
+    if r.swLock or r.extension and r.lock then
+        b:Hide()
+    elseif external then
         b:Hide()
         if w and w.Disable then w:Disable() w.dfExternal=true end
     else

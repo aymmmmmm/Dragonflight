@@ -49,9 +49,12 @@ def main():
             shutil.copyfile(src, addon / 'tests' / src.name)
         cases = [('ui_settings_v2', lang, font, 'all')
                  for lang, font in (itertools.product(LANGS, FONTS) if args.matrix else [('zhCN', '1.0')])]
+        cases.extend(('ui_extensions', lang, font, 'all')
+                     for lang, font in (itertools.product(LANGS, FONTS) if args.matrix else [('zhCN', '1.0')]))
         cases.extend(('ui_v2_journey', lang, font, 'all')
                      for lang, font in (itertools.product(LANGS, FONTS) if args.matrix else [('zhCN', '1.0')]))
         if args.regression:
+            cases.extend(('ui_extensions_reload','zhCN','1.0',missing) for missing in ('module','catalog','both'))
             cases.append(('ui_settings_v2','zhCN','1.0','all','fix'))
             cases.extend(('ui_settings_sequences','zhCN','1.0','all',toc) for toc in ('main','fix'))
             cases.extend(('ui_release_settings', lang, font, 'all', 'fix' if font == '1.5' else 'main')

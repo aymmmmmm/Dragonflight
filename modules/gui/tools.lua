@@ -861,11 +861,16 @@ function DFUI.tools.CreateSlider(parent, name, moduleName, key, minVal, maxVal, 
         DFUI.gui.SettingsSkin.UpdateSteps(self)
         valueText:SetText(DFUI.gui.Settings:DisplayValue(moduleName,key,value) or string.format(fmt, value))
     end
-    slider:RefreshValue(DFUI:GetTempDB(moduleName, key))
+    local record=DFUI.gui.Settings.entries[moduleName.."."..key]
+    local function current()
+        if record and record.extension then return record.native or record.extension[3] end
+        return DFUI:GetTempDB(moduleName,key)
+    end
+    slider:RefreshValue(current())
     slider:SetScript("OnValueChanged", function()
         if this.syncing then return end
         if locked(this) then
-            this:RefreshValue(DFUI:GetTempDB(moduleName,key))
+            this:RefreshValue(current())
             return
         end
         DFUI.gui.SettingsSkin.UpdateSteps(this)

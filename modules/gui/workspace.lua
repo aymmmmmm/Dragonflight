@@ -601,7 +601,7 @@ function W:Header(obj)
         self.objectTitle:Show()
     end
     x=self.compact and x+190 or self.room-506
-    if table.getn(obj.groups)>1 and not (self.v2 and obj.name=="完整姓名板") then
+    if table.getn(obj.groups)>1 and not obj.extension and not (self.v2 and obj.name=="完整姓名板") then
         if not obj.picker then
             -- A page can contain several non-adjacent sections with the
             -- same title. Keep each destination selectable in order.
@@ -1070,7 +1070,11 @@ local function localControl(row,r)
         data=S.elements.metadata[r.id]
     end
     local kind,spec
-    if data then
+    if r.extension then
+        local d=r.extension
+        kind=d[4] and "slider" or "checkbox"
+        spec={min=d[4],max=d[5],step=d[6]}
+    elseif data then
         kind,spec=data.elementType,data.elementTypeMeta
     elseif r.widget and (r.tab==4 or r.tab==6 or r.tab==16 or r.tab==17) and type(S:Values(r))=="boolean" then
         -- Module, SuperWoW, diagnostic and Assist toggles are outside elements.controls.
@@ -1263,7 +1267,10 @@ function W:Row(r,y,combo,cell)
         row.label:SetText(combo and DFUI.gui.ComboLabel(combo.title) or S:Title(r))
         if combo and not combo.master then
             if row.input then row.input:Hide() row.input=nil end
-        elseif r.widget or r.pendingKind then
+        elseif r.extension and r.lock then
+            if row.input then row.input:Hide() row.input=nil end
+            if row.less then row.less:Hide() row.more:Hide() end
+        elseif r.extension or r.widget or r.pendingKind then
             if self.v2 and plateToggles[r.id] then plateToggle(row,r)
             elseif not self.v2 or not localControl(row,r) then
                 if r.widget then mount(row,r.widget) end
@@ -1271,6 +1278,7 @@ function W:Row(r,y,combo,cell)
         end
     end
     local why,conflict=S:Reason(r)
+    local nativeStatus=r.extension and r.lock and not self.searching
     local unavailable=self.v2 and r.tab==6 and not SUPERWOW_VERSION and self.current.name=="SuperWoW" and not self.searching
     local home=self.v2 and self.current.name=="概览" and not self.searching
     local mode=self.v2 and (home and S.hintModes[r.id] or
@@ -1286,7 +1294,7 @@ function W:Row(r,y,combo,cell)
         if not full and not why and r.note==r.title then hint="" end
         if r.tab==4 and why==S.reasonText.reload then hint="" end
         -- The page already explains how to enable the extension once.
-        if unavailable then hint="" end
+        if unavailable or nativeStatus then hint="" end
         if r.id=="Meter.enabled" then hint="/dfmeter" end
         if r.id=="GUI-Dragonflight.homeTimeColor" then hint="在档案与诊断 → 关于查看时间颜色" end
         if self.pending[r.id] then hint=conflict and (S.reasonText.reload.." · "..hint) or S.reasonText.reload end
@@ -1364,6 +1372,20 @@ function W:Row(r,y,combo,cell)
         h=h+controls
     end
     row.stacked=stacked
+    if nativeStatus then
+        if not row.readout then
+            row.readout=label(row,"value")
+            row.readout:SetJustifyH("LEFT")
+        end
+        local text=self.extensions:Readout(r)
+        local space=width-x-12
+        row.readout:SetText(text)
+        row.readout:SetWidth(space)
+        font(row.readout,14,space)
+        row.readout:ClearAllPoints()
+        row.readout:SetPoint("LEFT",row,"LEFT",x,shift)
+        row.readout:Show()
+    elseif row.readout then row.readout:Hide() end
     if row.band then row.band:Hide() end
     row.label:SetJustifyH("LEFT")
     if row.chip and not row.checks then
@@ -1401,10 +1423,11 @@ function W:Row(r,y,combo,cell)
             w:SetPoint("LEFT",row,"LEFT",x+18,shift)
             w:SetWidth(math.min(self.v2 and 214 or 212,width-x-(cell and 194 or self.unitSide and 190 or 182))) w:SetHeight(30)
             if not row.less then row.less,row.more=skin.Steppers(row) end
+            if r.extension then row.less:Show() row.more:Show() end
             w.valueText:ClearAllPoints()
             w.valueText:SetPoint("LEFT",w,"RIGHT",23,0)
             font(w.valueText,13,76)
-        elseif (full and r.kind=="checkbox") or (not full and type(DFUI:GetTempDB(r.m,r.k))=="boolean") then
+        elseif (full and r.kind=="checkbox") or r.extension or (not full and type(DFUI:GetTempDB(r.m,r.k))=="boolean") then
             skin.Checkbox(w)
             w:SetWidth(30) w:SetHeight(29)
             if w.SetHitRectInsets then
@@ -1679,7 +1702,7 @@ function W:Open(name,id,plan)
     elseif self.current~=self.displayed then self:Feedback("") end
     self.displayed=self.current
     -- Switches and extensions already expose their entire list in both views.
-    local simple=self.v2 and DFUI_CUR_PROFILE.__simple and name~="模块开关" and name~="SuperWoW"
+    local simple=self.v2 and DFUI_CUR_PROFILE.__simple and name~="模块开关" and name~="SuperWoW" and not obj.extension
     self.basicPage=simple and not id and obj.groups[1] and not full and name~=self.expandedPage
     self:Header(obj)
     if self.v2 and self.PreparePlate then self.plateOverview=self:PreparePlate(name,id) end
@@ -1694,12 +1717,21 @@ function W:Open(name,id,plan)
     self.content:Show()
     b.scrollFrame:SetScrollChild(self.content)
     local y=self.v2 and 10 or 0
-    if self.v2 and name=="SuperWoW" then
-        -- The deferred native panel owns version detection and its localized status.
+    local groups=obj.groups
+    if obj.extension then
+        y,groups=self.extensions:Begin(obj,y,id)
+    elseif self.v2 and name=="SuperWoW" then
         local status=DFUI.gui.SuperWoW and DFUI.gui.SuperWoW.status
         y=self:Line(y,status and status:GetText() or "面板尚未就绪","自动拾取",function() S:Jump(S.entries["Loot.autoloot"]) end)
-        local line=self.visible[table.getn(self.visible)]
-        line.text:SetTextColor(unpack(status and SUPERWOW_VERSION and DFUI.Typography.green or DFUI.Typography.orange))
+    elseif self.v2 and name=="诊断" then
+        if self.extensions then
+            y=self.extensions:Diagnostics(y)
+        else
+            local msg="Extension settings not loaded. Exit the game and restart."
+            if GetLocale()=="zhCN" then msg="扩展设置未载入，请完全退出游戏后重新启动。"
+            elseif GetLocale()=="zhTW" then msg="擴充設定未載入，請完全退出遊戲後重新啟動。" end
+            y=self:Line(y,msg)
+        end
     end
     if self.v2 and name=="团队" and S.raidCard then
         y=self:Line(y,"团队预设、光环追踪与框架管理","打开工具",function() W:Open("团队工具") end)
@@ -1781,7 +1813,7 @@ function W:Open(name,id,plan)
     end
     if name=="概览" then y=self:Home() end
     b.selectedTab=1
-    for _,g in ipairs(obj.groups) do
+    for _,g in ipairs(groups) do
         y=self:Heading(g,y)
         for _,key in ipairs(g.ids) do
             local r=S.entries[key]
@@ -1795,6 +1827,7 @@ function W:Open(name,id,plan)
             end
         end
     end
+    if obj.extension then y=self.extensions:Footer(obj,y) end
     local saved=self.positions[name] or {}
     local anchor=saved.id and self.rows[saved.id]
     local pos=anchor and anchor:IsShown() and anchor.yTop+saved.delta or saved.scroll or 0

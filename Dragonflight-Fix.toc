@@ -250,6 +250,8 @@ modules\gui\workspace.lua
 modules\gui\gridmigration.lua
 modules\gui\workspace_actions.lua
 modules\gui\workspace_v2.lua
+data\extension_options.lua
+modules\gui\extensions.lua
 modules\gui\base.lua
 modules\gui\elem.lua
 modules\gui\home.lua

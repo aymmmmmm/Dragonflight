@@ -91,10 +91,11 @@ do
         n=n+1
         assert(b:GetWidth()==187 and b:GetHeight()==20 and -b.y+20<=W.rail:GetHeight())
     end
-    assert(n==14 and W.objectTitle:GetText()==DFUI.Presets.L("首页") and table.getn(W.dashboard.links)==10)
+    assert(n==16 and W.objectTitle:GetText()==DFUI.Presets.L("首页") and table.getn(W.dashboard.links)==10)
     local buttons=W.objectButtons
     local sw=buttons["SuperWoW"]
-    assert(sw.y==buttons["模块开关"].y-22 and buttons["诊断"].y==sw.y-22)
+    assert(sw.y==buttons["模块开关"].y-22 and buttons.Nampower.y==sw.y-22)
+    assert(buttons.UnitXP.y==sw.y-44 and buttons["诊断"].y==sw.y-66)
     local look=buttons["文字与缩放"]
     assert(look.y==buttons["小地图"].y-22 and buttons["通用界面"].y==look.y-22)
     assert(W.buttons["界面与功能"].y>look.y and look.y>W.buttons["其他"].y)

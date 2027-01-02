@@ -198,6 +198,7 @@ local choices={
 }
 local quality={[0]="粗糙","普通","优秀","精良","史诗","传说"}
 function S:DisplayValue(m,k,v)
+    if (m=="UnitXP" or m=="Nampower") and DFUI.gui.Extensions then return DFUI.gui.Extensions:Format(k,v) end
     if m=="full" and type(v)=="string" then
         local r=self.entries["full."..k]
         if r and r.kind=="dropdown" then
@@ -1445,6 +1446,8 @@ function S:PlateParent(r)
 end
 -- 自带控件的页面不经过普通依赖刷新，由工作区按此结果置灰。
 function S:Blocked(r)
+    if r.swLock then return true end
+    if r.extension then return r.lock~=nil end
     if r.field then
         if not self:CanEditPlate(r) then return false end
         local parent,c=self:PlateParent(r)
@@ -1454,6 +1457,8 @@ function S:Blocked(r)
 end
 local pinnedLoot="已在编辑模式固定位置，重新勾选可恢复跟随"
 function S:LocalReason(r)
+    if r.swLock then return r.swLock end
+    if r.extension then return r.lock end
     local mode=self:ModeReason(r.m,r.k)
     if mode then return mode end
     local state=moduleState(r)
