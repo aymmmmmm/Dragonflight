@@ -14,6 +14,7 @@ local T = {
     pale = {1, .83, .42}, warm = {1, .96, .86}, soft = {.93, .88, .76},
     light = {.8, .8, .8}, ink = {.25, .12, 0}, black = {0, 0, 0},
     red = {1, .4, .4}, orange = {1, .6, .2}, green = {.4, 1, .4}, blue = {.6, .85, 1},
+    auraWarning = {{1, .89, .25}, {1, .55, .12}, {1, .24, .18}},
     moss = {.12, .32, .07}, crimson = {.58, .05, .02}, -- 羊皮纸底上的已完成项和失败项
     -- Logical sizes before user zoom. Only cancel a panel's built-in scale.
     -- 固定字号只取这六档；可由用户设置的字号和按宽度缩放的字号除外。
@@ -26,6 +27,7 @@ local T = {
 DFUI.Typography = T
 T.palette = {T.gold, T.selected, T.white, T.disabled, T.hint, T.pale, T.warm, T.soft, T.questTitle, T.questDone,
     T.rewardTitle, T.previewTitle, T.previewNote,
+    T.auraWarning[1], T.auraWarning[2], T.auraWarning[3],
     T.light, T.ink, T.black, T.red, T.orange, T.green, T.blue, T.moss, T.crimson, T.rollCount, T.legendary}
 T.roles = {T.small, T.secondary, T.dense, T.body, T.section, T.title}
 
@@ -370,10 +372,7 @@ function T.AuraTime(remaining, style, compact)
 end
 
 -- Apply timer color based on style
-function T.AuraColor(fontString, style)
-    if style == "Gold" then
-        fontString:SetTextColor(1, .82, 0)
-    else
-        fontString:SetTextColor(1, 1, 1)
-    end
+function T.AuraColor(fontString, style, level)
+    local color = style == "Gold" and T.gold or T.auraWarning[level] or T.white
+    fontString:SetTextColor(color[1], color[2], color[3])
 end

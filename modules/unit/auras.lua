@@ -878,10 +878,7 @@ local function buildAuras(roots)
         end
         if label.dfTimerStyle==style and label.dfWarningLevel==level then return end
         label.dfTimerStyle,label.dfWarningLevel=style,level
-        if level==3 then label:SetTextColor(1,.24,.18)
-        elseif level==2 then label:SetTextColor(1,.55,.12)
-        elseif level==1 then label:SetTextColor(1,.89,.25)
-        else DFUI.Typography.AuraColor(label,style) end
+        DFUI.Typography.AuraColor(label,style,level)
     end
 
     -------------------------------------------------------------------

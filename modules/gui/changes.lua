@@ -3,6 +3,7 @@ local S,T=DFUI.gui.Settings,DFUI.tools
 -- Only new setting IDs from the release notes belong here. No writes on
 -- startup, search, default reset, or profile import. Both TOCs share this key.
 local releases={
+    ["2.4"]={"Chat.rememberChannel","PersonalResource.enabled","Dispel.enabled"},
     ["2.3"]={"WorldMap.zoneLevels","Map.showWear","Ui.controlWarn","Bags.poisonClick",
         "Raid.ownHots","Raid.ownShield","full.dfui.controlMarker",
         "Cast.showPushback","Auras.watchBars","TradeSkill.shareMaterials",

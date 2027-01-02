@@ -3,7 +3,7 @@
 ## Title-zhCN: 巨龙时代
 ## Notes: A Dragonflight-style interface for vanilla World of Warcraft with OCTO support.
 ## Notes-zhCN: 为经典旧世设计，适配 OCTO。提供巨龙时代风格的头像、动作条、地图与团队框架。
-## Version: 2.3
+## Version: 2.4
 ## Author: anym
 # Upstream: Dragonflight by Guzruul, reforged by Stormhand.
 ## SavedVariables: DFUI_PROFILES, DFUI_DB_SETUP, DFUI_BUGS, DFUI_HealthDB, DFUI_TrainerSpells, DFUI_ShieldDB, DFUI_PredictDB, DFUI_TweaksMigration, DFUI_NameplateMigration, DFUI_PlatesAccount, DFUI_InventoryDB, DFUI_ActionLayouts
