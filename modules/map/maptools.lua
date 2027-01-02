@@ -7,7 +7,7 @@ local ART = DFUI:GetInfoOrCons("media") .. "map\\"
 local T = DFUI.Typography
 local S = DFUI.MapStyle
 DFUI:NewDefaults("WorldMap", {
-    questSummary={true},questAreas={true},questPulse={true},questLevel={true},questDifficulty={true},
+    questSummary={true},questAreas={true},questSpawnPoints={false},questPulse={true},questLevel={true},questDifficulty={true},
     cursorCoords={true},playerCoords={true},wholeCoords={false},mapFade={false},terrainZoom={false},
 })
 
@@ -266,6 +266,9 @@ local function createGoalLayer(map,button)
         layer:SetScript("OnUpdate",nil)
         layer:UnregisterEvent("WORLD_MAP_UPDATE")
         layer.points,layer.id,layer.c,layer.zone,layer.file=nil,nil,nil,nil,nil
+        layer.sites,layer.targetName=nil,nil
+        local side=N.journalSidebar
+        if side and side.areas then side.areas:Locate(nil) end
         layer.count=0
         layer.questName,layer.index,layer.slot,layer.kind,layer.label=nil,nil,nil,nil,nil
         numberFor(nil,reindexing)
@@ -278,7 +281,10 @@ local function createGoalLayer(map,button)
         local pin=CreateFrame("Frame",nil,layer)
         pin:EnableMouse(false)
         pin:SetWidth(24) pin:SetHeight(24)
-        if N.QuestBadge then N:QuestBadge(pin,34) end
+        pin.badge=CreateFrame("Frame",nil,pin)
+        pin.badge:SetAllPoints(pin)
+        pin.badge:EnableMouse(false)
+        if N.QuestBadge then N:QuestBadge(pin.badge,34) end
         pin.ping=pin:CreateTexture(nil,"OVERLAY")
         pin.ping:SetTexture(ART.."quest-ping.tga")
         pin.ping:SetPoint("CENTER",pin,"CENTER",0,0)
@@ -293,8 +299,13 @@ local function createGoalLayer(map,button)
         local w,h=button:GetWidth(),button:GetHeight()
         if not w or not h or w<=0 or h<=0 then return end
         local number=numberFor(layer.id,reindexing)
+        local side=N.journalSidebar
+        local badge
+        if side and side.areas then
+            badge=side.areas:Locate(layer.id,layer.kind,layer.targetName,layer.sites[1])
+        end
         local n=0
-        for _,pos in ipairs(layer.points) do
+        for _,pos in ipairs(layer.sites) do
             local x,y=pos[1]*w/100,pos[2]*h/100
             local near=false
             for j=1,n do
@@ -307,8 +318,16 @@ local function createGoalLayer(map,button)
                 pin.cx,pin.cy=x,y
                 pin:ClearAllPoints()
                 pin:SetPoint("CENTER",button,"TOPLEFT",x,-y)
-                if pin.PaintBadge then pin:PaintBadge(number or "",true)
-                else pin.ping:SetWidth(30) pin.ping:SetHeight(30) pin.ping:SetAlpha(1) end
+                -- 位置光圈不拦截原点。任务仅有一个编号，非任务的指南坐标维持原样。
+                pin.numbered=pin.badge.PaintBadge and (not layer.id or (not badge and n==1))
+                if pin.numbered then
+                    pin.badge:PaintBadge(number or "",true)
+                    pin.badge:Show()
+                    pin.ping:SetAlpha(0)
+                else
+                    pin.badge:Hide()
+                    pin.ping:SetWidth(24) pin.ping:SetHeight(24) pin.ping:SetAlpha(.82)
+                end
                 pin:Show()
                 if n==32 then break end
             end
@@ -332,15 +351,21 @@ local function createGoalLayer(map,button)
             local pin=icons[i]
             local size=30+phase*24
             pin.ping:SetWidth(size) pin.ping:SetHeight(size)
-            if elapsed<2.4 and DFUI.tempDB.WorldMap.questPulse then pin.ping:SetAlpha(1-phase)
-            elseif pin.PaintBadge then pin.ping:SetAlpha(0)
-            else pin.ping:SetWidth(30) pin.ping:SetHeight(30) pin.ping:SetAlpha(1) end
+            if elapsed<2.4 and DFUI.tempDB.WorldMap.questPulse and (not layer.id or i==1) then
+                pin.ping:SetAlpha(1-phase)
+            elseif pin.numbered then pin.ping:SetAlpha(0)
+            else pin.ping:SetWidth(24) pin.ping:SetHeight(24) pin.ping:SetAlpha(.82) end
         end
     end
-    function layer:Display(q,g,c,z,points,text)
+    function layer:Display(q,g,c,z,points,text,targetName)
         -- Guide coordinates have no quest-log identity or sidebar number.
         q=q or {}
         self.id,self.c,self.zone,self.points=q.id,c,z,points
+        self.sites,self.targetName=points,targetName
+        if q.id and P.QuestSites then
+            self.sites={}
+            for _,site in ipairs(P.QuestSites(points)) do table.insert(self.sites,site.rep) end
+        end
         self.file=GetMapInfo and GetMapInfo()
         self.questName,self.index,self.slot,self.kind=q.name,q.index,g and g.slot,g and g.kind
         self.label=g and N:JournalProgress(g.text)
@@ -401,7 +426,7 @@ function N:ShowGoalLocation(q,target,g)
     if not goalLayer or goalLayer:GetParent()~=button then goalLayer=createGoalLayer(map,button) end
     local text=target.name.."  ·  "..label
     if not points[2] then text=text..string.format("  %.1f, %.1f",points[1][1],points[1][2]) end
-    goalLayer:Display(q,g,c,z,points,text)
+    goalLayer:Display(q,g,c,z,points,text,target.name)
     return true
 end
 
@@ -554,12 +579,12 @@ local function goalPins(active)
     -- 已完成后，pfQuest 可能只留下交付点，不允许把它高亮为采集位置。
     if goal.done then
         local byName=active.pins[goal.kind]
-        return byName and byName[name] or {}
+        return byName and byName[name] or {},name
     end
     if not name then return active.pins end
     local byName=active.pins[goal.kind]
-    if byName then return byName[name] or active.pins end
-    return P.GoalPins(active,goal.kind,name)
+    if byName then return byName[name] or {},name end
+    return P.GoalPins(active,goal.kind,name),name
 end
 
 local function makeFocus(map,button,bar,host)
@@ -605,8 +630,9 @@ local function makeFocus(map,button,bar,host)
     local pulse
     local function draw()
         if not active then return end
-        if not P.Pins() or not here(active) or not DFUI.tempDB.WorldMap.questPulse then stop() return end
+        if not P.Pins() or not here(active) then stop() return end
         local d=DFUI.tempDB.WorldMap
+        if not d.questPulse and not active.preview then stop() return end
         local level=active.level
         local color=d.questDifficulty and S.QuestColor(level)
         local r,g,b=unpack(T.selected)
@@ -614,25 +640,45 @@ local function makeFocus(map,button,bar,host)
         local n,checked=0,0
         local areas=host.journal and host.journal.areas
         local region=areas and areas.regions[active.id]
-        local targets=goalPins(active)
+        local targets,name=goalPins(active)
         -- 区域与光圈共用同一次目标匹配。没有明细时维持整项任务预览。
-        if areas then areas:Focus(active.id,active.preview,targets~=active.pins and targets or nil) end
-        local markers=region and targets==active.pins and region.markers
-        -- 整项任务先画编号，再补没有合并的独立点。单项目标只画命中的编号和点。
-        local seen=region and {}
+        if areas then areas:Focus(active.id,active.preview,targets~=active.pins and targets or nil,
+            active.goal and active.goal.kind,name) end
+        if not d.questPulse then
+            releaseRings(1)
+            active.n=0
+            bar.focused,bar.focusID=false,nil
+            bar:UpdateCenter()
+            layer:SetScript("OnUpdate",nil)
+            layer:Hide()
+            return
+        end
+        -- 装饰光圈仍限 32 个。先使用完整的目标分区，再补共享点、交接点等原始图钉。
+        local markers,hinted={},{}
+        if region then
+            -- 已有轮廓的分区无需逐片闪烁。只脉冲主编号和每项目标的首个独立提示。
+            for _,site in ipairs(region.sites) do
+                if site.hint and site==region.primary and region.badge then
+                    table.insert(markers,region.badge)
+                elseif site.hint and not site.step and not hinted[site.goal] then
+                    table.insert(markers,site.rep.pin)
+                    hinted[site.goal]=true
+                end
+                if table.getn(markers)==32 then break end
+            end
+        end
         local points=targets or P.Pins()
-        local count=markers and table.getn(markers) or 0
+        local count=table.getn(markers)
         for i=1,count+table.getn(points) do
             local point,badge
             if i<=count then badge=markers[i]
             else
                 point=points[i-count]
-                badge=region and region.byPin[point]
+                if region and region.byPin[point] then point=nil end
             end
             local pin=badge or point
-            if (badge and not seen[badge] and badge:IsShown())
-                or (not badge and P.WorldPin(pin) and P.Matches(pin,active.id)) then
-                if badge then seen[badge]=true end
+            if (badge and badge:IsShown())
+                or (point and P.WorldPin(pin) and P.Matches(pin,active.id)) then
                 local x,y
                 if pin.GetCenter then x,y=pin:GetCenter() end
                 checked=checked+1
@@ -686,7 +732,8 @@ local function makeFocus(map,button,bar,host)
     end
     local supported=P.Pins()~=nil or P.HasUpdates()
     local function highlight(id,name,level,preview,pins,goal)
-        if not supported or not id or id<=0 or not DFUI.tempDB.WorldMap.questPulse then return end
+        if not supported or not id or id<=0 then return end
+        if not DFUI.tempDB.WorldMap.questPulse and not (preview and DFUI.tempDB.WorldMap.questAreas) then return end
         local c,z,file=mapKey()
         local now=GetTime()
         -- 摘要和原生日志选中事件也优先使用当前地图索引，避免重复扫描 pfQuest。
@@ -698,7 +745,7 @@ local function makeFocus(map,button,bar,host)
         if not preview then active.finish=now+4 end
         draw()
         if not active then return end
-        layer:Show()
+        if DFUI.tempDB.WorldMap.questPulse then layer:Show() end
         pulse()
     end
     local function preview(id,name,level,pins,goal)
@@ -707,16 +754,20 @@ local function makeFocus(map,button,bar,host)
     end
     local function leave() if active and active.preview then stop() end end
     local summary=makeSummary(map,bar,preview,leave,host)
+    local function refreshLocation()
+        if goalLayer and goalLayer.points then goalLayer.Draw(true) end
+    end
     local journal=N:MapQuestSidebar(host,{
         preview=preview,leave=leave,stop=stop,
         summary=function(q) summary:Refresh(q) end,
         close=function() if active and active.pins then stop() end end,
+        refreshLocation=refreshLocation,
         reindex=function(targets)
-            if goalLayer and goalLayer.points then goalLayer.Draw(true) end
+            refreshLocation()
             if active then
                 active.pins,active.redraw=targets[active.id] or {},nil
                 draw()
-                if active then layer:Show() end
+                if active and DFUI.tempDB.WorldMap.questPulse then layer:Show() end
             end
         end,
         select=function(q,goal)
@@ -749,7 +800,7 @@ local function makeFocus(map,button,bar,host)
     -- 原生自动追踪到期可能只触发 QuestWatch_Update，没有 QUEST_LOG_UPDATE。
     if journal then
         N:After(_G,"QuestWatch_Update",function()
-            if map:IsShown() and DFUI.tempDB.WorldMap.questSidebar then journal:ScheduleWatch() end
+            if map:IsShown() then journal:ScheduleWatch() end
         end)
     end
     if supported then
@@ -1052,7 +1103,7 @@ local function makeLegend(menu,cover,options,reset,supported)
             icon:SetWidth(22) icon:SetHeight(22)
             icon:SetPoint("TOPLEFT",page,"TOPLEFT",15,-y)
             icon:SetTexture(asset)
-            if asset==ART.."quest-areas.tga" then N:QuestAreaTile(icon,27,false) end
+            if asset==ART.."quest-areas.tga" then N:QuestAreaTile(icon,27) end
             if r then icon:SetVertexColor(r,g,b) end
         end
         y=y+26
@@ -1192,9 +1243,9 @@ function N:MapTools(host)
             set(cb,not DFUI.tempDB[cb.module][key])
             sync()
             if key=="questSummary" then summary:Refresh() return end
-            if key~="questPulse" and key~="questAreas" and key~="questLevel" and key~="questDifficulty" then return end
+            if key~="questPulse" and key~="questAreas" and key~="questSpawnPoints" and key~="questLevel" and key~="questDifficulty" then return end
             if journal and key=="questPulse" then journal:RefreshActions() end
-            if journal and key=="questAreas" then journal:Schedule(true) end
+            if journal and (key=="questAreas" or key=="questSpawnPoints") then journal:Schedule(true) end
             if journal and key=="questDifficulty" then journal:Schedule(false) end
             if key=="questLevel" or key=="questDifficulty" then summary:Refresh() end
             redraw()
@@ -1222,7 +1273,10 @@ function N:MapTools(host)
     bar.syncReveal()
     add("questSummary",DFUI.L("任务摘要与进度"),nil,true)
     if supported then
-        if journal and journal.areas then add("questAreas",DFUI.L("任务区域显示"),nil,true) end
+        if journal and journal.areas then
+            add("questAreas",DFUI.L("任务区域显示"),nil,true)
+            add("questSpawnPoints",DFUI.L("显示全部刷新点"),"questAreas",true)
+        end
         add("questPulse",DFUI.L("任务目标高亮"),nil,true)
         add("questLevel",DFUI.L("高亮时显示任务等级"),"questPulse",true)
         add("questDifficulty",DFUI.L("按任务难度着色"),nil,true)

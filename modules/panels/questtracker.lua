@@ -2,8 +2,6 @@
 setfenv(1,DFUI:GetEnv())
 local N,T,P=DFUI.Tweaks,DFUI.Typography,DFUI.MapQuestCompat
 local small=DFUI:GetInfoOrCons("tex").."small\\"
-local map=DFUI:GetInfoOrCons("media").."map\\"
-local numbers=map.."ui-questpoi-numbericons.blp"
 local locale=GetLocale()
 local labels={
     zhCN={"任务","失败","可交付","向%s交付任务。"},
@@ -21,7 +19,6 @@ local chinese=locale=="zhCN" or locale=="zhTW"
 local body=chinese and 15 or T.dense
 local heading=chinese and T.title or (locale=="koKR" and T.body or T.section)
 local width,indent,headerHeight,lineGap,blockGap=248,26,25,2,6
-local shield=map.."quest-poi.tga"
 local glowPad=8
 
 local function size(f,w,h)
@@ -93,55 +90,17 @@ local function header(frame)
     frame.toggle,frame.art,frame.label=b,art,label
 end
 
--- QuestPOI.lua 的普通数字有黑字、黄字两套。交付使用项目地图已有的问号图集。
-local function sprite(b,layer,w,path)
-    local t=b:CreateTexture(nil,layer)
-    t:SetTexture(path)
-    size(t,w,w)
-    t:SetPoint("CENTER",b,"CENTER",0,0)
-    return t
-end
-
 local function paint(b)
     local q=b.quest
     if not q then return end
     local hot=b.hot
     b.title:SetTextColor(unpack(q.failed and T.red or (hot and T.gold or T.questTitle)))
-    local dx,dy=b.down and 1 or 0,b.down and -1 or 0
-    if q.failed then b.poi:Hide() else b.poi:Show() end
     if q.failed then
-        b.icon:Hide() b.digit:Hide() b.glow:Hide() b.shine:Hide() b.shield:Hide()
-    elseif q.ready then
-        -- QuestBangTurnIn 只包含问号。QuestNumber 是单独绘制的盾底。
-        b.glow:Hide() b.digit:Hide()
-        b.shield:Show()
-        if b.down then b.shield:SetTexCoord(101/256,133/256,1/128,33/128)
-        else b.shield:SetTexCoord(67/256,99/256,69/128,101/128) end
-        b.icon:Show()
-        b.icon:SetPoint("CENTER",b.poi,"CENTER",dx,dy)
-        b.icon:SetTexture(shield)
-        b.icon:SetTexCoord(67/256,99/256,35/128,67/128)
-        b.shine:SetTexture(shield)
-        b.shine:SetTexCoord(1/256,33/256,67/128,99/128)
+        b.poi:Hide()
     else
-        b.shield:Hide()
-        local y=b.selected and 3/8 or 7/8
-        local x=b.down and 3/8 or 4/8
-        b.icon:Show()
-        b.icon:SetPoint("CENTER",b.poi,"CENTER",0,0)
-        b.icon:SetTexture(numbers)
-        b.icon:SetTexCoord(x,x+1/8,y,y+1/8)
-        local i=b.number-1
-        x=math.mod(i,8)/8
-        y=(b.selected and 0 or .5)+math.floor(i/8)/8
-        b.digit:SetPoint("CENTER",b.poi,"CENTER",dx,dy)
-        b.digit:SetTexCoord(x,x+1/8,y,y+1/8)
-        b.digit:Show()
-        if b.selected then b.glow:Show() else b.glow:Hide() end
-        b.shine:SetTexture(numbers)
-        b.shine:SetTexCoord(5/8,6/8,3/8,4/8)
+        b.poi:PaintBadge(b.number,not q.ready and b.selected,b.down,b.poiHot,q.ready)
+        b.poi:Show()
     end
-    if b.poiHot and not q.failed then b.shine:Show() else b.shine:Hide() end
     for _,line in ipairs(b.lines) do
         if line:IsShown() then
             local color=line.failed and T.red or line.done and T.questDone or hot and T.white or T.light
@@ -160,13 +119,7 @@ local function block(frame)
     b.poi=poi
     size(poi,20,20)
     poi:SetPoint("TOPRIGHT",b.title,"TOPLEFT",-6,2)
-    b.glow=sprite(poi,"BACKGROUND",50,map.."ui-questpoi-iconglow.blp")
-    b.glow:SetBlendMode("ADD")
-    b.shield=sprite(poi,"BORDER",32,shield)
-    b.icon=sprite(poi,"ARTWORK",32,numbers)
-    b.digit=sprite(poi,"OVERLAY",32,numbers)
-    b.shine=sprite(poi,"OVERLAY",32,numbers)
-    b.shine:SetBlendMode("ADD")
+    b.glow,b.shield,b.digit,b.shine,b.icon=N:QuestBadge(poi,32,true)
     b:SetScript("OnEnter",function() b.hot=true paint(b) end)
     b:SetScript("OnLeave",function() b.hot=nil paint(b) end)
     poi:SetScript("OnEnter",function() b.poiHot=true paint(b) end)
@@ -285,7 +238,7 @@ end
 
 function N:SetupQuestTracker()
     local owner=QuestWatchFrame
-    if not owner or owner.dfTracker or not QuestWatchQuestName or (QuestWatchQuestName:GetText() or "")~=""
+    if not owner or owner.dfTracker or not N.QuestBadge or not QuestWatchQuestName or (QuestWatchQuestName:GetText() or "")~=""
         or not GetNumQuestWatches or not GetQuestIndexForWatch or not QuestWatch_Update then return end
     local frame=CreateFrame("Frame",nil,owner)
     owner.dfTracker=frame

@@ -132,6 +132,11 @@ return function(state,entry,frames,call,log)
         assert(layer.points[1][1]==69.8 and layer.points[2][1]==30.3)
         call(state.goalRows[3].hit,"OnClick","LeftButton")
         assert(layer.count==2 and table.getn(layer.points)==3,"merge nearby spawns only for display")
+        local numbered=0
+        for _,f in ipairs(frames) do
+            if f.parent==layer and f.ping and f:IsShown() and f.numbered then numbered=numbered+1 end
+        end
+        assert(numbered==1,"repeated the quest number across distant locations")
         assert(layer.points[1][1]==70.6 and layer.points[3][1]==29.3)
         local current=state.goalRows[3].hit.quest
         assert(N:LocatedJournalGoal(current)==3)

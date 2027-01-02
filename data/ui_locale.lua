@@ -506,6 +506,7 @@ add("任务与专业","Quests · Professions","任務與專業","Quests · Beruf
 add("任务与其他窗口","Quests · Other","任務與其他視窗","Quests · Weitere","Quêtes · Autres","Misiones · Otros","Задания · Другое","퀘스트 · 기타")
 add("任务与物品","Quests · Items","任務與物品","Quests · Gegenstände","Quêtes · Objets","Misiones · Objetos","Задания · Предметы","퀘스트 · 아이템")
 add("任务区域显示","Quest areas","任務區域顯示","Questgebiete","Zones de quête","Áreas de misión","Зоны заданий","퀘스트 지역")
+add("显示全部刷新点","Show all spawn points","顯示全部重生點","Alle Spawnpunkte","Tous les points d’apparition","Todos los puntos de aparición","Все точки появления","모든 생성 지점 표시")
 add("任务失败","Quests · Failed","任務失敗","Quests · Fehlgeschlagen","Quêtes · Échec","Misiones · Fallido","Задания · Ошибка","퀘스트 · 실패")
 add("任务奖励","Quests · Reward","任務獎勵","Quests · Belohnung","Quêtes · Récompense","Misiones · Recompensa","Задания · Награда","퀘스트 · 보상")
 add("任务对话","Dialogue","任務對話","Dialog","Dialogue","Diálogo","Диалог","대화")

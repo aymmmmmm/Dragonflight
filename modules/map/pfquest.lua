@@ -288,7 +288,30 @@ function P.AreaPoint(pin)
     local index=log and idOf(log.qlogid)
     if not index or type(log.title)~="string" then return end
     local x,y=tonumber(meta.x),tonumber(meta.y)
-    if x and y and x>=0 and x<=100 and y>=0 and y<=100 then return id,index,log.title,x,y end
+    if x and y and x>=0 and x<=100 and y>=0 and y<=100 then return id,index,log.title,x,y,meta end
+end
+
+-- 与 IndexPins 共用 pfQuest 的物品 / 生物名称。采集同一物品的不同掉落来源
+-- 可以共用轮廓，但同一任务的不同目标、地图和目标类型不能互相连通。
+function P.AreaGoal(meta)
+    local kind=meta.QTYPE or ""
+    local items=type(meta.item)=="table" and meta.item or {meta.item}
+    local names,keys={},{}
+    for _,name in pairs(items) do
+        if type(name)=="string" and name~="" then
+            names[name]=true
+            table.insert(keys,name)
+        end
+    end
+    table.sort(keys)
+    local source=meta.spawnid or meta.spawn or ""
+    if keys[1] and (kind=="" or string.find(kind,"ITEM_OBJECTIVE",1,true)) then
+        source=table.concat(keys,"\031")
+    elseif meta.itemid and string.find(kind,"ITEM_OBJECTIVE",1,true) then
+        source=meta.itemid
+    end
+    local key=tostring(meta.zone or "").."\030"..kind.."\030"..tostring(source)
+    return key,names
 end
 
 local function filterOffers(offers,level)

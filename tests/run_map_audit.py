@@ -21,6 +21,8 @@ def cases(group):
                        [LUA, "tests/ui_settings.lua", lang, scale, "all"],
                        ("PASS: localized labels", "PASS: Escape priority"))
     if group in ("all", "map"):
+        yield ("quest area geometry", ADDON, [LUA, "tests/map_questareas.lua"],
+               ("PASS: quest sites",))
         yield ("pfQuest compatibility", ADDON, [LUA, "tests/map_pfquest.lua"],
                ("PASS: pfQuest compatibility",))
         yield ("build 50000 source", ADDON, [sys.executable, "-B", "tests/verify_map_source.py"],

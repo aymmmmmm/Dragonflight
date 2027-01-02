@@ -1509,16 +1509,19 @@ do
     DFUI.Tweaks:QuestBadge(h,32)
     local p=h.parts
     assert(string.find(p.BORDER.path,"quest-poi.tga",1,true))
+    assert(string.find(p.OVERLAY.path,"ui-questpoi-numbericons.blp",1,true))
     h:PaintBadge(3,false,false,false)
-    assert(h.fonts[1].text=="3" and p.BORDER.coords[1]==67/256 and p.BORDER.coords[3]==69/128)
+    assert(p.OVERLAY.coords[1]==2/8 and p.OVERLAY.coords[3]==.5)
+    assert(p.BORDER.coords[1]==67/256 and p.BORDER.coords[3]==69/128)
     assert(not p.BACKGROUND:IsShown() and not p.ARTWORK:IsShown())
     h:PaintBadge(3,true,true,true)
-    assert(p.BORDER.coords[1]==101/256 and p.BORDER.coords[3]==35/128)
+    assert(p.BORDER.coords[1]==101/256 and p.BORDER.coords[3]==35/128 and p.OVERLAY.coords[3]==0)
     assert(p.BACKGROUND:IsShown() and p.ARTWORK:IsShown())
     h:PaintBadge(26,true,false,false)
-    assert(h.fonts[1].text=="26" and p.BORDER.coords[3]==69/128 and not p.ARTWORK:IsShown())
+    assert(h.fonts[1].text=="26" and not p.OVERLAY:IsShown() and not p.ARTWORK:IsShown())
+    assert(p.BORDER.coords[1]==101/256 and p.BORDER.coords[3]==69/128)
     h:PaintBadge(2,false,true,false)
-    assert(h.fonts[1].text=="2" and p.BORDER.coords[3]==1/128 and not p.BACKGROUND:IsShown())
+    assert(p.OVERLAY:IsShown() and p.OVERLAY.coords[1]==1/8 and p.BORDER.coords[3]==1/128 and not p.BACKGROUND:IsShown())
     local path=holder()
     assert(DFUI.MapStyle.NavPath(path))
     path:SetWidth(59)
@@ -2913,7 +2916,17 @@ do
             for i=1,6 do pfMap:UpdateNodes() end
             flush()
             local reg=assert(a.regions[42])
-            assert(table.getn(reg.markers)==2 and reg.number==1 and table.getn(reg.tiles)>0)
+            assert(table.getn(reg.markers)==1 and reg.number==1 and table.getn(reg.sites)==3)
+            a:Select(nil)
+            assert(not reg.lit and a.tileCount==0 and lone.tex:GetAlpha()==0)
+            click(checks.questPulse)
+            fire(findRow(42),"OnEnter")
+            assert(reg.lit and a.tileCount>0 and not layer:IsShown(),"area preview needs no pulse")
+            fire(findRow(42),"OnLeave")
+            assert(not reg.lit and a.tileCount==0)
+            click(checks.questPulse)
+            a:Select(42)
+            assert(reg.lit and table.getn(reg.tiles)>0)
             assert(pins[start+2]:GetScript("OnClick")==lootClick and pins[start+2].tex:GetAlpha()==0)
             assert(lone.tex:GetAlpha()==.7 and custom.tex:GetAlpha()==.7 and p.tex:GetAlpha()==0)
             assert(p:IsShown() and p:GetScript("OnClick")==noop and findRow(42).badge.number==1)
@@ -2923,16 +2936,14 @@ do
             assert(p.tex:GetAlpha()==0)
             local marker=reg.markers[1]
             do
-                local tile=reg.tiles[1]
-                local m,t=marker.SetAlpha,tile.SetAlpha
-                local ma,ta
+                local m=marker.SetAlpha
+                local ma
                 function marker:SetAlpha(v) ma=v end
-                function tile:SetAlpha(v) ta=v end
                 a:Detail(84)
-                assert(ma==.42 and ta==.22)
+                assert(ma==.42 and not reg.lit and a.tileCount==0)
                 a:Detail(nil)
-                assert(ma==1 and ta>=.78)
-                marker.SetAlpha,tile.SetAlpha=m,t
+                assert(ma==1 and reg.lit and a.tileCount>0)
+                marker.SetAlpha=m
             end
             near(findRow(42).textLabel.point[4],findRow(52).textLabel.point[4])
             near(findRow(42,true).prefix.point[4],findRow(52).textLabel.point[4])
@@ -2941,7 +2952,7 @@ do
             turn.node.Treasure.QTYPE="NPC_END"
             pfMap:UpdateNodes() flush()
             reg=a.regions[42]
-            assert(reg.number==1 and reg.markers[2].number==1)
+            assert(reg.number==1 and reg.badge.number==1 and not reg.markers[2])
             assert(math.abs(marker.cx-oldX)>=23 or math.abs(marker.cy-oldY)>=27)
             assert(turn.tex:GetAlpha()==.7 and turn:GetScript("OnClick")==noop)
             table.remove(pins)
@@ -2949,19 +2960,19 @@ do
             reg=a.regions[42]
             near(marker.cx,oldX) near(marker.cy,oldY)
             log("PASS: align mixed journal rows and avoid visible turn-in pins")
-            local other=reg.markers[2]
             local match=assert(reg.byPin[p])
-            local sibling=match==marker and other or marker
+            local sibling=assert(reg.byPin[pins[start+2]])
             a:Focus(42,true,{p})
-            assert(match.hovered and match.lit and not sibling.hovered and not sibling.lit)
-            assert(reg.tiles[match.tileFirst].lit and not reg.tiles[sibling.tileFirst].lit)
+            assert(match~=sibling and marker.hovered and match.lit and not sibling.lit)
+            assert(match.step==1 and not sibling.step and reg.tiles[1].mask)
             a:Focus(42,true,{lone})
-            assert(not marker.lit and not other.lit,"isolated objective lit unrelated areas")
+            assert(lone.tex:GetAlpha()==.7 and not sibling.lit and not match.lit and a.tileCount==0,
+                "isolated objective lit unrelated areas")
             a:Focus(42,true)
-            assert(marker.lit and other.lit)
+            assert(marker.lit and match.lit and sibling.lit)
             a:Focus(nil)
             fire(marker,"OnEnter")
-            assert(marker.lit and not other.lit and not other.hovered)
+            assert(marker.lit and match.lit and sibling.lit)
             assert(findRow(42).glow:IsShown() and marker.hovered and findRow(42).badge.hovered)
             assert(s.tip:IsShown() and s.areaTip==marker and s.tip.point[2]==marker)
             fire(marker,"OnMouseDown")
@@ -2978,10 +2989,10 @@ do
             assert(s.detail.quest.id==42 and s.detail.number==1 and reg.lit and marker.chosen)
             click(s.detail.back)
             assert(marker.chosen and not marker.hovered and findRow(42).badge.chosen)
-            fire(other,"OnEnter")
-            assert(other.hovered and other.lit and not marker.lit and marker.chosen)
-            fire(other,"OnLeave")
-            assert(other.lit and marker.lit and not other.hovered)
+            s:PinHover(pins[start+2])
+            assert(marker.hovered and reg.byPin[pins[start+2]].lit and not reg.byPin[p].lit and marker.chosen)
+            s:PinHover(nil)
+            assert(reg.byPin[p].lit and marker.lit and not marker.hovered)
             log("PASS: objective-specific area focus, sibling restoration and persistent selection")
             outside,inside=0,0
             fire(findRow(42),"OnEnter")
@@ -3003,7 +3014,13 @@ do
             assert(texture:GetAlpha()==.7 and custom.tex:GetAlpha()==.7,"restored wrong recycled texture")
             p.tex=texture
             flush()
+            assert(checks.questSpawnPoints and not db.questSpawnPoints)
+            click(checks.questSpawnPoints) flush()
+            assert(a.regions[42] and p.tex:GetAlpha()==.7 and pins[start+2].tex:GetAlpha()==.7)
+            click(checks.questSpawnPoints) flush()
+            assert(p.tex:GetAlpha()==0 and pins[start+2]:GetScript("OnClick")==lootClick)
             click(checks.questAreas)
+            assert(checks.questSpawnPoints.disabled)
             assert(not a.regions[42] and p.tex:GetAlpha()==.7 and not marker:IsShown())
             flush()
             assert(not findRow(42).badge:IsShown())
@@ -3057,23 +3074,28 @@ do
                     end
                 end
                 a:Finish()
+                a:Select(564)
+                a:Focus(555,true)
                 local n=0
                 for _,id in ipairs({555,562,564}) do
                     n=n+table.getn(assert(a.regions[id]).tiles)
                     pfQuest.questlog[id]=nil
                 end
                 local q=a.regions[564]
-                assert(q.number==3 and table.getn(q.markers)==2,"lost a Hillsbrad lion area")
-                assert(n<=512 and q.markers[1].cx<q.markers[2].cx)
-                local west,east=0,0
+                assert(q.number==3 and table.getn(q.markers)==1 and q.lit)
+                assert(n<=512 and n==a.tileCount and table.getn(q.tiles)>0)
+                local west,east,isolated=0,0,0
                 for _,pin in ipairs(targets) do
-                    local mark=q.byPin[pin]
-                    if mark then
-                        assert(pin.tex:GetAlpha()==0 and mark.number==3)
-                        if mark==q.markers[1] then west=west+1 else east=east+1 end
+                    local site=assert(q.byPin[pin])
+                    local x=pin.node.Treasure.x
+                    if x<46 then west=west+1 assert(site.rep[1]<46)
+                    elseif x<70 then east=east+1 assert(site.rep[1]>=46 and site.rep[1]<70)
+                    else isolated=isolated+1 assert(not site.dense and site.rep[1]>70) end
+                    if site.step or not site.hint or pin~=site.rep.pin then assert(pin.tex:GetAlpha()==0)
                     else assert(pin.tex:GetAlpha()==.7) end
                 end
-                assert(west==26 and east==6)
+                assert(west==26 and east==6 and isolated==3)
+                a:Select(nil)
                 a:Clear()
                 for _,pin in ipairs(targets) do assert(pin.tex:GetAlpha()==.7) end
                 log("PASS: Hillsbrad shield 3, both patches, isolated pins and restore",n)

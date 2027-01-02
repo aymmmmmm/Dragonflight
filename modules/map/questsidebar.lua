@@ -1293,8 +1293,8 @@ local function makeList(side,actions)
         end
     end
     function side:PinHover(pin)
-        if self.rareOpen then return end
         if self.areas then self.areas:Hover(pin) end
+        if self.rareOpen then return end
         if not self:IsShown() then return end
         hovered=nil
         local linked=false
@@ -2049,7 +2049,6 @@ function N:MapQuestSidebar(host,actions)
             search:ClearFocus()
             side:ReleaseList()
             offers=nil
-            if areas then areas:Select(nil) end
             side:Hide()
         end
         updateTitle()
@@ -2081,11 +2080,14 @@ function N:MapQuestSidebar(host,actions)
     -- 收起日志后只绘制地图，不读任务正文、可接条件或原生日志。
     local function mapOnly()
         areas:SetScript("OnUpdate",nil)
-        if not map:IsShown() or db.questSidebar or not areas:Begin() then return end
-        for _,pin in ipairs(P.Pins() or {}) do
-            if P.WorldPin(pin) then areas:Add(pin) end
+        if not map:IsShown() or db.questSidebar then return end
+        if areas:Begin() then
+            for _,pin in ipairs(P.Pins() or {}) do
+                if P.WorldPin(pin) then areas:Add(pin) end
+            end
+            areas:Finish()
         end
-        areas:Finish()
+        if actions.refreshLocation then actions.refreshLocation() end
     end
     local function refresh()
         side:SetScript("OnUpdate",nil)
@@ -2144,6 +2146,7 @@ function N:MapQuestSidebar(host,actions)
         end
     end
     function side:ScheduleWatch()
+        if areas and map:IsShown() then areas:RefreshWatch() end
         if db.questSidebar and map:IsShown() and not self:GetScript("OnUpdate") then
             self:SetScript("OnUpdate",refreshWatch)
         end
@@ -2154,7 +2157,10 @@ function N:MapQuestSidebar(host,actions)
             self.targets=nil
             if areas then
                 areas:Clear()
-                if not db.questSidebar and db.questAreas and map:IsShown() then areas:SetScript("OnUpdate",mapOnly) end
+                if not db.questSidebar and map:IsShown() then
+                    if db.questAreas then areas:SetScript("OnUpdate",mapOnly)
+                    elseif actions.refreshLocation then actions.refreshLocation() end
+                end
             end
         end
         if db.questSidebar and map:IsShown() and self:GetScript("OnUpdate")~=refresh then
