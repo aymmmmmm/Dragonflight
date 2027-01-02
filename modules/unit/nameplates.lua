@@ -41,7 +41,7 @@ local function basic(p,d,name,guid)
 end
 
 local function reset(d,keepArt)
-    if d.rareRecord then DFUI.Rares:Release(d) end
+    if d.rareRecord or d.rareCorpse then DFUI.Rares:Release(d) end
     pending[d]=nil
     if d.unit and byUnit[d.unit]==d then byUnit[d.unit]=nil end
     d.token,d.invalid=nil,nil
@@ -171,7 +171,8 @@ local function bind(p,d,mode,name,pixelBase)
         basic(p,d,name,guid)
     end
     local tracker=DFUI.Rares
-    if tracker and guid and not d.rareRecord and tracker.driver and not (d.dead and tracker.corpses[guid]) then
+    if tracker and guid and not d.rareRecord and tracker.driver
+        and not (d.dead and d.rareCorpse and tracker.last[guid]==d.rareCorpse and GetTime()<d.rareCorpse.sample) then
         local rank=d.elite
         if mode=="basic" and UnitClassification then rank=UnitClassification(guid) end
         if rank=="rare" or rank=="rareelite" then tracker:Observe(guid,d,rank) end

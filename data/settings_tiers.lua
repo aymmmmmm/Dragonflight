@@ -87,7 +87,7 @@ local tiers={
         Auras.petTimerFontSize Auras.petTimerStyle Auras.playerTimerFontSize Auras.playerTimerStyle
         Auras.targetTimerFontSize Auras.targetTimerStyle Bags.rememberStock Bags.showToggle Bags.toggleBags
         Bars.flipGryphoon Bars.mainBarBG Cast.setFillDirection Cast.showShadow Chat.centerInput Chat.chatAbbreviate
-        Chat.chatURLDetect Chat.copyButton Chat.doubleClick Chat.history Chat.outline Chat.richLinks Chat.shortcuts
+        Chat.chatURLDetect Chat.copyButton Chat.doubleClick Chat.history Chat.outline Chat.richLinks Chat.rememberChannel Chat.shortcuts
         Chat.showLevels Chat.timestampBrackets Colors.colorDruid Colors.colorEnergy Colors.colorFocus
         Colors.colorHunter Colors.colorMage Colors.colorMana Colors.colorPaladin Colors.colorPriest Colors.colorRage
         Colors.colorRogue Colors.colorShaman Colors.colorWarlock Colors.colorWarrior Cooldowns.fontSize

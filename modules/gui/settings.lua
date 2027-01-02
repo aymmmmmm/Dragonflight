@@ -1,10 +1,15 @@
 -- One record per persistent key. Locations are attached separately as panels load.
 local S = { entries={}, rows={}, offset=0, pageSize=8 }
 local firstTitle={}
+S.homeTitles={
+    ["GUI-Dragonflight.guiFontScale"]="设置字号",["Player.classColor"]="生命条按职业着色",
+    ["Chat.chatTimestamps"]="显示聊天时间戳",["Raid.dispel"]="团队框体驱散提示",
+}
 local L=DFUI.L
 -- r.title, r.note and group paths are also Chinese aliases, migration keys
 -- and reload guards. Resolve the caption only at the UI boundary.
 function S:Title(r)
+    if r.commandTitle then return DFUI.Presets.L(r.commandTitle) end
     if r.field and r.m=="full" then
         return DFUI.PlateSettings:Label(DFUI.PlateSettings:SceneLanguage(),r.field.def)
     end
@@ -52,6 +57,7 @@ local tags = {
     ["Map.mapColor"]="小地图颜色",
     ["Map.trackCycle"]="追踪技能 采集追踪 采矿 采药",
     ["Chat.history"]="聊天记录 聊天历史",
+    ["Chat.rememberChannel"]="记住频道 密语 私聊 公会 工会 小队 团队 世界频道",
     ["WorldMap.reveal"]="地图全开 地图迷雾 地图探索",
     ["Ui.controlWarn"]="失控 控制 恐惧 蓝边",
     ["Bags.poisonClick"]="盗贼 毒药 上毒 主手 副手",
@@ -148,13 +154,13 @@ end
 
 local interactions={
     {id="open.editor",action="editor",title="进入编辑模式",path="界面 · 移动框体、吸附对齐、微调或还原位置",
-        keywords=" 编辑模式 编辑布局 布局模式 拖拽 拖动 移动框体 框体移动 调整位置 重置位置 还原位置 微调 吸附 对齐 网格 移动头像 移动动作条 "},
-    {id="open.binding",action="binding",title="快捷绑定",path="动作条、背包、微型菜单和翻页按钮",
+        keywords=" hud编辑 编辑模式 编辑布局 布局模式 拖拽 拖动 移动框体 框体移动 调整位置 重置位置 还原位置 微调 吸附 对齐 网格 移动头像 移动动作条 "},
+    {id="open.binding",action="binding",title="快捷绑定",commandTitle="动作条快捷绑定",path="动作条、背包、微型菜单和翻页按钮",
         keywords=" 快捷绑定 快速绑定 快捷键 绑定快捷键 快捷键绑定 改键 悬停绑定 设置快捷键 按键绑定 快捷键设置 背包快捷键 微型菜单快捷键 翻页快捷键 "},
-    {id="open.native",action="native",title="打开按键设置",path="系统 · 查看全部按键和角色专用设置",
-        keywords=" 按键设置 按键绑定 改键 快捷键设置 "},
+    {id="open.native",action="native",title="打开按键设置",commandTitle="系统按键设置",path="系统 · 查看全部按键和角色专用设置",
+        keywords=" 系统按键 按键设置 按键绑定 改键 快捷键设置 "},
     {id="open.book",action="book",title="打开法术书",path="法术书 · 在窗口下方锁定或解锁动作条",
-        keywords=" 锁定动作条 动作条锁定 解锁动作条 锁定技能栏 技能拖放 "},
+        keywords=" 法术书 锁定动作条 动作条锁定 解锁动作条 锁定技能栏 技能拖放 "},
 }
 function S:HomeLinks(parent)
     for i,r in ipairs(interactions) do
@@ -982,6 +988,8 @@ function S:Describe(r)
     r.joined=joinedLabels(r)
     r.localized=self:Title(r)
     r.visibleSearch=string.lower(table.concat({r.title,r.path,r.short or "",r.localized,DFUI.LPath(r.path),L(r.short) or ""}," "))
+    local short=workspace and workspace.v2 and self.homeTitles[r.id]
+    if short then r.visibleSearch=r.visibleSearch.." "..short.." "..string.lower(DFUI.Presets.L(short)) end
     indexCombo(r,workspace)
     r.search=r.visibleSearch.." "..string.lower(table.concat({original,r.id,r.note,self:Detail(r),r.oldNote or "",r.oldTitle or "",r.status or "",r.legacy or "",r.oldGroup or "",formerTopics[r.topic] or "",aliases[r.m] or "",tags[r.id] or ""}," "))
 end
@@ -1022,7 +1030,7 @@ task("队友血条太小","Mini.partyFrameScale Raid.width Raid.height Raid.scal
 task("宠物头像 宠物头像大小 宠物血条 宠物血条大小","Mini.petFrameScale")
 task("焦点框体大小 焦点头像 焦点头像大小 焦点框架大小","Focus.focusFrameScale")
 task("目标的目标 目标的目标大小","Mini.totFrameScale Tooltip.showTargetTarget")
-task("团框大小 团队框体大小 团队框架大小 团框血条 团队血条大小","Raid.width Raid.height Raid.scale")
+task("团框大小 团队框体大小 团队框架大小 团框血条 团队血条大小 团队框架宽度","Raid.width Raid.height Raid.scale")
 task("团队排序 团框排序 合并小队 组内排序 团队成员顺序 职责排序 姓名排序","Raid.combineGroups Raid.groupSortBy Raid.sortBy")
 task("团框缩放 团队缩放","Raid.scale")
 task("小队转团队 小队用团框 团队模式","Raid.partyMode Raid.hideParty")
@@ -1047,7 +1055,7 @@ for unit,key in pairs({["玩家"]="player",["自己"]="player",["目标"]="targe
 end
 task("buff大小 debuff大小 光环大小","Auras.playerAuraSize Auras.targetAuraSize Auras.partyAuraSize Auras.petAuraSize Auras.buffBarSize")
 task("动作条透明度","Bars.mainBarAlpha Bars.multiBarOneAlpha Bars.multiBarTwoAlpha Bars.multiBarThreeAlpha Bars.multiBarFourAlpha")
-task("动作条间距","Bars.mainBarSpacing Bars.multiBarOneSpacing Bars.multiBarTwoSpacing Bars.multiBarThreeSpacing Bars.multiBarFourSpacing")
+task("动作条间距 技能栏间距","Bars.mainBarSpacing Bars.multiBarOneSpacing Bars.multiBarTwoSpacing Bars.multiBarThreeSpacing Bars.multiBarFourSpacing")
 task("动作条布局","Bars.mainBarGrid Bars.multiBarOneGrid Bars.multiBarTwoGrid Bars.multiBarThreeGrid Bars.multiBarFourGrid")
 task("宏文字","Bars.macroShow Bars.macroScale Bars.macroColour")
 task("动作条大小 技能栏大小 技能条大小 动作条缩放","Bars.mainBarScale")
@@ -1101,7 +1109,7 @@ task("地图时间 小地图时间","Map.mapTime Map.timeFormat12h")
 task("镜头距离 最远视距 拉远镜头","Ui.cameraDistanceFactor")
 task("经验条大小","Xprep.xpBarWidth Xprep.xpBarHeight")
 task("声望条大小","Xprep.repBarWidth Xprep.repBarHeight")
-task("设置字体大小 插件设置字体大小 设置字号 界面字体大小","GUI-Dragonflight.guiFontScale")
+task("设置字体大小 插件设置字体大小 设置字号 界面字体大小 配置文字缩放 界面与字体","GUI-Dragonflight.guiFontScale")
 task("插件报错 lua错误 报错 错误提示","Errors.hideErrors Errors.bugAutoToast Errors.bugOnlyDFUI Ui.hideErrorMessage")
 task("伤害统计 dps统计","Meter.enabled")
 task("姓名板减益 姓名板debuff","full.nameplates.showdebuffs full.nameplates.debuffsize")
@@ -1214,10 +1222,46 @@ local function partyGridActive()
     return DFUI:GetTempDB("Raid","enabled") and not DFUI:GetTempDB("Raid","collapsed")
         and DFUI.Tweaks:LiveOption(51)
 end
+-- Commands are destinations, never synthetic entries in the settings database.
+local commands={
+    {action="library",title="我的预设",step="library",words="预设 保存预设 saved"},
+    {action="import",title="导入配置",step="import",words="导入 导入预设 导入设置 import"},
+    {action="export",title="导出配置",step="export",words="分享配置 导出 export"},
+    {action="restore",title="恢复配置",step="restore",words="恢复设置 恢复默认 restore"},
+    {action="compat",title="兼容检查",step="compat"},
+    {action="reload",title="重载界面"},
+    {action="favorites",title="我的收藏",page="我的收藏",words="收藏 favorites"},
+    {action="profiles",title="档案与预设",page="档案",words="档案 账号档案 预设管理 profiles"},
+    {action="directory",title="设置目录",words="目录 全部分类 directory"},
+    {action="history",title="最近修改",words="修改历史 最近更改 recent"},
+    {action="changed",title="仅显示已更改项",words="已更改项 查看已改"},
+}
+for _,r in ipairs(commands) do
+    r.id,r.commandTitle="open."..r.action,r.title
+end
+local function named(query,key)
+    return query==key or query==compactLabel(DFUI.Presets.L(key))
+end
+-- Build once per client locale. A translated alias can also be an ordinary
+-- setting substring (for example Import and Important).
+local commandByName
+local function commandIndex()
+    if commandByName then return commandByName end
+    commandByName={}
+    local function add(title,r)
+        commandByName[title]=r
+        commandByName[compactLabel(DFUI.Presets.L(title))]=r
+    end
+    for _,r in ipairs(commands) do
+        for word in string.gfind(r.words or "","%S+") do add(word,r) end
+    end
+    for _,r in ipairs(commands) do add(r.title,r) end
+    return commandByName
+end
 local function navigationResult(w,query)
     if not (w and w.v2) then return end
     local k=DFUI.Presets
-    if k and k.Open and (query=="安装向导" or query==compactLabel(k.L("安装向导"))) then
+    if k and k.Open and (named(query,"安装向导") or query=="向导" or query=="初始化" or query=="setup") then
         setupLink.title=k.L("安装向导")
         return setupLink
     end
@@ -1225,6 +1269,8 @@ local function navigationResult(w,query)
         undoLink.title=k.L("最近修改").." · "..k.L("撤销")
         return undoLink
     end
+    local command=commandIndex()[query]
+    if command then return command end
     local scale=UI_SCALE or "界面缩放"
     if query=="界面缩放" or query==compactLabel(scale) then
         scaleLink.title=L("系统").." · "..scale
@@ -1245,6 +1291,12 @@ function S:Find(query)
     local destination=compact~="" and navigationResult(w,compact)
     -- An instruction to undo must not find descriptions such as "无法撤销".
     if destination==undoLink then return unfiltered and {undoLink} or {} end
+    if w and w.v2 and compact~="" then
+        if named(compact,"字体大小") then order={["GUI-Dragonflight.guiFontScale"]=1} end
+        for id,title in pairs(self.homeTitles) do
+            if named(compact,title) then order={[id]=1} break end
+        end
+    end
     local prefix=string.find(phrase,"^[%a%d_%-]+%.$")
     local priority
     if order and order["Nameplates.castbar"] and DFUI.Plates.active then
@@ -1325,11 +1377,16 @@ function S:Find(query)
     if unfiltered then
         destination=destination or skillResult(compact) or appearanceResult(w,compact)
         if destination then table.insert(found,1,destination) end
+        local native=w and w.v2 and named(compact,"按键绑定")
+        local quick=w and w.v2 and named(compact,"快捷绑定")
         for i=table.getn(interactions),1,-1 do
             local r=interactions[i]
-            if r.title==compact or r.localized==compact or string.find(r.keywords," "..compact.." ",1,true) then
+            if named(compact,r.title) or r.commandTitle and named(compact,r.commandTitle)
+                or native and (r.action=="native" or r.action=="binding")
+                or string.find(r.keywords," "..compact.." ",1,true) then
                 r.topic="快捷操作"
-                table.insert(found,1,r)
+                local second=native and not quick and r.action=="binding"
+                table.insert(found,second and 2 or 1,r)
             end
         end
     end
@@ -1865,9 +1922,22 @@ end
 
 function S:Jump(r)
     if not r then return end
-    if r==setupLink then
+    local w=self.base and self.base.workspace
+    if w and w.v2 and w.searching and w.resultRows then
+        for i,entry in ipairs(self.results) do
+            if r==entry then w.resultIndex=i break end
+        end
+    end
+    if r==setupLink or r.step and r.action then
         self.edit:ClearFocus()
-        return DFUI.Presets:Open("welcome")
+        return DFUI.Presets:Open(r.step or "welcome")
+    elseif r.action=="reload" then
+        self.edit:ClearFocus()
+        return w:RequestReload()
+    elseif r.action=="directory" or r.action=="history" or r.action=="changed" then
+        return w:OpenListCommand(r.action)
+    elseif r.action and r.page then
+        return w:OpenFromResults(r.page)
     elseif r==undoLink then
         local w=self.base.workspace
         w:OpenFromResults("概览")

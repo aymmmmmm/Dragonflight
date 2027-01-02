@@ -507,7 +507,7 @@ DFUI:NewMod("SpellBook", 5, function()
 
     -- Either event may arrive first. A rank change and a stale saved set are
     -- never proof of a new skill. Only compare complete, in-session spell lists.
-    local session,added,learnAt,changeAt
+    local session,added,learnAt
     local function watchLearning(set,confirmed)
         if not DFUI.Motion or not DFUI.Motion.enabled then
             session,added,learnAt=set,nil,nil
@@ -517,18 +517,36 @@ DFUI:NewMod("SpellBook", 5, function()
         if confirmed then learnAt=now end
         if set and next(set) and set~=session then
             if session and next(session) then
-                added={}
-                for i,name in ipairs(lastNames) do
-                    if not session[name] then added[name]=lastSlots[i] end
+                -- Several snapshots can precede one confirmation. Keep each
+                -- addition's original deadline, but resolve slots afresh.
+                local pending,byName={},{}
+                for _,entry in ipairs(added or {}) do
+                    if set[entry.name] and now-entry.at<=1 then
+                        entry.slot=nil
+                        table.insert(pending,entry)
+                        byName[entry.name]=entry
+                    end
                 end
-                changeAt=now
+                for i,name in ipairs(lastNames) do
+                    local entry=byName[name]
+                    if not entry and not session[name] then
+                        entry={name=name,at=now}
+                        table.insert(pending,entry)
+                        byName[name]=entry
+                    end
+                    if entry and not entry.slot then entry.slot=lastSlots[i] end
+                end
+                added=pending
             end
             session=set
         end
-        if not added or not learnAt or now-learnAt>1 or now-changeAt>1 then return end
-        for name,slot in pairs(added) do
-            if GetSpellName(slot,BOOKTYPE_SPELL)==name then
-                DFUI.Motion.learned("skill",name,GetSpellTexture(slot,BOOKTYPE_SPELL))
+        if not added or not learnAt or now-learnAt>1 or not set or not next(set) then return end
+        -- An expired snapshot must not consume a new confirmation that arrived first.
+        if added[1] and now-added[table.getn(added)].at>1 then added=nil return end
+        for _,entry in ipairs(added) do
+            local slot=entry.slot
+            if slot and now-entry.at<=1 and GetSpellName(slot,BOOKTYPE_SPELL)==entry.name then
+                DFUI.Motion.learned("skill",entry.name,GetSpellTexture(slot,BOOKTYPE_SPELL))
             end
         end
         added,learnAt=nil,nil

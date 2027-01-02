@@ -278,8 +278,8 @@ DFUI:NewMod("Gui-prof", 4, function()
         return b
     end
 
-    local function label(role)
-        local fs = T.CreateText(panel, role, "", "LEFT")
+    local function label(role, owner)
+        local fs = T.CreateText(owner or panel, role, "", "LEFT")
         fs:SetJustifyH("LEFT")
         return fs
     end
@@ -352,7 +352,25 @@ DFUI:NewMod("Gui-prof", 4, function()
         table.sort(names, function(a, b) return string.lower(a) < string.lower(b) end)
         table.insert(names, 1, "Default")
         local count, right = table.getn(names), width-10
-        local y = section(p.account, p.accountRule, L("账号档案").."   "..count.." / 10", 10, width)
+        local top = 10
+        if W.v2 then
+            local K = DFUI.Presets
+            local state, env = K:State(), K:Environment()
+            local layout = state.hudLayout or state.selection and state.selection.layout
+            local name = layout=="classic" and K.L("经典旧世") or layout=="expedition" and K.L("巨龙时代") or K:Text(layout)
+            p.banner:SetWidth(width-24)
+            p.banner:SetHeight(80)
+            place(p.banner, 17, 0)
+            skin.LayoutArt(p.banner, layout, 312, 76)
+            text(p.profileName, current, 38, 24, width-342, typeface.section, typeface.gold)
+            text(p.layoutName, K.L("当前布局").."   "..name, 38, 52, width-342, typeface.body)
+            text(p.environment, string.format(K.L("界面缩放 %.2f   /   设置字号 %.1f"),env.uiScale,env.fonts),
+                26, 104, width-382, typeface.dense, typeface.hint)
+            local edge = alignRight(p.library, right, 88)
+            alignRight(p.compat, edge, 88)
+            top = 130
+        end
+        local y = section(p.account, p.accountRule, L("账号档案").."   "..count.." / 10", top, width)
         alignRight(p.newProfileBtn, right, y-38)
         if p.editBox and p.editBox:IsShown() then
             place(p.editBox, 26, y+4)
@@ -395,6 +413,7 @@ DFUI:NewMod("Gui-prof", 4, function()
         y = section(p.recovery, p.recoveryRule, L("恢复配置"), y+52, width)
         alignRight(p.migrate, right, y-38)
         text(p.resetLabel, L("当前档案").."  ·  "..current, 26, y+20, right-210, typeface.body)
+        if W.v2 then alignRight(p.restore, right, y+4) y=y+40 end
         alignRight(p.resetBtn, right, y+4)
         y = y+40
         local backup = DFUI_CUR_PROFILE.__profileBackup
@@ -476,6 +495,21 @@ DFUI:NewMod("Gui-prof", 4, function()
 
     function Setup:BuildControls()
         p.account, p.share, p.recovery = label("groupTitle"), label("groupTitle"), label("groupTitle")
+        p.banner = CreateFrame("Frame", nil, panel)
+        skin.Inset(p.banner,.08)
+        p.banner:Hide()
+        p.profileName, p.layoutName, p.environment = label("groupTitle", p.banner), label("body", p.banner), label("note")
+        local function preset(title, step)
+            local b=button(DFUI.Presets.L(title), actionWidth, function()
+                cancelAction()
+                DFUI.Presets:Open(step)
+            end)
+            b:Hide()
+            return b
+        end
+        p.library=preset("我的预设","library")
+        p.compat=preset("兼容检查","compat")
+        p.restore=preset("恢复配置","restore")
         p.accountRule = skin.Divider(panel, 8, 0)
         p.shareRule = skin.Divider(panel, 8, 0)
         p.recoveryRule = skin.Divider(panel, 8, 0)

@@ -417,12 +417,19 @@ local function motionScenes()
         elseif i==26 or i==27 then
             local recipe=i==26
             local notice=M.learnPanel(p,recipe)
-            if not recipe then notice:SetScale(.75) end
-            at(notice,p,0,recipe and 152 or 178/.75)
-            M.learnIcon(notice,recipe,icons..(recipe and DFUI.SkillLineIcons.Cooking or "Spell_Frost_FrostBolt02"))
-            M.noticeText(notice.nameLine,recipe and text("丛林大杂烩","Jungle Stew") or text("寒冰箭","Frostbolt"),recipe and 182 or 191)
-            effect(p,notice,recipe and paint.recipe or paint.skill,0,recipe and 5.55 or 4)
-            p.update=function(t) if recipe and t>=5.55 then notice:SetAlpha(0) end end
+            if recipe then
+                at(notice,p,0,152)
+                M.learnIcon(notice,true,icons..DFUI.SkillLineIcons.Cooking)
+                M.noticeText(notice.nameLine,text("丛林大杂烩","Jungle Stew"),182)
+                effect(p,notice,paint.recipe,0,5.55)
+                p.update=function(t) if t>=5.55 then notice:SetAlpha(0) end end
+            else
+                at(notice,p,0,155)
+                effect(p,notice,paint.skill,0,11,{
+                    {name=text("寒冰箭","Frostbolt"),icon=icons.."Spell_Frost_FrostBolt02"},
+                    {name=text("火球术","Fireball"),icon=icons.."Spell_Fire_FlameBolt"},
+                })
+            end
         elseif i==28 then
             local corner=host(p,150,155,0,151)
             effect(p,corner,paint.corner,.35,2.3)
@@ -460,7 +467,7 @@ local function motionScenes()
         {build,text("光环到期","Aura expiry"),text("剩余 5 秒开始呼吸，最后 3 秒边缘流光","Pulses at 5 seconds, glowing border at 3 seconds"),5},
         {build,text("专业进度条","Profession rank"),text("珠宝、炼金、附魔，用两秒播放完整序列","Jewelcrafting, alchemy and enchanting in two seconds"),3},
         {build,text("新学配方","New recipe"),text("配方横幅与图标扫光","Recipe banner and icon sweep"),6},
-        {build,text("新学技能","New skill"),text("新学技能的侧栏提示","Side notification for a new skill"),4},
+        {build,text("新学技能","New skill"),text("连续学习的技能依次显示","New skills appear one at a time"),11},
         {build,text("法术书翻页","Book corner"),text("悬停时卷起，移开时复原","Hover to curl the corner, leave to reverse"),3},
         {build,text("小地图信号","Minimap ping"),text("两次队友信号，各播放 21 帧","Two party pings, 21 frames each"),3}
     }

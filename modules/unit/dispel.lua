@@ -104,6 +104,7 @@ local function instance(rule)
     if named(D.zone,rule.zone) then return true end
     return rule.id==26180 and (D.zone=="安其拉神殿" or D.zone=="安其拉神廟" or D.zone=="Temple of Ahn'Qiraj")
 end
+D.levels={first=1,second=2,third=3}
 local function policy(a)
     local blocked,first
     for _,rule in ipairs(D.encounters) do
@@ -114,13 +115,17 @@ local function policy(a)
             blocked=true
         end
     end
-    if a.id and D.priority[a.id] or not a.id and (a.name==L("冰霜新星") or a.name=="Frost Nova") then first=true end
+    if a.id and D.priority[a.id] or not a.id and (a.name==L("冰霜新星") or a.name=="Frost Nova") then first=1 end
     local db=custom()
     if db then
         for boss,rules in pairs(db) do
             if type(rules)=="table" and (D.engaged[boss] or a.caster==boss) then
-                local mode=rules[a.id] or rules[a.name]
-                if mode=="block" then blocked=true elseif mode=="first" then first=true end
+                -- Never let a more specific priority mask a name-based protection.
+                local id,name=rules[a.id],rules[a.name]
+                if id=="block" or name=="block" then return true end
+                local x,y=D.levels[id],D.levels[name]
+                if x and (not first or x<first) then first=x end
+                if y and (not first or y<first) then first=y end
             end
         end
     end
@@ -198,36 +203,49 @@ local function range(u,ability)
     if status=="far" then return "超出距离" end
     return nil,status~="near"
 end
-local function choose(u,list,index)
-    local locks,urgent={},{}
+local function choose(u,list,index,previous)
+    local locks,urgent
     for _,a in ipairs(list) do
         local block,priority=policy(a)
-        if block then locks[a.kind]=a end
-        if priority then urgent[a]=true end
+        if block then
+            locks=locks or {}
+            locks[a.kind]=a
+        end
+        if priority then
+            urgent=urgent or {}
+            urgent[a]=priority
+        end
     end
-    local chosen,weight
+    local aura,spell,weight
     for _,a in ipairs(list) do
         local ability=D.cures[a.kind]
         local protected
-        if ability then
+        if ability and locks then
             for k in pairs(ability.schools) do
                 if locks[k] then protected=locks[k] break end
             end
         end
-        local w=not ability and 5 or protected and 4 or urgent[a] and 1 or 2
+        -- Ranks 1..3 precede normal, out of range, protected and unsupported.
+        local w=not ability and 7 or protected and 6 or urgent and urgent[a] or 4
         if not weight or w<weight then
-            weight=w
-            chosen={unit=u,index=index,all=list,ability=ability,aura=protected or a,
-                priority=w==1,reason=w==5 and "无法驱散" or w==4 and "禁止驱散" or nil}
+            weight,spell,aura=w,ability,protected or a
         end
     end
-    if chosen then
-        if not chosen.reason then chosen.reason,chosen.unknown=range(u,chosen.ability) end
-        chosen.hp=(UnitHealth(u) or 0)/math.max(1,UnitHealthMax(u) or 0)
-        if D.mode=="raid" then local _,_,group=GetRaidRosterInfo(index) chosen.group=group end
-        chosen.weight=chosen.reason=="超出距离" and 3 or weight
-        return chosen
+    if not aura then return end
+    local reason=weight==7 and "无法驱散" or weight==6 and "禁止驱散" or nil
+    local unknown,group
+    if not reason then reason,unknown=range(u,spell) end
+    local hp=(UnitHealth(u) or 0)/math.max(1,UnitHealthMax(u) or 0)
+    if D.mode=="raid" then local _,_,g=GetRaidRosterInfo(index) group=g end
+    local rank=reason=="超出距离" and 5 or weight
+    -- A pressed button can retain its row across many updates. Never edit it.
+    if previous and previous.aura==aura and previous.ability==spell and previous.priority==(weight<=3)
+        and previous.reason==reason and previous.unknown==unknown and previous.hp==hp
+        and previous.group==group and previous.weight==rank then
+        return previous
     end
+    return {unit=u,index=index,all=list,ability=spell,aura=aura,priority=weight<=3,
+        reason=reason,unknown=unknown,hp=hp,group=group,weight=rank}
 end
 local function earlier(a,b)
     if a.weight~=b.weight then return a.weight<b.weight end
@@ -245,25 +263,29 @@ local function permitted()
     if D.class=="WARLOCK" and not alive("pet") then return end
     return true
 end
-local function entry(unit,index,force,old)
+local function entry(unit,index,force,old,previous)
     if not ally(unit) then return end
     local name,guid=UnitName(unit),U:Guid(unit)
     if not name or name=="" or name==UNKNOWNOBJECT then return end
-    local list
-    if not force and old and old.name==name and old.guid==guid then list=old.list else list=read(unit) end
+    local c=not force and old and old.name==name and old.guid==guid and old
+    local list=c and c.list or read(unit)
     if not UnitExists(unit) or UnitName(unit)~=name or U:Guid(unit)~=guid then return end
-    local c={name=name,guid=guid,list=list}
+    if not c then c={name=name,guid=guid,list=list} end
     if list[1] then
-        local row=choose(unit,list,index)
+        if previous and (previous.all~=list or previous.serial~=D.serial or previous.index~=index
+            or previous.name~=name or previous.guid~=guid) then previous=nil end
+        local row=choose(unit,list,index,previous)
         if row then
-            row.guid,row.name,row.serial=guid,name,D.serial
+            if row~=previous then row.guid,row.name,row.serial=guid,name,D.serial end
             return c,row
         end
     end
     return c
 end
+-- Publish both indexes together. Keep only empty scratch maps between events.
+local spareCache,spareByUnit={},{}
 function D:Rebuild(force,dirty)
-    local rows,cache,byUnit={},{},{}
+    local rows,cache,byUnit={},spareCache,spareByUnit
     local nowMode=mode()
     if nowMode~=self.mode then self.page=1 self.serial=self.serial+1 force=true end
     self.mode=nowMode
@@ -271,7 +293,8 @@ function D:Rebuild(force,dirty)
         if force or dirty or not self.engaged or not self.zone then encounter() end
         local function add(unit,index)
             local changed=force or dirty and (unit==dirty or UnitIsUnit(unit,dirty))
-            local c,row=entry(unit,index,changed,D.cache[unit])
+            local previous=D.mode=="raid" and D.byUnit and D.byUnit[unit]
+            local c,row=entry(unit,index,changed,D.cache[unit],previous)
             cache[unit]=c
             if row then table.insert(rows,row) byUnit[unit]=row end
         end
@@ -285,7 +308,10 @@ function D:Rebuild(force,dirty)
         end
     end
     table.sort(rows,earlier)
+    spareCache,spareByUnit=self.cache,self.byUnit or {}
     self.cache,self.rows,self.byUnit=cache,rows,byUnit
+    for unit in pairs(spareCache) do spareCache[unit]=nil end
+    for unit in pairs(spareByUnit) do spareByUnit[unit]=nil end
     self.first=rows[1] and not rows[1].reason and rows[1] or nil
     self:Paint()
 end
@@ -295,6 +321,7 @@ function D:Refresh(force,dirty)
     local ok,err=pcall(self.Rebuild,self,force,dirty)
     self.busy=nil
     if not ok then
+        spareCache,spareByUnit={},{}
         self.first=nil
         self.rows,self.byUnit,self.cache={},{},{}
         pcall(self.Paint,self)
@@ -391,30 +418,59 @@ local function clear()
     D.engaged={}
     D.page=1
 end
+-- Commit a moved rule in one refresh. Invalidate any held button first.
+function D:WriteRule(old,new)
+    if type(DFUI_CharacterDB)~="table" then _G.DFUI_CharacterDB={} end
+    if type(DFUI_CharacterDB.dispelRules)~="table" then DFUI_CharacterDB.dispelRules={} end
+    local db=DFUI_CharacterDB.dispelRules
+    if old then
+        local z=db[old.zone]
+        local r=type(z)=="table" and z[old.boss]
+        if type(r)=="table" then
+            r[old.key]=nil
+            if not next(r) then z[old.boss]=nil end
+            if not next(z) then db[old.zone]=nil end
+        end
+    end
+    if new then
+        if type(db[new.zone])~="table" then db[new.zone]={} end
+        local z=db[new.zone]
+        if type(z[new.boss])~="table" then z[new.boss]={} end
+        z[new.boss][new.key]=new.mode
+    end
+    self.serial=self.serial+1
+    self:Refresh(true)
+end
+-- The running 1.12 client may still index only the files present at startup.
+-- A missing editor must never turn a management command into a cast.
+local function managerReady()
+    if D.CreateManagerEntry and D.ToggleManager then return true end
+    message(L("驱散管理面板未加载，请完全退出游戏后重新启动。"))
+end
 local function configure(msg)
     if not DFUI_CharacterDB then _G.DFUI_CharacterDB={} end
     if not msg or msg=="" then D:CastNext() return end
+    if msg=="ui" then
+        if managerReady() then D:ToggleManager() end
+        return
+    end
     if msg=="reset" then
-        if DFUI_CharacterDB then DFUI_CharacterDB.dispelPos=nil end
+        D:ResetQueuePosition()
         D.page=1 D:Refresh(true)
         return
     end
     local _,_,op,key=string.find(msg,"^(%a+)%s+(.+)$")
     local boss=UnitExists("target") and not UnitIsPlayer("target") and UnitCanAttack("player","target") and UnitName("target")
-    if (op=="first" or op=="block" or op=="clear") and boss and zone()~="" and type(DFUI_CharacterDB)=="table" then
+    if (D.levels[op] or op=="block" or op=="clear") and boss and zone()~="" and type(DFUI_CharacterDB)=="table" then
         key=tonumber(key) or key
-        local db=DFUI_CharacterDB
-        if type(db.dispelRules)~="table" then db.dispelRules={} end
-        local rules=db.dispelRules
-        local z=zone()
-        if type(rules[z])~="table" then rules[z]={} end
-        if type(rules[z][boss])~="table" then rules[z][boss]={} end
-        if op=="clear" then rules[z][boss][key]=nil else rules[z][boss][key]=op end
-        message(z.." / "..boss.." / "..key.."  "..(op=="clear" and "–" or L(op=="first" and "优先驱散" or "禁止驱散")))
-        D:Refresh(true)
+        local r={zone=zone(),boss=boss,key=key,mode=op}
+        D:WriteRule(op=="clear" and r,op~="clear" and r)
+        if D.manager and D.manager:IsShown() then D.manager:ReloadRules() end
+        message(r.zone.." / "..boss.." / "..key.."  "..(op=="clear" and "–" or
+            D.levels[op] and L("优先驱散").." "..D.levels[op] or L("禁止驱散")))
         return
     end
-    message("/dfdispel   •   reset   •   first / block / clear <NPC → ID>")
+    message("/dfdispel   •   ui   •   reset   •   first / second / third / block / clear <NPC → ID>")
 end
 local function onEvent()
     local e,u=event,arg1
@@ -486,5 +542,7 @@ DFUI:NewMod("Dispel",2,function()
             end
         end)
         D:Refresh(true)
+        if managerReady() then D:CreateManagerEntry() end
+        D:BindHUD()
     end)
 end)

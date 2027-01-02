@@ -210,10 +210,81 @@ local function installQuestLinks()
         return original(link,text,button,unpack(arg))
     end
 end
+local persistent={SAY=true,YELL=true,WHISPER=true,GUILD=true,OFFICER=true,PARTY=true,RAID=true,RAID_WARNING=true,CHANNEL=true}
+
+-- ChatEdit_SendText resolves /r, /w and numbered channels before returning.
+-- Pin the resolved destination before OnEnterPressed closes the input, even
+-- if a later addon has cleared ChatTypeInfo's sticky flag. Never resend text.
+local function channelMemory(edit)
+    local enabled,kind,recipient,channel,name,instance
+    local original={}
+    local function clear()
+        kind,recipient,channel,name,instance=nil,nil,nil,nil,nil
+    end
+    N:After(_G,"ChatEdit_SendText",function(box,history)
+        if not enabled or box~=edit or history~=1 or not string.find(box:GetText(),"%S") then return end
+        local mode=box.chatType
+        if not persistent[mode] then return end
+        clear()
+        if mode=="WHISPER" then
+            recipient=box.tellTarget
+        elseif mode=="CHANNEL" then
+            channel,name,instance=GetChannelName(box.channelTarget)
+        end
+        kind=mode
+        box.stickyType=mode
+    end)
+    -- Escape cancels a draft, including an unsent change of recipient.
+    N:After(_G,"ChatEdit_OnEscapePressed",function(box)
+        if not enabled or box~=edit or box.chatType~=kind then return end
+        if recipient then box.tellTarget=recipient end
+        if channel then box.channelTarget=channel end
+    end)
+    -- Check membership only when opening the input. Never redirect a draft
+    -- to public chat if the player leaves a group while typing.
+    N:Before(_G,"ChatEdit_OnShow",function()
+        if not enabled or this~=edit or edit.chatType~=edit.stickyType then return end
+        local mode=edit.chatType
+        local lost
+        if mode=="PARTY" then lost=GetNumPartyMembers()==0
+        elseif mode=="RAID" or mode=="RAID_WARNING" then lost=GetNumRaidMembers()==0
+        elseif mode=="GUILD" or mode=="OFFICER" then lost=not IsInGuild()
+        elseif mode=="CHANNEL" then
+            local id,current,zone=GetChannelName(edit.channelTarget)
+            -- A vacated number can now belong to a different channel.
+            if kind==mode and edit.channelTarget==channel and name and current~=name then
+                id,current,zone=GetChannelName(name)
+            end
+            lost=not id or id<=0 or not current
+            if kind==mode and edit.channelTarget==channel then
+                lost=lost or current~=name or zone~=instance
+                if not lost then channel=id end
+            end
+            if not lost then edit.channelTarget=id end
+        end
+        if lost then
+            clear()
+            edit.chatType,edit.stickyType="SAY","SAY"
+        end
+    end)
+    return function()
+        local on=N:Own(27) and DFUI.tempDB.Chat.enabled~=false and DFUI.tempDB.Chat.rememberChannel
+        if not on and not enabled then return end
+        for key in pairs(persistent) do
+            local info=ChatTypeInfo[key]
+            if info then
+                if not enabled then original[key]=info.sticky end
+                if on then info.sticky=1 else info.sticky=original[key] end
+            end
+        end
+        enabled=on
+        if not enabled then clear() end
+    end
+end
 function C:Setup(originals,filters)
     if not self.ready then installQuestLinks() end
     local edit=ChatFrameEditBox
-    local old={fonts={},buttons={},sticky={}}
+    local old={fonts={},buttons={}}
     old.alt=true
     if edit.GetAltArrowKeyMode then old.alt=edit:GetAltArrowKeyMode() end
     local function shortcuts()
@@ -233,13 +304,6 @@ function C:Setup(originals,filters)
                     f:EnableMouseWheel(old.buttons[f].enabled or false)
                 end
                 old.buttons[f]=nil
-            end
-        end
-        for _,key in ipairs({"WHISPER","OFFICER","RAID_WARNING","CHANNEL"}) do
-            local info=ChatTypeInfo[key]
-            if info then
-                if enabled and not old.changed then old.sticky[key]=info.sticky end
-                if enabled then info.sticky=1 else info.sticky=old.sticky[key] end
             end
         end
         if enabled then edit:SetAltArrowKeyMode(false) else edit:SetAltArrowKeyMode(old.alt) end
@@ -284,7 +348,8 @@ function C:Setup(originals,filters)
         end
     end
     DFUI.env.HookScript(edit,"OnShow",input)
-    DFUI:NewCallbacks("Chat",{centerInput=input,shortcuts=shortcuts,outline=applyFonts,largeChat=applyFonts,history=function()
+    DFUI:NewCallbacks("Chat",{centerInput=input,shortcuts=shortcuts,rememberChannel=channelMemory(edit),
+        outline=applyFonts,largeChat=applyFonts,history=function()
         if not N:On(47) or type(DFUI_ChatHistory)~="table" then DFUI_ChatHistory={} end
     end})
     self.ready=true

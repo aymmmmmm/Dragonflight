@@ -47,9 +47,9 @@ local scenes={
     ["玩家"]={"Unit",1},["目标"]={"Unit",2},["宠物"]={"Unit",3},["队伍"]={"Unit",4},
     ["独立增益栏"]={"Unit",5},["目标的目标"]={"Unit",6},["焦点"]={"Unit",7},
     ["玩家光环"]={"Unit",1},["目标光环"]={"Unit",2},["小队光环"]={"Unit",4},["宠物光环"]={"Unit",3},
-    ["布局"]={"Raid",3},["状态"]={"Raid",3},["光环"]={"Raid",3},["交互"]={"Raid",3},
+    ["布局"]={"Raid",3},["状态"]={"Raid",3},["光环"]={"Raid",3},["交互"]={"Unit",13},
     ["小型框体共用"]={"Unit",3},["护盾"]={"Unit",8},["共用配色"]={"Unit",11},
-    ["治疗预读"]={"Unit",12},["团队"]={"Raid",3},["团队工具"]={"Raid",3},["施法条"]={"Cast",1},
+    ["治疗预读"]={"Unit",12},["团队"]={"Raid",2},["团队工具"]={"Raid",3},["施法条"]={"Cast",1},
     ["姓名板"]={"Plate",1},["完整姓名板"]={"Plate",1},["动作条"]={"Bars",1},
     ["战斗提示"]={"Bars",1},
     ["背包"]={"Bags",1},["小地图"]={"Map",1},["聊天"]={"Chat",1},
@@ -548,6 +548,7 @@ function W:Tab(index)
     self:Open(tabs[index] or "概览")
 end
 function W:Closing()
+    self.pageReturn=nil
     if self.v2 then
         if not self.searching and not self.sheet then self:Remember() end
         self:LeaveReview()
@@ -599,7 +600,9 @@ function W:Header(obj)
         self.objectTitle:Show()
     end
     x=self.compact and x+190 or self.room-506
-    if table.getn(obj.groups)>1 and not obj.extension and not (self.v2 and obj.name=="完整姓名板") then
+    if table.getn(obj.groups)>1 and not obj.extension and not (self.v2 and (obj.name=="完整姓名板" or self.basicPage)) then
+        local pickerY=self.v2 and 52 or 10
+        if self.v2 then x=0 end
         if not obj.picker then
             -- A page can contain several non-adjacent sections with the
             -- same title. Keep each destination selectable in order.
@@ -622,11 +625,11 @@ function W:Header(obj)
         if table.getn(obj.groups)>5 then
             obj.picker.searchGroups=true
             obj.picker:SetWidth(184)
-            at(self.prevGroup,self.body,x,10):Show()
-            at(self.nextGroup,self.body,x+226,10):Show()
+            at(self.prevGroup,self.body,x,pickerY):Show()
+            at(self.nextGroup,self.body,x+226,pickerY):Show()
             x=x+36
         end
-        self.groupPicker=at(obj.picker,self.body,x,10)
+        self.groupPicker=at(obj.picker,self.body,x,pickerY)
         choose(obj.picker,obj.groups[1].pick)
     end
     if not self.fps then
@@ -638,7 +641,8 @@ function W:Header(obj)
         self.fps:Show()
     else self.fps:Hide() end
     local scope=DFUI.L("档案").."   "..(DFUI_CUR_PROFILE[UnitName("player")] or "Default")
-    if obj.name=="迁移与恢复" then scope="当前档案 · 迁移预览"
+    if self.v2 and obj.name=="概览" then scope=""
+    elseif obj.name=="迁移与恢复" then scope="当前档案 · 迁移预览"
     elseif obj.name=="完整姓名板" then scope="当前角色  ·  完整模式"
     elseif obj.name=="姓名板" then
         local mode=DFUI_Libs.libnameplate:Mode()
@@ -745,6 +749,9 @@ function W:SyncPartner(row)
         off=off or S:Prerequisite(choice)
     else b:RefreshChoice((S:Values(choice))) end
     if off then b:Disable() else b:Enable() end
+    if self.homeToolbar then
+        if off then b:Hide() else b:Show() end
+    end
     b:SetAlpha(off and .55 or 1)
 end
 function W:Partner(r,choice,spec)
@@ -785,7 +792,7 @@ function W:Partner(r,choice,spec)
     b:SetHeight(30)
     style(b)
     -- Keep the tick box from answering clicks meant for the choice beside it.
-    if row.input.SetHitRectInsets then row.input:SetHitRectInsets(row.homeCell and 0 or 38-controlColumn(self),0,0,0) end
+    if row.input.SetHitRectInsets then row.input:SetHitRectInsets((row.homeCell or self.homeToolbar) and 0 or 38-controlColumn(self),0,0,0) end
     b:Show()
     self:SyncPartner(row)
 end
@@ -1064,7 +1071,7 @@ end
 local function localControl(row,r)
     local entry=S.elements and S.elements.controls[r.id]
     local data=entry and entry.widget==r.widget and entry.data
-    if not data and r.pendingKind and W.current.name=="概览" and W.starterKeys and W.starterKeys[r.id] then
+    if not data and r.pendingKind and W.current.name=="概览" and W.inlineKeys and W.inlineKeys[r.id] then
         data=S.elements.metadata[r.id]
     end
     local kind,spec
@@ -1279,6 +1286,7 @@ function W:Row(r,y,combo,cell)
     local nativeStatus=r.extension and r.lock and not self.searching
     local unavailable=self.v2 and r.tab==6 and not SUPERWOW_VERSION and self.current.name=="SuperWoW" and not self.searching
     local home=self.v2 and self.current.name=="概览" and not self.searching
+    if home and S.homeTitles[r.id] then row.label:SetText(DFUI.Presets.L(S.homeTitles[r.id])) end
     local mode=self.v2 and (home and S.hintModes[r.id] or
         ((self.failed and self.failed[r.id] or r.id=="Bars.showGryphoon" and DFUI.Presets:State().plainBar) and "effective"))
     local danger=mode=="warning"
@@ -1304,10 +1312,8 @@ function W:Row(r,y,combo,cell)
     if self.v2 and full and P.active.repaired[r.field] then
         hint=DFUI.L("存档值无效，应用改动后修复")..(hint~="" and " · "..hint or "")
     end
-    if self.v2 and self.searching and self.routes[r.id] then
-        local g=self.routes[r.id]
-        hint=DFUI.L(g.object.name).." / "..DFUI.L(g.name)..(hint~="" and "  ·  "..hint or "")
-    end
+    if home and self.inlineKeys[r.id] and not mode and not danger and not self.pending[r.id] and not conflict and not self:Prerequisite(r)
+        and not (self.failed and self.failed[r.id]) then hint="" end
     row.hint:SetTextColor(unpack(conflict or (danger or self.pending[r.id]) and DFUI.Typography.orange or muted))
     if full then row.label:SetText(row.fullLabel) else font(row.label,DFUI.Typography.style.body.size) end
     font(row.hint,12)
@@ -1434,7 +1440,7 @@ function W:Row(r,y,combo,cell)
                     -- Don't extend a 29-unit checkbox into either adjacent row.
                     local vertical=(29-h)/2
                     local right=math.min(183,width-x-104)
-                    w:SetHitRectInsets(-x+(self.v2 and 38 or 4),-right,vertical,vertical)
+                    w:SetHitRectInsets(self.v2 and self:CanLocate() and 0 or -x+(self.v2 and 38 or 4),-right,vertical,vertical)
                 end
             end
         end
@@ -1474,7 +1480,7 @@ function W:Row(r,y,combo,cell)
         end
         row.openMeter:ClearAllPoints()
         row.openMeter:SetPoint("RIGHT",row,"RIGHT",-92,shift)
-        if row.input and row.input.SetHitRectInsets then row.input:SetHitRectInsets(-x+(self.v2 and 38 or 4),-25,-2,-2) end
+        if row.input and row.input.SetHitRectInsets then row.input:SetHitRectInsets(self.v2 and self:CanLocate() and 0 or -x+(self.v2 and 38 or 4),-25,-2,-2) end
     end
     if combo then
         if row.star then row.star:Hide() end
@@ -1487,6 +1493,9 @@ function W:Row(r,y,combo,cell)
             row.action:Hide()
         end
         if self.v2 then self:Decorate(row,r,x,shift) row.star:Show() end
+    end
+    if self.v2 then
+        self:LocateButton(row,r,not combo and self:CanLocate(),inset,room,top,height,h)
     end
     -- Preserve touch targets and give rows with hints extra separation.
     local gap=self.v2 and not cell and not full and note==0 and 3 or 6
@@ -1563,6 +1572,7 @@ function W:Locate(r)
         sample.toggle:Hide()
         return self:Legacy(r.tab,r)
     end
+    if self.v2 and self:CanLocate() and not self.searching then self:RememberPage() end
     self.locating=true
     self:Open(g.object.name,r.id)
     if self.current==g.object and self.origin and self.rows[r.id] then
@@ -1675,14 +1685,17 @@ function W:Open(name,id,plan)
     self:UpdateTabs()
     self.body:Show()
     self.modal:Hide()
-    if self.origin then
+    if self.v2 and name=="概览" and not self.origin then self.pageReturn=nil end
+    if self.origin or self.v2 and self.pageReturn then
         if self.v2 then
             local directory=self.resultReturn and self.resultReturn.directory
-            self.back.text:SetText(DFUI.Presets.L(directory and "返回目录" or "返回结果"))
+            local caption=self.pageReturn and (self.pageReturn.name=="概览" and "返回首页" or "返回设置")
+                or directory and "返回目录" or "返回结果"
+            self.back.text:SetText(DFUI.Presets.L(caption))
             self:Font(self.back.text,13,76)
         end
         self.back:Show()
-    end
+    else self.back:Hide() end
     S:Dismiss() T.CloseDropDown() b:StopScroll()
     self:Clear()
     for _,child in pairs(b.scrollChildren) do child:Hide() end
@@ -1701,6 +1714,7 @@ function W:Open(name,id,plan)
     self.displayed=self.current
     -- Switches and extensions already expose their entire list in both views.
     local simple=self.v2 and DFUI_CUR_PROFILE.__simple and name~="模块开关" and name~="SuperWoW" and not obj.extension
+    if simple and id and self.routes[id] and self.routes[id].object==obj then self.expandedPage=name end
     self.basicPage=simple and not id and obj.groups[1] and not full and name~=self.expandedPage
     self:Header(obj)
     if self.v2 and self.PreparePlate then self.plateOverview=self:PreparePlate(name,id) end
@@ -1732,7 +1746,12 @@ function W:Open(name,id,plan)
         end
     end
     if self.v2 and name=="团队" and S.raidCard then
-        y=self:Line(y,"团队预设、光环追踪与框架管理","打开工具",function() W:Open("团队工具") end)
+        y=self:Line(y,"团队预设、光环追踪与框架管理","打开工具",function() W:FollowPage("团队工具") end)
+    end
+    if self.v2 and name=="姓名板" then
+        local detail=S:Conflict(S.entries["full.nameplates.width"])
+        if blocked then detail=detail or DFUI.L("需启用完整模式") end
+        if detail then y=self:Line(y,detail) end
     end
     if self.v2 and name=="姓名板" and not DFUI.tempDB.Nameplates.enabled then
         y=self:Entry(S.entries["Nameplates.enabled"],y)
@@ -1755,7 +1774,6 @@ function W:Open(name,id,plan)
     end
     -- A direct jump opens the same full list as the expand action. Keep
     -- the scroll anchor alive when a subsequent edit rebuilds that list.
-    if simple and id and self.routes[id] and self.routes[id].object==obj then self.expandedPage=name end
     local resetLabel,resetPage
     if simple and name~="姓名板" and obj.groups[1] then
         resetLabel=DFUI.gui.HomeLabel("本页恢复默认")

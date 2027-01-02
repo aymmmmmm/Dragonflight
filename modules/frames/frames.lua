@@ -72,6 +72,10 @@ DFUI:NewMod("Frames", 2, function()
             add(DFUI.lootFrame,"拾取窗口") add(DFUIRollAnchor,"投骰窗口")
             add(DFUITooltipAnchor,"鼠标提示")
             add(DFUI_TrackBtn,"小地图追踪")
+            if DFUI.Dispel then
+                add(DFUI.Dispel.entry,"驱散助手")
+                add(DFUI.Dispel.queue,"团队驱散条")
+            end
             local alerts=DFUI.SkillAlerts
             if alerts and alerts.shortcut and (includeHiddenWatch or alerts.shortcut:IsShown()) then
                 add(alerts.shortcut,alerts.L.shortcutName)
@@ -292,6 +296,10 @@ DFUI:NewMod("Frames", 2, function()
             end
             local editor=DFUI.Interaction and DFUI.Interaction.editor
             if editor and editor.collect and editor.ReplayLayout then editor:ReplayLayout() end
+            -- Replay first removes any shortcut scale from the previous profile.
+            if self.Dispel and self.Dispel.entry and not DFUI_FRAMEPOS.DFUIDispelButton then
+                self.Dispel:AnchorEntry()
+            end
         end
 
         -- 登录必须先恢复档案。编辑器缺失或注册失败也不能阻断头像和动作条落位。
@@ -647,6 +655,7 @@ local E=I.editor
 local scales={
     DFUIMicroMenuContainer={"Micro","microScale"}, MainMenuBarBackpackButton={"Bags","bagScale"},
     DFUILootFrame={"Loot","scale"},
+    DFUIDispelQueue={"Dispel","scale"},
     PlayerFrame={"Player","frameScale"}, TargetFrame={"Target","frameScale"},
     TargetofTargetFrame={"Mini","totFrameScale"}, PetFrame={"Mini","petFrameScale"},
     DFUI_MainBar={"Bars","mainBarScale"}, MultiBarBottomLeft={"Bars","multiBarOneScale"},
@@ -3434,7 +3443,7 @@ function E:Draw(a)
     point(b,x,y)
     if active and self.selected==a and a.f==PlayerFrame and self.grip:IsShown() then self:PlaceGrip(a) end
     -- 即使小地图已选中，信封也要能单独接收拖动。
-    b:SetFrameLevel((a.f==MiniMapMailFrame or a.id=="DFUISkillAlertButton") and 103 or active and 100 or 80)
+    b:SetFrameLevel((a.f==MiniMapMailFrame or a.id=="DFUISkillAlertButton" or a.id=="DFUIDispelButton") and 103 or active and 100 or 80)
     local selected=active or self.selected and related(a,self.selected)
     local warning=outside(a)>.01
     -- Keep the outline, but let the player see the actual icons and text
@@ -3547,6 +3556,11 @@ function E:Select(a)
     for _,b in ipairs(self.items) do self:Draw(b) end
     self:Filter() self:Refresh()
 end
+local function followMinimap(editor,a)
+    if not a or a.dirty or DFUI_FRAMEPOS[a.id] then return end
+    local x,y=a.x,a.y
+    if editor:Read(a) and (a.x~=x or a.y~=y) then editor:Draw(a) end
+end
 function E:Refresh()
     if self.rangePreview then self.rangePreview.cancelRange() end
     self:PreviewLayout()
@@ -3556,11 +3570,10 @@ function E:Refresh()
         local x,y=mail.x,mail.y
         if self:Read(mail) and (mail.x~=x or mail.y~=y) then self:Draw(mail) end
     end
-    -- The default watch follows the minimap until the watch itself is moved.
-    local watch=self.byId and self.byId.DFUISkillAlertButton
-    if watch and not watch.dirty and not DFUI_FRAMEPOS[watch.id] then
-        local x,y=watch.x,watch.y
-        if self:Read(watch) and (watch.x~=x or watch.y~=y) then self:Draw(watch) end
+    -- Unmoved shortcuts follow the minimap during preview.
+    if self.byId then
+        followMinimap(self,self.byId.DFUISkillAlertButton)
+        followMinimap(self,self.byId.DFUIDispelButton)
     end
     self:OutlineParty()
     local a=self.selected
@@ -3834,6 +3847,15 @@ function E:Add(f,label,meter)
         a.category=5
         a.common=true
         a.alias=" 技能提醒 怀表 冷却 小地图 快捷按钮 冷卻 懷錶 cooldown watch "..DFUI.SkillAlerts.L.manager
+    elseif name=="DFUIDispelButton" then
+        a.category=5
+        a.common=true
+        a.alias=" 驱散 驅散 小地图 快捷按钮 dispel "..DFUI.L(label)
+    elseif name=="DFUIDispelQueue" then
+        a.category=4
+        a.common=true
+        a.alias=" 驱散助手 团队 驅散 團隊 raid dispel queue "..DFUI.L(label).." "..DFUI.L("驱散助手")
+        if not pos then a.pin="TOPLEFT" end
     end
     if f==MiniMapMailFrame then a.alias=DFUI.L(label).." 新邮件 邮箱 信封 mail Mail" end
     if f==DFUIRollAnchor then
@@ -4002,6 +4024,7 @@ function E:Start()
     self:Raid(0)
     self.items={}
     if DFUITooltipAnchor then DFUITooltipAnchor:PrepareHUD() end
+    if DFUI.Dispel and DFUI.Dispel.EditQueue then DFUI.Dispel:EditQueue(true) end
     local frames,labels=self:PanelFrames()
     for _,f in ipairs(frames) do
         if labels[f] and (f~=DFUIRaidFrame or DFUI.ShowRaidPreview) then
@@ -4559,6 +4582,7 @@ function E:Finish(saved)
     end
     if self.selected and self.selected.f==DFUIFocusFrame and DFUI.HideFocusPreview then DFUI.HideFocusPreview() end
     if DFUI.HideRollPreview then DFUI.HideRollPreview() end
+    if DFUI.Dispel and DFUI.Dispel.EditQueue then DFUI.Dispel:EditQueue(false) end
     self:FinishEditPanels()
     if DFUI.PositionWear then DFUI.PositionWear(true) end
     DFUI.hudParts:Finish()

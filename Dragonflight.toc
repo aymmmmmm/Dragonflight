@@ -190,6 +190,7 @@ modules\unit\raid.lua
 data\dispel.lua
 modules\unit\dispel.lua
 modules\unit\dispelhud.lua
+modules\unit\dispelmanager.lua
 modules\unit\healpredict.lua
 modules\unit\shield.lua
 modules\unit\focus.lua

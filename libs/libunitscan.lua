@@ -6,6 +6,20 @@ local nextSweep=0
 -- 只在本次重建中借用同名记录。旧名单不参与颜色、重名或 NPC 判断。
 local previousPlayers={}
 
+-- Use the array part for fixed-size records. Each observation still owns
+-- its data, and a WHO update must never renew the lifetime of a unit fact.
+-- Chat and nameplates read the existing named fields through shared views.
+local TIME,CLASS=1,2
+local LEVEL,PLAYER,ELITE,GUILD=2,3,4,5
+local function fields(columns)
+    return {__index=function(record,key)
+        local slot=columns[key]
+        if slot then return rawget(record,slot) end
+    end}
+end
+local playerFields=fields({time=TIME,class=CLASS})
+local factFields=fields({time=TIME,level=LEVEL,player=PLAYER,elite=ELITE,guild=GUILD})
+
 -- Partial extensions can report a unit with no usable identity. Never
 -- put different units under the same empty or null GUID.
 function U.GuidValue(id)
@@ -73,10 +87,10 @@ end
 local function expire(self,now)
     nextSweep=now+60
     for key,info in pairs(self.facts) do
-        if now-info.time>=600 then self.facts[key]=nil end
+        if now-info[TIME]>=600 then self.facts[key]=nil end
     end
     for key,info in pairs(self.players) do
-        if now-info.time>=600 then self.players[key]=nil end
+        if now-info[TIME]>=600 then self.players[key]=nil end
     end
     -- A timestamp is an NPC-only observation. Keep two extra sweep periods
     -- for delayed player observations. Confirmed collisions last this zone,
@@ -89,14 +103,18 @@ end
 
 function U:Remember(name,class)
     if not name or not class then return end
-    local token=(DFUI_Libs.class or {})[class] or class
+    local token=DFUI_Libs.class and DFUI_Libs.class[class] or class
     if not DFUI:GetClassColor(token) then return end
     local now=GetTime()
     if now>=nextSweep then expire(self,now) end
     local old=self.players[name]
-    if self.npcs[name] or (old and old.class~=token) then self.npcs[name]=true end
-    local record=old or previousPlayers[name] or {}
-    record.class,record.time=token,now
+    if self.npcs[name] or (old and old[CLASS]~=token) then self.npcs[name]=true end
+    local record=old or previousPlayers[name]
+    if record then
+        record[TIME],record[CLASS]=now,token
+    else
+        record=setmetatable({now,token},playerFields)
+    end
     self.players[name]=record
 end
 
@@ -112,9 +130,12 @@ function U:Observe(unit)
         local kind=UnitClassification and UnitClassification(unit)
         if kind=="worldboss" then kind="boss" end
         local guild=player and GetGuildInfo and GetGuildInfo(unit)
-        local fact=self.facts[name] or {}
-        fact.level,fact.player,fact.elite,fact.guild,fact.time=level,not not player,kind,guild,now
-        self.facts[name]=fact
+        local fact=self.facts[name]
+        if fact then
+            fact[TIME],fact[LEVEL],fact[PLAYER],fact[ELITE],fact[GUILD]=now,level,not not player,kind,guild
+        else
+            self.facts[name]=setmetatable({now,level,not not player,kind,guild},factFields)
+        end
     end
     if player then
         if self.npcs[name] then self.npcs[name]=true end
@@ -135,7 +156,7 @@ end
 function U:Color(name)
     if dirty then refresh() end
     local p=self.players[name]
-    if p and GetTime()-p.time<600 and self:Unique(name) then return DFUI:GetClassColor(p.class) end
+    if p and GetTime()-p[TIME]<600 and self:Unique(name) then return DFUI:GetClassColor(p[CLASS]) end
 end
 
 -- Store only friends seen online by this character. Never use this cache

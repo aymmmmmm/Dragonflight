@@ -183,7 +183,7 @@ end
 
 -- Only the newly paged art needs a compatibility path. Clear a rejected
 -- page explicitly, otherwise a recycled region may retain the last sprite.
-local paged={[20885]=true,[20886]=true,[20887]=true,[20888]=true,
+local paged={[12005]=true,[12017]=true,[20885]=true,[20886]=true,[20887]=true,[20888]=true,
     [235399]=true,[23552]=true,[27221]=true,[5518]=true,[609618]=true}
 function M.sprite(e,n,id,w,h,x,y,alpha,phase,part)
     local t=M.layer(e,n)
@@ -199,7 +199,8 @@ function M.sprite(e,n,id,w,h,x,y,alpha,phase,part)
             if not paged[id] then t:SetTexture(path)
             elseif not DFUI.TrySetTexture(t,path) then
                 t.pageMissing=true
-                if id==5518 or id==609618 then t:SetTexture(.055,.038,.02,.93)
+                if id==12005 or id==12017 then t:SetTexture(root.."397908-0-0.tga")
+                elseif id==5518 or id==609618 then t:SetTexture(.055,.038,.02,.93)
                 elseif id==23552 then t:SetTexture("Interface\\Cooldown\\star4")
                 else t:SetTexture(nil) end
             end
@@ -212,6 +213,12 @@ function M.sprite(e,n,id,w,h,x,y,alpha,phase,part)
         t:SetTexCoord((left+.5)/a[6],(left+a[1]-.5)/a[6],(top+.5)/a[7],(top+a[2]-.5)/a[7])
     end
     if t.pageMissing then
+        -- A warm reload can still see only the older level-up sheet.
+        if id==12005 or id==12017 then
+            if id==12005 then t:SetTexCoord(1/512,419/512,10/512,17/512)
+            else t:SetTexCoord(1/512,327/512,19/512,122/512) end
+            return M.place(t,w,h,x,y,alpha)
+        end
         if id==5518 then return M.place(t,216,60,42,0,alpha) end
         if id==609618 then return M.place(t,258,70,0,0,alpha) end
         if id==23552 then

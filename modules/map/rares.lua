@@ -1,7 +1,7 @@
 -- Rare sightings require a local unit, never a map pin or a party target.
 setfenv(1,DFUI:GetEnv())
 local U=DFUI_Libs.libunitscan
-local R={active={},last={},corpses={},spawns=DFUI_Libs.rareSpawns}
+local R={active={},last={},spawns=DFUI_Libs.rareSpawns}
 DFUI.Rares=R
 DFUI:NewDefaults("WorldMap",{
     rareEnabled={true},rareNormal={true},rareElite={true},rareSound={true},rareFlash={true},
@@ -84,19 +84,33 @@ function R:Selectable(r)
     if UnitExists("target") and UnitIsUnit("target",u) then return u,true end
     if r.guid then return u,false end
 end
+local function position(u)
+    local ok,x,y,z=pcall(UnitPosition,u)
+    if ok and type(x)=="number" and type(y)=="number" and type(z)=="number"
+        and (x~=0 or y~=0) and x-x==0 and y-y==0 and z-z==0 then return x,y,z end
+end
+local xpProvider,xpDistance
+local function distanceSquared(u)
+    if SUPERWOW_VERSION and UnitPosition then
+        local x,y,z=position("player")
+        local a,b,c=position(u)
+        if x and a then return (x-a)^2+(y-b)^2+(z-c)^2 end
+    end
+    -- 原版 UnitXP 返回经验值，不能当作码数。
+    if UnitXP and UnitXP~=xpProvider then
+        xpProvider=UnitXP
+        local ok,enabled=pcall(UnitXP,"nop","nop")
+        xpDistance=ok and enabled==true
+    end
+    if UnitXP and xpDistance then
+        local ok,d=pcall(UnitXP,"distanceBetween","player",u)
+        if ok and type(d)=="number" and d>0 and d-d==0 then return d*d end
+    end
+end
 local function closeEnough(u)
     local range=math.min(40,math.max(20,settings().rareRange))
-    if SUPERWOW_VERSION and UnitPosition then
-        local x,y,z=UnitPosition("player")
-        local a,b,c=UnitPosition(u)
-        if x and y and z and a and b and c and (x~=0 or y~=0) and (a~=0 or b~=0) then
-            return (x-a)^2+(y-b)^2+(z-c)^2<=range*range
-        end
-    end
-    if UnitXP then
-        local ok,d=pcall(UnitXP,"distanceBetween","player",u)
-        if ok and type(d)=="number" and d>0 then return d<=range end
-    end
+    local distance=distanceSquared(u)
+    if distance then return distance<=range*range end
     -- Never turn an unknown distance into zero.
     return range>=30 and CheckInteractDistance and CheckInteractDistance(u,4)
 end
@@ -124,12 +138,51 @@ local function unmark(r)
     end
     r.plate=nil
 end
+-- 100 码仅判定回程。首次目击不受距离限制，活体和尸体共用重复间隔。
+local function zoneName()
+    return GetRealZoneText and GetRealZoneText() or ""
+end
+local function remember(key,dead,now)
+    local h={at=now,dead=dead,zone=zoneName(),sample=now+1}
+    R.last[key]=h
+    return h
+end
+local function returned(h,u,now,periodic)
+    h.sample=now+1
+    -- 仅跳过冷却期内无待处理回程的定时测距，离散的目标事件仍可记录越界。
+    if periodic and not (h.back or h.lost or h.far) and now+1<h.at+settings().rareRepeat then return false end
+    local distance=distanceSquared(u)
+    if distance and distance>10000 then
+        h.far=true
+        return false
+    end
+    -- 距离未知时仅接受跨区或失去绑定后重新发现，不把缺失值当作零码。
+    if not (h.back or h.lost or (h.far and distance)) then return false end
+    h.back,h.lost,h.far=nil,nil,nil
+    if now-h.at<settings().rareRepeat then return false end
+    h.at,h.zone,h.out=now,zoneName(),nil
+    return true
+end
+local corpseTokens={}
+local function detached(h)
+    if h and not h.plate and corpseTokens.target~=h and corpseTokens.mouseover~=h then h.lost=true end
+end
+local function changeZone()
+    local zone,now=zoneName(),GetTime()
+    for key,h in pairs(R.last) do
+        if h.lost and now-h.at>=3600 and not R.active[key] then R.last[key]=nil
+        elseif h.zone~=zone then h.out=true
+        elseif h.out then h.back,h.out,h.sample=true,nil,0 end
+    end
+end
 local function confirmDeath(r)
     if r.dead then return end
     r.dead=true
-    R.corpses[r.key]=true
+    local h=remember(r.key,true,GetTime())
+    if (r.guid or r.token=="target") and same(r,"target") then corpseTokens.target=h end
+    if (r.guid or r.token=="mouseover") and same(r,"mouseover") then corpseTokens.mouseover=h end
+    detached(h)
     if r.id then deaths()[r.id]=time() end
-    R.last[r.key]=nil
 end
 local function expired(r)
     if r.dead then return true end
@@ -139,7 +192,13 @@ local function expired(r)
         confirmDeath(r)
         return true
     end
-    return not R:Enabled(r.rank) or not live(u)
+    if not R:Enabled(r.rank) or not live(u) then
+        R.last[r.key].lost=true
+        return true
+    end
+    -- 复用活体核验，不另起扫描。重复提醒不重新授权自动选中。
+    local h,now=R.last[r.key],GetTime()
+    if now>=h.sample and returned(h,u,now,true) and R.Alert then R:Alert(r) end
 end
 local function check()
     for key,r in pairs(R.active) do
@@ -172,34 +231,32 @@ function R:Observe(u,d,rank)
     local guid=U:Guid(u)
     if d and (not guid or guid~=d.guid or d.invalid or (d.dead and not dead)) then return end
     local key=guid or (rank..":"..name)
-    local r=self.active[key]
+    local r,h,now=self.active[key],self.last[key],GetTime()
     if dead then
         -- 初见尸体无法确定死亡时刻，不加入活体跟踪，也不修改刷新估计。
-        if r or self.corpses[key] then return end
-        self.corpses[key]=true
-        self.last[key]=nil
+        if r then return end
+        local fresh=not h or not h.dead
+        if fresh then h=remember(key,true,now) end
+        if d then d.rareCorpse,h.plate=h,d end
+        if not fresh and not returned(h,u,now,d) then return nil,h end
         if self.Alert then
             self:Alert({key=key,name=name,rank=rank,elite=rank=="rareelite",id=names[name],
                 level=UnitLevel(u),corpse=true})
         end
-        return
+        return nil,h
     end
-    self.corpses[key]=nil
+    if d then d.rareCorpse=nil end
     local created=not r
     if r and (name~=r.name or rank~=r.rank) then return end
-    local now=GetTime()
+    if r and not d and returned(h,u,now) then r.notify=true end
     if not r then
-        local prev=self.last[key]
-        local fresh=not prev or now-prev>=settings().rareRepeat
+        local fresh=not h or h.dead
+        if fresh then remember(key,false,now) else fresh=returned(h,u,now) end
         r={key=key,token=u,guid=guid,name=name,rank=rank,elite=rank=="rareelite",id=names[name],
             level=UnitLevel(u),auto=fresh and guid and settings().rareAuto and not busy()}
         self.active[key]=r
         if r.id then deaths()[r.id]=nil end
-        if fresh then
-            self.last[key]=now
-            for k,v in pairs(self.last) do if now-v>=3600 then self.last[k]=nil end end
-            r.notify=true
-        end
+        if fresh then r.notify=true end
         if not self.driver:GetScript("OnUpdate") then
             self.driver:RegisterEvent("UNIT_HEALTH")
             self.driver:SetScript("OnUpdate",tick)
@@ -222,6 +279,11 @@ function R:Observe(u,d,rank)
     return r
 end
 function R:Release(d)
+    local h=d.rareCorpse
+    if h then
+        d.rareCorpse=nil
+        if h.plate==d then h.plate=nil detached(h) end
+    end
     local r=d.rareRecord
     if not r then return end
     if r.guid and same(r,r.guid) and UnitIsDead(r.guid) then
@@ -235,7 +297,9 @@ function R:Reset(keepNotices)
         unmark(r)
     end
     self.active={}
+    corpseTokens={}
     if keepNotices then
+        for _,h in pairs(self.last) do h.back,h.sample=true,0 end
         if self.current then
             self.notice:StopFlash()
             self:UpdateAlert()
@@ -243,7 +307,7 @@ function R:Reset(keepNotices)
     else
         self.current=nil
         self.notices={}
-        self.corpses={}
+        self.last={}
         if self.notice then self.notice:Hide() end
     end
     if self.driver then
@@ -265,15 +329,22 @@ function R:Start()
     local f=CreateFrame("Frame")
     self.driver,self.nextTick=f,0
     for _,key in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_LEAVING_WORLD","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED",
-        "PLAYER_TARGET_CHANGED","UPDATE_MOUSEOVER_UNIT","SPELLCAST_START","SPELLCAST_STOP",
+        "PLAYER_TARGET_CHANGED","UPDATE_MOUSEOVER_UNIT","ZONE_CHANGED_NEW_AREA","SPELLCAST_START","SPELLCAST_STOP",
         "SPELLCAST_FAILED","SPELLCAST_INTERRUPTED","SPELLCAST_CHANNEL_START","SPELLCAST_CHANNEL_STOP"}) do
         f:RegisterEvent(key)
     end
     f:SetScript("OnEvent",function()
         if event=="PLAYER_TARGET_CHANGED" or event=="UPDATE_MOUSEOVER_UNIT" then
             local u=event=="PLAYER_TARGET_CHANGED" and "target" or "mouseover"
-            if settings().rareEnabled and UnitClassification then R:Observe(u) end
+            if settings().rareEnabled and UnitClassification then
+                local old=corpseTokens[u]
+                local _,h=R:Observe(u)
+                corpseTokens[u]=h
+                if old~=h then detached(old) end
+            end
             if next(R.active) then check() end
+        elseif event=="ZONE_CHANGED_NEW_AREA" then
+            changeZone()
         elseif event=="UNIT_HEALTH" then
             if next(R.active) and (arg1=="target" or arg1=="mouseover" or R.active[arg1])
                 and UnitIsDead(arg1) then check() end

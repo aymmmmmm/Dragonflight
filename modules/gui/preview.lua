@@ -233,7 +233,12 @@ local function refresh()
     elseif P.kind=="Raid" and not DFUI.Tweaks:Own(50) then caption="DFUI 预览 · "..caption end
     if P.kind=="Raid" and P.mode==2 then
         local raid=DFUI.tempDB.Raid
-        caption=caption..(raid.partyMode and "  ·  小队启用" or "  ·  小队未启用")..(raid.hideParty and "  ·  隐藏原生队伍" or "")
+        if ws and ws.v2 and ws.current and ws.current.name=="团队" then
+            caption=DFUI.Presets.L(raid.partyMode and "小队和团队共用此样式" or "小队使用独立框体").."  ·  "..caption
+        else
+            caption=caption..(raid.partyMode and "  ·  小队启用" or "  ·  小队未启用")
+        end
+        caption=caption..(raid.hideParty and "  ·  隐藏原生队伍" or "")
         if P.editKey=="pets" then caption=(raid.pets and "宠物格开启" or "宠物格关闭").."  ·  "..caption end
     end
     if P.kind=="Raid" and P.editKey=="clickOnDown" then

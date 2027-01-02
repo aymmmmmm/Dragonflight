@@ -77,10 +77,10 @@ local function makeWaypoints(host, button, bar)
         bar.placing=armed
         bar:UpdateCenter()
         locate:SetEnabledDF(p~=nil)
-        if p then locate:Show() else locate:Hide() end
-        if host.locatePlayer then
-            host.locatePlayer:ClearAllPoints()
-            host.locatePlayer:SetPoint("RIGHT",locate,p and "LEFT" or "RIGHT",p and -6 or 0,0)
+        if (p and not locate:IsShown()) or (not p and locate:IsShown()) then
+            if p then locate:Show() else locate:Hide() end
+            -- 标点增删不触发 WORLD_MAP_UPDATE，立即归还或收紧地名宽度。
+            if host.layoutMapHeader then host.layoutMapHeader(true) end
         end
         local x,y
         if p then
@@ -950,9 +950,17 @@ local function makeHeader(host,button,bar,toggle,pin,reset,refresh)
     end,"locate",T.dense)
     host.locatePlayer=player
     local switch,regionMenu=makeSwitcher(host,reset)
-    toggle:SetPoint("TOPRIGHT",button,"TOPRIGHT",-4,-2)
-    pin:SetPoint("RIGHT",toggle,"LEFT",0,0)
-    host.foldAnchor=player
+    -- 从右向左固定筛选、标点和玩家定位。查看标点的显隐不移动其他热区。
+    local toolGap,dividerGap,locateGap=3,12,6
+    pin:SetPoint("RIGHT",toggle,"LEFT",-toolGap,0)
+    player:SetPoint("RIGHT",pin,"LEFT",-dividerGap,0)
+    host.locatePin:SetPoint("RIGHT",player,"LEFT",-locateGap,0)
+    local toolsWidth=toggle:GetWidth()+toolGap+pin:GetWidth()+dividerGap
+    local divider=pin:CreateTexture(nil,"ARTWORK")
+    divider:SetWidth(1) divider:SetHeight(20)
+    divider:SetPoint("CENTER",pin,"LEFT",-dividerGap/2,0)
+    divider:SetTexture(unpack(T.questTitle))
+    divider:SetAlpha(.65)
     travelTip(player)
     HookScript(host.locatePin,"OnHide",DFUI.tools.LeavePanelTip)
 
@@ -989,7 +997,7 @@ local function makeHeader(host,button,bar,toggle,pin,reset,refresh)
     continents:SetPoint("RIGHT",crumbs[2],"RIGHT",-2,0)
     continents:SetScript("OnClick",function() regionMenu:OpenAt(continents) end)
     local lastC,lastZ,lastWidth,lastReserve,lastDrop,lastScale,lastFold
-    local function layout()
+    local function layout(waypointChanged)
         local c,z=GetCurrentMapContinent(),GetCurrentMapZone()
         local scale=host:GetEffectiveScale()
         local width=math.floor(button:GetWidth()*button:GetEffectiveScale()/scale+.5)
@@ -1007,31 +1015,31 @@ local function makeHeader(host,button,bar,toggle,pin,reset,refresh)
         end
         local ratio=drop and drop:GetEffectiveScale()/scale or 1
         local fold=host.journal and not DFUI.tempDB.WorldMap.questSidebar
-        local reserve=8
+        -- 收起日志时，开关独占导航槽外的位置，第三方菜单和工具整组让位。
+        local foldWidth=fold and host.journal.toggle:GetWidth()+6 or 0
+        local right=8+foldWidth
+        local reserve=right
         local styled=drop and drop:IsShown() and P.DropParts()
         local dw=width<840 and 115 or 146
         if styled then reserve=reserve+dw+9
         elseif drop and drop:IsShown() then
             reserve=reserve+math.max(166,math.ceil((drop:GetWidth()-14)*ratio)+6)
         end
-        if lastWidth==width and lastReserve==reserve and lastC==c and lastZ==z
+        if not waypointChanged and lastWidth==width and lastReserve==reserve and lastC==c and lastZ==z
             and lastDrop==drop and lastScale==ratio and lastFold==fold then return end
         lastWidth,lastReserve,lastC,lastZ,lastDrop,lastScale,lastFold=width,reserve,c,z,drop,ratio,fold
         if drop then
             drop:ClearAllPoints()
-            drop:SetPoint("RIGHT",button,"TOPRIGHT",14-8/ratio,centerY/ratio)
+            drop:SetPoint("RIGHT",button,"TOPRIGHT",14-right/ratio,centerY/ratio)
             if styled then S.QuestDrop(drop,dw,ratio) end
         end
-        -- 兼容第三方任务范围菜单。定位按钮与它共用右边界，地图内的圆钮不随之移动。
+        toggle:SetPoint("RIGHT",button,"TOPRIGHT",-reserve,centerY)
         local compact=width<840 or width-reserve<640
         local actionWidth=compact and 76 or 88
         fitLabel(player,DFUI.L("我的位置"),actionWidth,16)
         fitLabel(host.locatePin,DFUI.L("查看标点"),actionWidth,16)
-        host.locatePin:SetPoint("RIGHT",button,"TOPRIGHT",-reserve,centerY)
-        if fold and host.journal.toggle then
-            host.journal.toggle:SetPoint("RIGHT",player,"LEFT",-6,0)
-        end
-        local space=width-reserve-2*actionWidth-12-(fold and 31 or 0)
+        local space=width-reserve-toolsWidth-actionWidth-6
+        if host.locatePin:IsShown() then space=space-actionWidth-locateGap end
         local portrait=button:GetEffectiveScale()/scale<.9 and space>=190
         -- 缩小态从窗口左沿 66 起，展开态从地形左沿 8 起。右端留 4 给内框。
         local shift=portrait and 66-N.mapInsets.side or 8
@@ -1044,7 +1052,7 @@ local function makeHeader(host,button,bar,toggle,pin,reset,refresh)
         if level>=2 then labels[2]=({GetMapContinents()})[c] or DFUI.L("大陆") end
         if level==3 then labels[3]=({GetMapZones(c)})[z] or DFUI.L("区域") end
         -- 箭头绘制在下一段上，不重复计算段间宽度。只为最末端预留一次。
-        if rail then rail:SetWidth(width-shift-4) end
+        if rail then rail:SetWidth(width-shift-foldWidth-4) end
         local tail=rail and (level==1 and 15 or 21) or 0
         local padding={level==1 and 50 or 35,53,53}
         local widths,first,used={},level,tail
@@ -1083,7 +1091,7 @@ local function makeHeader(host,button,bar,toggle,pin,reset,refresh)
         local previous=bar.centerWidth
         bar:LayoutCenter(width)
         if previous and previous~=bar.centerWidth then bar.summary:Refresh() end
-        refresh()
+        if not waypointChanged then refresh() end
     end
     return layout,regionMenu
 end
@@ -1194,6 +1202,8 @@ function N:MapTools(host)
     toggle:SetScript("OnLeave",DFUI.tools.LeavePanelTip)
     HookScript(toggle,"OnHide",DFUI.tools.LeavePanelTip)
     local _,cover,menu=DFUI.CreatePanelFilter(host,"WorldMapFilter",T.dense,188,toggle)
+    HookScript(cover,"OnShow",function() toggle:LockHighlight() end)
+    HookScript(cover,"OnHide",function() toggle:UnlockHighlight() end)
     local bar=self:MapFooter(host)
     goalBar=bar
     local pinButton,resetPin,refresh=makeWaypoints(host,button,bar)

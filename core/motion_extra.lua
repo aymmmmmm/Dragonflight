@@ -74,7 +74,8 @@ M.notices=notices
 -- A simultaneous recipe and loot receipt used to occupy the same pixels.
 -- Stack up to three rows, then split into two columns above the roll results.
 function M.layoutNotices()
-    local top=banner and banner:IsShown() and 310 or 80
+    local skills=notices.skill[1]
+    local top=((banner and banner:IsShown()) or (skills and skills:IsShown())) and 310 or 80
     local visible={}
     for _,group in ipairs({notices.recipe,notices.item}) do
         for _,f in ipairs(group) do
@@ -581,32 +582,49 @@ end
 
 function M.learnPanel(parent,recipe)
     local f=CreateFrame("Frame",nil,parent)
-    f:SetWidth(recipe and 312 or 284)
-    f:SetHeight(recipe and 89 or 124)
+    f:SetWidth(recipe and 312 or 418)
+    f:SetHeight(recipe and 89 or 72)
     f:EnableMouse(false)
-    f.icon=f:CreateTexture(nil,recipe and "BACKGROUND" or "ARTWORK")
-    f.icon:SetWidth(recipe and 64 or 38)
-    f.icon:SetHeight(recipe and 64 or 38)
-    f.icon:SetPoint("LEFT",f,"LEFT",recipe and 18 or 24,recipe and 0 or -24)
+    local locale=GetLocale()
+    local cap=captions[locale] or captions.enUS
     if not recipe then
-        local rim=f:CreateTexture(nil,"OVERLAY")
-        f.iconRim=rim
-        DFUI.ItemArt.FitBorder(rim,f.icon,38)
-        DFUI.ItemArt.Border(rim,1)
+        -- FrameXML/EventToastManager.xml, EventToastWithIconNormalTemplate.
+        local cn=locale=="zhCN" or locale=="zhTW"
+        local text=CreateFrame("Frame",nil,f)
+        text:EnableMouse(false)
+        text:SetHeight(36)
+        text:SetPoint("CENTER",f,"CENTER",0,0)
+        f.content=text
+        f.icon=text:CreateTexture(nil,"ARTWORK")
+        f.icon:SetWidth(36)
+        f.icon:SetHeight(36)
+        f.icon:SetPoint("LEFT",text,"LEFT",0,-2)
+        f.nameLine=DFUI.tools.TrackFont(style.Apply(text:CreateFontString(nil,"ARTWORK"),"groupTitle",
+            nil,nil,cn and 17 or locale=="koKR" and 14 or 16))
+        f.nameLine:SetJustifyH("LEFT")
+        f.caption=DFUI.tools.TrackFont(style.Apply(text:CreateFontString(nil,"ARTWORK"),"body",nil,nil,cn and 15 or 12))
+        local green=GREEN_FONT_COLOR
+        if green then f.caption:SetTextColor(green.r,green.g,green.b)
+        else f.caption:SetTextColor(unpack(style.green)) end
+        f.caption:SetText(cap[2])
+        f.caption:SetPoint("BOTTOMLEFT",f.nameLine,"TOPLEFT",0,1)
+        return f
     end
-    local cap=captions[GetLocale()] or captions.enUS
     local title=DFUI.tools.TrackFont(style.Apply(f:CreateFontString(nil,"OVERLAY"),"body",nil,nil,style.section))
-    local titleWidth=recipe and 200 or 220
-    title:SetWidth(titleWidth)
+    title:SetWidth(200)
     title:SetJustifyH("CENTER")
-    title:SetText(DFUI.TruncateToWidth(cap[recipe and 1 or 2],titleWidth,title))
-    title:SetPoint("TOP",f,"TOP",recipe and 33 or 0,recipe and -15 or -20)
+    title:SetText(DFUI.TruncateToWidth(cap[1],200,title))
+    title:SetPoint("TOP",f,"TOP",33,-15)
+    f.icon=f:CreateTexture(nil,"BACKGROUND")
+    f.icon:SetWidth(64)
+    f.icon:SetHeight(64)
+    f.icon:SetPoint("LEFT",f,"LEFT",18,0)
     f.nameLine=DFUI.tools.TrackFont(style.Apply(f:CreateFontString(nil,"OVERLAY"),"groupTitle"))
-    f.nameLine:SetWidth(recipe and 182 or 191)
+    f.nameLine:SetWidth(182)
     f.nameLine:SetHeight(38)
-    f.nameLine:SetJustifyH(recipe and "CENTER" or "LEFT")
+    f.nameLine:SetJustifyH("CENTER")
     f.nameLine:SetJustifyV("MIDDLE")
-    f.nameLine:SetPoint("LEFT",f,"LEFT",recipe and 98 or 71,recipe and -8.5 or -24)
+    f.nameLine:SetPoint("LEFT",f,"LEFT",98,-8.5)
     return f
 end
 
@@ -620,26 +638,81 @@ function P.recipe(e,t)
     local shine=add(e,3,235399,67,82,-122.5+240*M.unit((t-.2)/.65),-.5,M.unit(t/.2)*M.unit((.9-t)/.45))
     shine:SetTexCoord(400/512,467/512,0,72/256)
 end
-function P.skill(e,t)
-    local f=e.host
-    f:SetAlpha(M.unit(t/.5)*M.unit(4-t))
-    local shade=M.sprite(e,1,397908,284,76,0,-24,.6)
-    shade:SetDrawLayer("BACKGROUND")
-    shade:SetTexCoord(1/512,285/512,124/512,200/512)
-    local gold=M.sprite(e,2,397908,223,115,0,71.5)
-    gold:SetDrawLayer("BACKGROUND")
-    gold:SetTexCoord(287/512,510/512,124/512,239/512)
-    local dot=M.sprite(e,3,397908,21,22,0,14)
-    dot:SetTexCoord(329/512,350/512,96/512,118/512)
-    local v=M.unit((t-.25)/.3)
-    f.icon:SetAlpha(v)
-    if f.iconRim then f.iconRim:SetAlpha(.65*v) end
-    f.nameLine:SetAlpha(v)
+-- The main event toast is one centred icon and text block. The side display
+-- is reserved for a level-up link, not automatic spellbook notifications.
+local function bindSkill(f,entry)
+    M.learnIcon(f,false,entry.icon)
+    M.noticeText(f.nameLine,entry.name,272)
+    local name=f.nameLine:GetText()
+    local _,_,line1,line2=string.find(name,"^([^\n]+)\n(.+)$")
+    local width=math.max(DFUI.MeasureWidth(f.caption:GetText(),f.caption),
+        DFUI.MeasureWidth(line1 or name,f.nameLine),DFUI.MeasureWidth(line2,f.nameLine))
+    f.content:SetWidth(36+10+width)
+    f.nameLine:ClearAllPoints()
+    f.nameLine:SetPoint("BOTTOMLEFT",f.icon,"BOTTOMRIGHT",10,line2 and -5 or 4)
 end
+
+-- 0.5 in, 1.8 end delay, 1.8 hide delay, 0.5 out, 0.5 frame fade.
+M.skillDuration=5.1
+function P.skill(e,t)
+    local f,q=e.host,e.data
+    if e.preview and t==0 then q.index,q.start,q.bound=1,0,nil end
+    if not e.preview and banner and banner:IsShown() then
+        -- Sharing the level-up anchor must not consume a notification.
+        f:SetAlpha(0)
+        q.waiting=true
+        return
+    end
+    if q.waiting then q.start,q.waiting=t,nil end
+    local age=t-q.start
+    if age>=M.skillDuration then
+        if not q[q.index+1] then f:SetAlpha(0) return true end
+        q.index,q.start,age=q.index+1,t,0
+    end
+    if q.bound~=q.index then
+        bindSkill(f,q[q.index])
+        q.bound=q.index
+    end
+    f:SetAlpha(M.unit((M.skillDuration-age)/.5))
+    f.content:SetAlpha(M.unit(age/.5)*M.unit((4.6-age)/.5))
+    local h=math.max(.1,103*M.unit((age-.25)/.15))
+    local shadow=M.sprite(e,1,12017,326,h,0,-36+h/2,age>.25 and .6 or 0)
+    shadow:SetDrawLayer("BACKGROUND")
+    local w=math.max(.1,418*M.unit(age/.5))
+    for i=2,3 do
+        local bar=M.sprite(e,i,12005,w,7,0,i==2 and 32.5 or -32.5,age>0 and 1 or 0)
+        bar:SetDrawLayer("BORDER")
+    end
+end
+
+local function learnedSkill(name,icon)
+    local f=notices.skill[1]
+    if not f then
+        f=M.learnPanel(UIParent,false)
+        notices.skill[1]=f
+        f:SetFrameStrata("HIGH")
+        f:SetPoint("TOP",UIParent,"TOP",0,-190)
+    end
+    local active=f.dfEffects and f.dfEffects.notice
+    local q=active and active.data
+    if q then
+        for i=q.index,table.getn(q) do
+            if q[i].name==name then return f end
+        end
+        table.insert(q,{name=name,icon=icon})
+    else
+        f:Show()
+        M.layoutNotices()
+        M.play(f,"notice",nil,P.skill,{index=1,start=0,{name=name,icon=icon}},hideBanner)
+    end
+    return f
+end
+
 function M.learned(kind,name,icon)
     if not M.enabled or not name or name=="" then return end
-    local recipe=kind=="recipe"
-    local pool=notices[kind]
+    icon=icon or "Interface\\Icons\\INV_Scroll_03"
+    if kind=="skill" then return learnedSkill(name,icon) end
+    local pool=notices.recipe
     local oldest,first
     for i=1,3 do
         local f=pool[i]
@@ -651,19 +724,17 @@ function M.learned(kind,name,icon)
     local slot=first or oldest
     local f=pool[slot]
     if not f then
-        f=M.learnPanel(UIParent,recipe)
+        f=M.learnPanel(UIParent,true)
         pool[slot]=f
         f:SetFrameStrata("HIGH")
-        -- The original gold crest reaches 67 units above the 124-unit card.
-        if not recipe then f:SetPoint("TOPRIGHT",UIParent,"TOPRIGHT",-38,-143-(slot-1)*200) end
     end
     M.stop(f,"notice")
     f.learnName,f.since=name,GetTime()
-    M.noticeText(f.nameLine,name,recipe and 182 or 191)
-    M.learnIcon(f,recipe,icon or "Interface\\Icons\\INV_Scroll_03")
+    M.noticeText(f.nameLine,name,182)
+    M.learnIcon(f,true,icon)
     f:Show()
-    if recipe then M.layoutNotices() end
-    M.play(f,"notice",recipe and 5.55 or 4,recipe and P.recipe or P.skill,nil,hideBanner)
+    M.layoutNotices()
+    M.play(f,"notice",5.55,P.recipe,nil,hideBanner)
     return f
 end
 

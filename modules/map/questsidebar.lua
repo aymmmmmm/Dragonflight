@@ -2044,8 +2044,7 @@ function N:MapQuestSidebar(host,actions)
             side:Show()
             if side.RareMapChanged then side:RareMapChanged() end
         else
-            local anchor=host.foldAnchor or host.regionButton
-            toggle:SetPoint("RIGHT",anchor,"LEFT",-6,0)
+            toggle:SetPoint("RIGHT",button,"TOPRIGHT",0,N.mapInsets.navY)
             search:ClearFocus()
             side:ReleaseList()
             offers=nil

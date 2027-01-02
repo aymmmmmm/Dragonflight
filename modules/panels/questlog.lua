@@ -141,7 +141,7 @@ local function layoutRewards()
             end
             if item.dfQuestRim then DFUI.ItemArt.Border(item.dfQuestRim,quality) end
             local name=_G[item:GetName().."Name"]
-            if name then name:SetTextColor(DFUI.ItemInfo:Color(quality)) end
+            if name then name:SetTextColor(T.Color("rowMain")) end
             index=index+1
         end
     end

@@ -538,13 +538,18 @@ function W:UpdateTabs()
     end
 end
 local function filters() W:UpdateTabs() end
+function W:ClearFilters()
+    S.recent,S.changed,S.pendingOnly=nil,nil,nil
+    if S.edit:GetText()=="" then return self:ReturnFromResults() end
+    self:Search()
+end
 function W:Filter(key)
     if self.v2 then
         if key=="recent" then S.changed=nil else S.recent=nil end
     end
     S.pendingOnly=nil
     S[key]=not S[key]
-    if self.v2 and not S[key] and S.edit:GetText()=="" then return self:ExitSearch() end
+    if self.v2 and not S[key] and S.edit:GetText()=="" then return self:ReturnFromResults() end
     filters()
     self:Search()
 end
@@ -578,12 +583,13 @@ function W:Search(query,keep,directory,directoryOffset)
     if not self.origin then
         if not self.sheet then self:Remember() end
         self.origin=self.current.name
+        self.originPageReturn,self.pageReturn=self.pageReturn,nil
         local p=DFUI.gui.Samples
         self.originView={shown=p.shown,kind=p.kind,mode=p.mode,key=p.editKey,large=p.large,hidden=self.hideSample,
             styles=self.styleBar and self.styleBar:IsShown(),expanded=self.expandedPage}
         self.originPosition=self.positions[self.origin] or {scroll=self.base.scrollFrame:GetVerticalScroll()}
     end
-    local restore=keep and query==nil and self.resultReturn
+    local restore=keep and self.resultReturn
     if restore then
         directory=restore.directory
         -- Close only a migration preview opened from the list. An import
@@ -591,7 +597,10 @@ function W:Search(query,keep,directory,directoryOffset)
         if restore.migration then self:DropSheet() end
     end
     self.resultReturn=nil
-    if not keep then S.selected,self.directoryOffset=nil,directoryOffset end
+    if not keep then
+        S.selected,self.directoryOffset=nil,directoryOffset
+        if not directory and not directoryOffset and (query or S.edit:GetText())~="" then self.listCommand=nil end
+    end
     if query~=nil then
         self.settingText=true
         S.edit:SetText(query)
@@ -623,9 +632,10 @@ function W:Search(query,keep,directory,directoryOffset)
         (S.pendingOnly and "重载界面后，以下更改将生效" or "按回车查看第一项，按 Esc 返回"))
 end
 function W:ClearQuery()
-    self.directory,self.directoryOffset,self.resultReturn=nil,nil,nil
+    self.directory,self.directoryOffset,self.resultReturn,self.listCommand=nil,nil,nil,nil
     self:StopTyping()
     self.origin,self.searching,self.originPosition,self.originView=nil,nil,nil,nil
+    self.originPageReturn=nil
     S.selected=nil
     self.settingText=true
     S.edit:SetText("")
@@ -638,6 +648,7 @@ end
 function W:ExitSearch()
     local last=self.origin or self.current.name
     local saved,view=self.originPosition,self.originView
+    self.pageReturn=self.originPageReturn
     self:ClearQuery()
     if self.sheet then
         S:Dismiss()
@@ -670,7 +681,9 @@ function W:ExitSearch()
     if saved and (self.current.tab or self.basicPage) then self.base:SyncScrollRange(saved.scroll) end
 end
 function W:Escape()
-    if self.saveShade and self.saveShade:IsShown() then self.saveShade:Hide()
+    local presets=DFUI.Presets
+    if presets and presets.frame and presets.frame:IsShown() then presets:Back()
+    elseif self.saveShade and self.saveShade:IsShown() then self.saveShade:Hide()
     elseif self.modal:IsShown() then self.modal:Hide()
     elseif T.DropDownOpen() then T.CloseDropDown()
     elseif DFUI.gui.GlobalLook and DFUI.gui.GlobalLook.colors and self.current==DFUI.gui.GlobalLook.object and not self.searching then
@@ -684,7 +697,9 @@ function W:Escape()
     elseif DFUI.gui.Samples.ask and DFUI.gui.Samples.ask:IsShown() then
         DFUI.gui.Samples.source=nil DFUI.gui.Samples.ask:Hide() self:Refresh()
     elseif self.styleBar and self.styleBar:IsShown() then self:Styles(false)
+    elseif self.v2 and (self.origin or self.pageReturn) then self:BackPage()
     elseif self.origin then self:Search(nil,true)
+    elseif self.v2 and self.current.name~="概览" then self:Open("概览")
     else self.base.mainFrame:Hide() self.base.titleFrame:Hide() end
 end
 function W:InitActions()
@@ -734,7 +749,9 @@ function W:InitActions()
         place(btn,title,100+114*(i-1),self.headerHeight-30)
         self:Font(btn.text,13,btn:GetWidth()-14)
     end
-    self.back=place(button(title,"返回结果",110,function() W:Search(nil,true) end),title,362,35)
+    self.back=place(button(title,"返回结果",110,function()
+        if W.v2 then W:BackPage() else W:Search(nil,true) end
+    end),title,362,35)
     self.back:Hide()
     -- 1.12 lacks the retail HasFocus API. Mirror SearchBoxTemplate
     -- from the edit box events without changing the user's query.
@@ -783,11 +800,11 @@ function W:InitActions()
         if W.origin or W.typing or W.modal:IsShown() or T.DropDownOpen() then W:Escape() end
     end)
     if self.v2 then
-        edit:SetScript("OnTabPressed",function()
+        local function moveResult(delta)
             if W.typing then W:Search() end
             if not W.searching or not S.results[1] then return end
             local n=table.getn(S.results)
-            local i=(W.resultIndex or (IsShiftKeyDown() and n+1 or 0))+(IsShiftKeyDown() and -1 or 1)
+            local i=(W.resultIndex or (delta<0 and n+1 or 0))+delta
             if i<1 then i=n elseif i>n then i=1 end
             if i>(W.limit or 24) then
                 W.limit=math.ceil(i/24)*24
@@ -800,6 +817,11 @@ function W:InitActions()
                 W.base:SyncScrollRange(math.max(0,row.yTop-36))
                 S:Flash(row)
             end
+        end
+        edit:SetScript("OnTabPressed",function() moveResult(IsShiftKeyDown() and -1 or 1) end)
+        -- Keep keyboard focus on the edit box. Never capture gameplay keys on the panel.
+        edit:SetScript("OnKeyDown",function()
+            if focused and (arg1=="UP" or arg1=="DOWN") then moveResult(arg1=="UP" and -1 or 1) end
         end)
     end
     edit:SetScript("OnEnterPressed",function()
@@ -811,7 +833,7 @@ function W:InitActions()
     self.settingText=nil
     place(S.clearButton,S.panel,588,15)
     S.clearButton:SetWidth(96)
-    S.clearButton:SetScript("OnClick",function() S.recent,S.changed,S.pendingOnly=nil,nil,nil filters() W:Search("") end)
+    S.clearButton:SetScript("OnClick",function() W:ClearFilters() end)
     S.closeButton.text:SetText(DFUI.L("返回"))
     S.closeButton:SetScript("OnClick",function() W:ExitSearch() end)
     local hint=T.CreateText(S.panel,"groupTitle","搜索结果")
