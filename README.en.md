@@ -4,26 +4,28 @@
 
 **Designed for vanilla World of Warcraft, with OCTO support.** DFUI brings the look of Dragonflight 10.1 to unit frames, action bars, maps and raid frames. It includes OCTO quest, spell and item data.
 
-[**Download DFUI 2.3**](https://github.com/aymmmmmm/Dragonflight/releases/download/v2.3/Dragonflight.zip)　[What’s new](#whats-new-in-23)　[Installation](#installation-and-upgrades)　[Gallery](#gallery)　[Commands](#commands)
+[**Download DFUI 2.4**](https://github.com/aymmmmmm/Dragonflight/releases/download/v2.4/Dragonflight.zip)　[Release notes](https://github.com/aymmmmmm/Dragonflight/releases/tag/v2.4)　[Installation](#installation-and-upgrades)　[Gallery](#gallery)　[Commands](#commands)
 
 ![DFUI in combat with an enemy nameplate and the warrior action bar](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/9eb674dec17deb9ea0e059f628a185ec3d77d402/docs/images/dragonflight-en.webp)
 
-## What's new in 2.3
+## What's new in 2.4
 
-- **Cooldowns and alerts**　Group essential and utility abilities, adjust icon sizes and set timers, sounds or flashes. Alerts are off by default and saved per character.
-- **HUD editing**　Select a frame to adjust its position, size and appearance. Preview loot windows, group rolls and tooltips.
-- **Combat**　Track up to three important buffs and see how much time a hit adds to your cast. Raid members and auras now refresh correctly after changing zones.
-- **Maps and professions**　Check recommended zone levels, follow crafting progress and share a recipe’s material list.
+- **Adventure Guide**　Use `/dfguide` to browse loot and quests across 46 dungeon and raid sections.
+- **World map**　Shield numbers mark quest objectives. Click the star beside the quest search box to open rare tracking.
+- **Combat**　Find the personal resource bar in settings. Type `/dfdispel ui` to manage dispel priorities.
+- **Chat**　Remember channels and whisper recipients independently of mouse-wheel scrolling and input history.
 
-Open `/dfui` and go to **Overview → New in this version** to find the new settings available to your character.
+Open `/dfui` and go to **Overview → New in this version** to find the settings available to your character.
 
 ## Installation and upgrades
 
-1. Exit the game and download [Dragonflight.zip](https://github.com/aymmmmmm/Dragonflight/releases/download/v2.3/Dragonflight.zip). If you’re upgrading, back up `WTF` and your current addon folder, then move the old addon out of `AddOns`.
+1. Exit the game and download [Dragonflight.zip](https://github.com/aymmmmmm/Dragonflight/releases/download/v2.4/Dragonflight.zip). If you’re upgrading, back up `WTF` and your current addon folder, then move the old addon out of `AddOns`.
 2. Extract the `Dragonflight` folder into `Interface\AddOns`. Check that `Dragonflight.toc` sits directly inside the folder.
 3. Enable **Dragonflight** on the character selection screen. Choose a layout when the setup wizard opens, or skip it to keep your current layout.
 
 **Upgrading from Fix**　Both editions use the same ZIP. If your old folder was named `Dragonflight-Fix`, rename the new folder to match. Install only one copy.
+
+Check version **2.4** in the About panel after opening `/dfui`. [Verify the ZIP checksum](https://github.com/aymmmmmm/Dragonflight/releases/download/v2.4/Dragonflight.zip.sha256).
 
 ## Gallery
 
@@ -59,7 +61,7 @@ Open `/dfalerts` out of combat and drag abilities between groups. Right-click an
 
 ### Adventure Guide
 
-**Available on the main branch.** The 2.3 download does not include the guide. Click the red book next to the world map button or type `/dfguide`. Browse 36 dungeon sections and 10 raid sections, or search by boss, item or quest.
+Click the red book next to the world map button or type `/dfguide`. Browse 36 dungeon sections and 10 raid sections, or search by boss, item or quest.
 
 ![Dungeon directory and Edwin VanCleef’s loot table in the Deadmines](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/a2cb31514c6822b1b0e4a2f95eb2a6991749c673/docs/images/adventure-loot.webp)
 
@@ -85,9 +87,9 @@ Preview a five-player party or a 40-player raid. Simulate combat to check threat
 
 ### Action bars and key bindings
 
-Use `/dfbind` to look up an ability or key. You can assign two keys to the same action button.
+Use `/dfbind`, hover over an action, bag, micro menu or page button, press a key, then confirm to save. DFUI asks before replacing an important binding.
 
-![Action bar styles and two key bindings for one button](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/action-settings.webp)
+![Action bar example from 2.3](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/action-settings.webp)
 
 ### World map and quest log
 
@@ -138,8 +140,9 @@ Use vendor protection to prevent sales from an entire bag. Excluding a bag from 
 | `/dfui` | Open settings, search options and manage profiles |
 | `/dfsetup` | Preview layouts or import settings |
 | `/dfedit` | Edit the HUD |
-| `/dfbind` | Assign or look up key bindings |
-| `/dfguide` · `/dfdm` | Open the Adventure Guide or jump to VanCleef’s loot in the Deadmines (main branch) |
+| `/dfbind` | Bind a key by hovering over a button |
+| `/dfguide` · `/dfdm` | Open the Adventure Guide or jump to VanCleef’s loot in the Deadmines |
+| `/dfdispel ui` · `/dfdispel` | Manage dispel rules or attempt to dispel the next eligible unit |
 | `/dfalerts` | Manage spell, item and aura alerts |
 | `/dfplates` | Open the full nameplate editor |
 | `/dfmeter` | Show combat statistics |
@@ -166,6 +169,6 @@ Use vendor protection to prevent sales from an entire bag. Excluding a bag from 
 
 DFUI runs without extra addons or DLLs. SuperWoW can provide additional cast and aura events. Distance tooltips require UnitXP. If bags, nameplates or raid frames are missing, run `/dfnative` to check which addon controls them.
 
-[Report an issue](https://github.com/aymmmmmm/Dragonflight/issues) · [Release files and checksums](https://github.com/aymmmmmm/Dragonflight/releases/tag/v2.3) · [Guides in Chinese](https://github.com/aymmmmmm/Dragonflight/blob/main/docs/INDEX.md) · [Third-party licenses](licenses/)
+[Report an issue](https://github.com/aymmmmmm/Dragonflight/issues) · [Release files and checksums](https://github.com/aymmmmmm/Dragonflight/releases/tag/v2.4) · [Guides in Chinese](https://github.com/aymmmmmm/Dragonflight/blob/main/docs/INDEX.md) · [Third-party licenses](licenses/)
 
 Author [anym](https://github.com/aymmmmmm)　Testing [marcoatbath](https://github.com/marcoatbath)

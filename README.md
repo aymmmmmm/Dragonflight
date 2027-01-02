@@ -4,26 +4,28 @@
 
 **为经典旧世设计，适配 OCTO。** 头像、动作条、地图与团队框架沿用巨龙时代 10.1 的风格，内置 OCTO 任务、技能和物品数据。
 
-[**下载 DFUI 2.3**](https://github.com/aymmmmmm/Dragonflight/releases/download/v2.3/Dragonflight.zip)　[更新记录](docs/changes-2.3.md)　[安装与升级](#安装与升级)　[界面图集](#界面图集)　[常用命令](#常用命令)
+[**下载 DFUI 2.4**](https://github.com/aymmmmmm/Dragonflight/releases/download/v2.4/Dragonflight.zip)　[更新记录](https://github.com/aymmmmmm/Dragonflight/releases/tag/v2.4)　[安装与升级](#安装与升级)　[界面图集](#界面图集)　[常用命令](#常用命令)
 
 ![DFUI 巨龙时代，战士在野外战斗时的姓名板与动作条](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/9eb674dec17deb9ea0e059f628a185ec3d77d402/docs/images/dragonflight.webp)
 
-## 2.3 更新亮点
+## 2.4 更新亮点
 
-- **技能冷却与提醒**　分组追踪重要技能和效能技能，独立设置图标大小、倒计时与声光提醒。提醒按角色保存，默认关闭。
-- **HUD 编辑**　直接选中框体调整位置、大小和外观。新增拾取、投骰和鼠标提示预览。
-- **战斗信息**　追踪最多三个重要增益，查看施法受击延迟。修复切换区域后团队成员与光环刷新问题。
-- **地图与专业**　地图显示区域推荐等级。制作时可查看进度、分享材料清单。
+- **冒险指南**　输入 `/dfguide` 查看 46 个地下城和团队副本分区的掉落与任务。
+- **世界地图**　任务用盾牌编号标记。展开任务日志，点击搜索框旁的四芒星打开稀有追踪。
+- **战斗**　在设置中搜索「个人战斗资源条」。输入 `/dfdispel ui` 管理驱散优先级。
+- **聊天**　频道和密语对象记忆可单独开关，不再与滚轮翻页和方向键历史共用一个开关。
 
 在 `/dfui` 的「概览 → 本版新增」中查看当前角色可用的新设置，点击「定位」即可跳转。
 
 ## 安装与升级
 
-1. 完全退出游戏，下载 [Dragonflight.zip](https://github.com/aymmmmmm/Dragonflight/releases/download/v2.3/Dragonflight.zip)。升级前备份 `WTF` 和旧插件目录，再将旧插件移出 `AddOns`。
+1. 完全退出游戏，下载 [Dragonflight.zip](https://github.com/aymmmmmm/Dragonflight/releases/download/v2.4/Dragonflight.zip)。升级前备份 `WTF` 和旧插件目录，再将旧插件移出 `AddOns`。
 2. 将解压出的 `Dragonflight` 放入 `Interface\AddOns`，确认目录内直接可见 `Dragonflight.toc`。
 3. 在角色选择页启用「巨龙时代」。首次进入游戏可选择布局，或跳过向导保留原布局。
 
-**Fix 用户**　普通版和 Fix 版共用一个安装包。原目录为 `Dragonflight-Fix` 时，将新文件夹改回同名。只安装一份。[升级与回退指南](docs/upgrade.md)
+**Fix 用户**　普通版和 Fix 版共用一个安装包。原目录为 `Dragonflight-Fix` 时，将新文件夹改回同名。只安装一份。升级与回退步骤见安装包内的 `docs/upgrade.md`。
+
+进入游戏后，输入 `/dfui`，在「关于」中核对插件版本 **2.4**。[查看安装包 SHA-256](https://github.com/aymmmmmm/Dragonflight/releases/download/v2.4/Dragonflight.zip.sha256)
 
 ## 界面图集
 
@@ -57,7 +59,7 @@
 
 ### 冒险指南
 
-**主分支新增，2.3 安装包暂未收录。** 点击底部微型菜单里世界地图右侧的红色书本，或输入 `/dfguide`。目录收录 36 个地下城分区和 10 个团队副本分区，可按首领、物品或任务搜索。
+点击底部微型菜单里世界地图右侧的红色书本，或输入 `/dfguide`。目录收录 36 个地下城分区和 10 个团队副本分区，可按首领、物品或任务搜索。
 
 ![地下城目录与死亡矿井艾德温·范克里夫的掉落列表及概率](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/a2cb31514c6822b1b0e4a2f95eb2a6991749c673/docs/images/adventure-loot.webp)
 
@@ -83,9 +85,9 @@
 
 ### 动作条与快捷键
 
-输入 `/dfbind` 查找技能和按键。每个动作按钮可绑定两个按键。
+输入 `/dfbind`，指向技能、背包、微型菜单或翻页按钮，按下快捷键并点「确定」保存。改动重要按键前会要求确认。
 
-![主动作条样式与双键绑定窗口](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/action-settings.webp)
+![2.3 版动作条示例](https://raw.githubusercontent.com/aymmmmmm/Dragonflight/v2.3/docs/images/action-settings.webp)
 
 ### 世界地图与任务日志
 
@@ -136,8 +138,9 @@
 | `/dfui` | 打开设置，搜索选项或管理档案 |
 | `/dfsetup` | 预览布局或导入配置 |
 | `/dfedit` | 编辑 HUD |
-| `/dfbind` | 设置或查找快捷键 |
-| `/dfguide` · `/dfdm` | 打开冒险指南，或直达死亡矿井范克里夫的掉落页（主分支） |
+| `/dfbind` | 悬停在按钮上改键 |
+| `/dfguide` · `/dfdm` | 打开冒险指南，或直达死亡矿井范克里夫的掉落页 |
+| `/dfdispel ui` · `/dfdispel` | 管理驱散规则，或尝试驱散下一位成员 |
 | `/dfalerts` | 管理技能、物品和光环提醒 |
 | `/dfplates` | 打开完整姓名板编辑器 |
 | `/dfmeter` | 查看战斗统计 |
