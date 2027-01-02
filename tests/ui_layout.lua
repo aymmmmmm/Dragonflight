@@ -1592,7 +1592,7 @@ do
             local f=created[i]
             if rawget(f,"WORLD_MAP_UPDATE") then eventFrame=f end
             if f.kind=="CheckButton" then
-                if f~=host.revealToggle then checks[f.key]=f end
+                checks[f.key]=f
                 function f:SetChecked(v) self.checked=v end
                 function f:Enable() self.disabled=false end
                 function f:Disable() self.disabled=true end
@@ -1622,14 +1622,12 @@ do
     local function update() fire(watch,"OnEvent",nil,nil,"WORLD_MAP_UPDATE") end
     do
         local before=db.reveal
-        local title=host.revealToggle
-        assert(title:IsShown() and title.point[1]=="TOPLEFT" and title.point[2]==host)
-        assert(title.checked==before and checks.reveal.checked==before)
-        click(title)
-        assert(db.reveal~=before and title.checked==db.reveal and checks.reveal.checked==db.reveal)
+        assert(not host.revealToggle and checks.reveal.checked==before)
         click(checks.reveal)
-        assert(db.reveal==before and title.checked==before and checks.reveal.checked==before)
-        log("PASS: title reveal control and filter stay synchronized")
+        assert(db.reveal~=before and checks.reveal.checked==db.reveal)
+        click(checks.reveal)
+        assert(db.reveal==before and checks.reveal.checked==before)
+        log("PASS: one reveal control, filter and saved state stay synchronized")
     end
     do
         local prior=ToggleGameMenu
@@ -1964,8 +1962,8 @@ do
         local old=host.mapFooter.summary.Refresh
         host.mapFooter.summary.Refresh=function() error("unexplored filter re-read the quest log") end
         click(checks.reveal)
-        assert(control.checked and host.revealToggle.checked and not db.reveal and checks.markers.disabled)
-        click(host.revealToggle)
+        assert(control.checked and checks.reveal.checked and not db.reveal and checks.markers.disabled)
+        click(checks.reveal)
         assert(not control.checked and not db.reveal)
         host.mapFooter.summary.Refresh=old
         DFUI.Tweaks.external[45],shagutweaks_mapreveal_onmap=owner,previous
@@ -2094,7 +2092,8 @@ do
         pfMap.pins[3].node.offer=pin.node.offer
         pfDatabase.GetQuestIDs=function() error("journal must not reselect quests") end
         local s=host.journal
-        assert(s:GetWidth()==350 and s.search:GetWidth()==222 and s.search.center:GetWidth()==206)
+        assert(s.rareToggle and s:GetWidth()==350 and s.search:GetWidth()==222 and s.search.center:GetWidth()==206)
+        dofile("tests/rare_page.lua")(s,click,fire,created)
         assert(s.toggle:GetWidth()==25 and host.locatePlayer:GetWidth()==84)
         local drop=pfQuestMapDropdown
         local btn,fs=CreateFrame("Button",nil,drop),drop:CreateFontString()
@@ -3631,6 +3630,31 @@ do
             entries[4][1]=protected
             GetQuestLogSelection,GetQuestLogTitle=selection,nativeTitle
             log("PASS: partial pfQuest runtime, old Turtle fallback, live pin updates without ID query")
+        end
+        do
+            local function octoScope()
+                pfQuest.mapButton=pfQuestMapDropdown
+                pfQuest.mapButton.UpdateMenu=noop
+                pfQuestMapDropdownButton=CreateFrame("Button",nil,pfQuest.mapButton)
+                pfQuestMapDropdownButton:SetScript("OnClick",noop)
+                pfQuestMapDropdownText=pfQuest.mapButton:CreateFontString()
+            end
+            local savedSelection=GetQuestLogSelection
+            local testHost=setup(octoScope)
+            GetQuestLogSelection=savedSelection
+            fire(WorldMapFrame,"OnShow")
+            local scope=pfQuest.mapButton
+            assert(scope._dfScope and scope.parent==scope._dfScope and scope._dfMapSkin)
+            assert(testHost.filterButton.point[4]==-4 and testHost.regionButton.label:GetText()=="")
+            assert(pfQuestMapDropdownButton:GetScript("OnClick")==noop)
+            click(testHost.filterButton)
+            click(testHost.filterMenu.legendButton)
+            assert(not scope._dfScope:IsShown())
+            click(testHost.filterMenu.legendButton)
+            assert(scope._dfScope:IsShown())
+            fire(WorldMapFrame,"OnHide")
+            pfQuestMapDropdownButton,pfQuestMapDropdownText=nil,nil
+            log("PASS: OCTO tracking scope in filter, original pfQuest callbacks and merged region menu")
         end
         -- A client launched before the TOC update can reload the sidebar without questareas.lua.
         do

@@ -4,7 +4,6 @@ setfenv(1, DFUI:GetEnv())
 local P=DFUI.MapQuestCompat
 local N = DFUI.Tweaks
 local ART = DFUI:GetInfoOrCons("media") .. "map\\"
-local CHECK = DFUI:GetInfoOrCons("tex") .. "panels\\df\\professions\\recipe\\checkbox-"
 local T = DFUI.Typography
 local S = DFUI.MapStyle
 DFUI:NewDefaults("WorldMap", {
@@ -81,6 +80,11 @@ local function makeWaypoints(host, button, bar)
         bar.placing=armed
         bar:UpdateCenter()
         locate:SetEnabledDF(p~=nil)
+        if p then locate:Show() else locate:Hide() end
+        if host.locatePlayer then
+            host.locatePlayer:ClearAllPoints()
+            host.locatePlayer:SetPoint("RIGHT",p and locate or toggle,"LEFT",-6,0)
+        end
         local x,y
         if p then
             local c,z,file=mapKey()
@@ -160,6 +164,7 @@ local function makeWaypoints(host, button, bar)
                 if dx*dx+dy*dy<=12*12 then
                     if IsShiftKeyDown() then share() return end
                     if DFUI.tempDB.Map.enabled and DFUI.tempDB.Map.trackWaypoint then
+                        DFUI.MapNavigation.rarePoint=nil
                         p.paused=not p.paused or nil
                         DFUI.MapNavigation:Refresh()
                         refresh()
@@ -184,6 +189,7 @@ local function makeWaypoints(host, button, bar)
                     locating=false
                     stopPing()
                     db.mapWaypoint=p
+                    DFUI.MapNavigation.rarePoint=nil
                     DFUI.MapNavigation:Refresh()
                     armed=false
                     refresh()
@@ -908,6 +914,7 @@ local function makeHeader(host,button,bar,toggle,pin,reset,refresh)
     path.rail=rail
     local crumbs,seps={},{}
     local function up(btn)
+        if btn.region then regionMenu:Open() return end
         reset()
         SetMapZoom(btn.continent)
     end
@@ -929,6 +936,9 @@ local function makeHeader(host,button,bar,toggle,pin,reset,refresh)
         local scale=host:GetEffectiveScale()
         local width=math.floor(button:GetWidth()*button:GetEffectiveScale()/scale+.5)
         local drop=P.Dropdown()
+        if drop and drop._dfScope then drop=nil end
+        -- Unknown pfQuest versions keep their own top-level menu and spacing.
+        local compactPath=not drop
         if drop and not drop._dfHeaderHook then
             drop._dfHeaderHook=true
             local function resize()
@@ -960,7 +970,14 @@ local function makeHeader(host,button,bar,toggle,pin,reset,refresh)
         local compact=width<840 or width-reserve<640
         local actionWidth=compact and 66 or 84
         toggle:SetWidth(compact and 66 or 82)
-        switch:SetWidth(compact and 82 or 99)
+        switch:SetWidth(compactPath and 24 or compact and 82 or 99)
+        host.regionButton:SetLabel(compactPath and "" or DFUI.L("切换区域"))
+        switch:ClearAllPoints()
+        switch:SetPoint("RIGHT",player,"LEFT",-6,0)
+        host.foldAnchor=compactPath and player or host.regionButton
+        if fold and host.journal.toggle then
+            host.journal.toggle:SetPoint("RIGHT",host.foldAnchor,"LEFT",-6,0)
+        end
         player:SetWidth(actionWidth)
         host.locatePin:SetWidth(actionWidth)
         local tools=toggle:GetWidth()+pin:GetWidth()+2*actionWidth+switch:GetWidth()
@@ -969,9 +986,6 @@ local function makeHeader(host,button,bar,toggle,pin,reset,refresh)
         local shift=portrait and 34 or 0
         if portrait then emblem:Show() else emblem:Hide() end
         path:SetPoint("LEFT",button,"TOPLEFT",shift,16.5)
-        if host.revealToggle then
-            host.revealToggle:SetPoint("TOPLEFT",host,"TOPLEFT",portrait and 56 or 12,-2)
-        end
         space=space-shift
         path:SetWidth(math.max(1,space))
         local level=c and c>0 and (z and z>0 and 3 or 2) or 1
@@ -1007,7 +1021,12 @@ local function makeHeader(host,button,bar,toggle,pin,reset,refresh)
                 end
                 b.continent=i==1 and 0 or c
                 fitLabel(b,labels[i],w+extra,10)
-                b:SetEnabledDF(i<level)
+                b.region=compactPath and i==level
+                b:SetEnabledDF(i<level or b.region)
+                if b.region then
+                    switch:ClearAllPoints()
+                    switch:SetPoint("LEFT",b,"RIGHT",tail and 13 or 2,0)
+                end
                 b:Show()
                 if seps[i] then
                     if i==first then seps[i]:Hide() else seps[i]:Show() end
@@ -1081,8 +1100,25 @@ local function makeLegend(menu,cover,options,reset,supported)
         DFUI.SetButtonRole(markers.buttonClean,"danger")
         marker("buttonReset",DFUI.L("重建标记"),"RIGHT",DFUI.L("按当前追踪设置重建所有 pfQuest 任务标记"))
     end
+    -- Keep the original four pfQuest actions, trackingmethod and ResetAll.
+    local scope=P.Dropdown()
+    if scope and pfQuest and pfQuest.mapButton==scope and scope.UpdateMenu and scope.SetParent and P.DropParts() then
+        local slot=CreateFrame("Frame",nil,menu)
+        slot:SetWidth(166) slot:SetHeight(25)
+        slot:SetPoint("BOTTOM",menu,"BOTTOM",0,markers and 68 or 39)
+        scope._dfScope=slot
+        scope:SetParent(slot)
+        scope:ClearAllPoints()
+        scope:SetPoint("RIGHT",slot,"RIGHT",14,0)
+        local function style() S.QuestDrop(scope,166,scope:GetEffectiveScale()/slot:GetEffectiveScale()) end
+        HookScript(scope,"OnShow",style)
+        style()
+    else scope=nil end
     local toggle
     local function flip(show)
+        if scope then
+            if show then scope._dfScope:Hide() else scope._dfScope:Show() end
+        end
         if markers then
             if show then markers:Hide() else markers:Show() end
         end
@@ -1096,7 +1132,7 @@ local function makeLegend(menu,cover,options,reset,supported)
             page:Hide()
             for _,cb in ipairs(options) do cb:Show() end
             reset:Show()
-            menu:SetHeight(54+26*table.getn(options)+(markers and 29 or 0))
+            menu:SetHeight(54+26*table.getn(options)+(markers and 29 or 0)+(scope and 29 or 0))
             toggle:SetLabel(DFUI.L("地图图例"))
         end
     end
@@ -1117,28 +1153,11 @@ function N:MapTools(host)
     host.layoutMapHeader=layout
     local supported,redraw,stop,summary,journal=makeFocus(map,button,bar,host)
     local options={}
-    local function mapCheck(parent,label,size)
-        local cb=CreatePanelCheckbox(parent,label,size)
-        cb:SetNormalTexture(CHECK.."up.tga")
-        cb:SetPushedTexture(CHECK.."down.tga")
-        cb:SetHighlightTexture(CHECK.."highlight.tga","ADD")
-        cb:SetCheckedTexture(CHECK.."check.tga")
-        cb:SetDisabledCheckedTexture(CHECK.."check-disabled.tga")
-        return cb
-    end
-    -- 放在标题栏，避开第二行的地名、侧栏开关和 pfQuest 下拉菜单。
-    local reveal=mapCheck(host,DFUI.L("显示未探索区域"),T.dense)
-    host.revealToggle=reveal
-    reveal:SetWidth(18) reveal:SetHeight(18)
-    reveal:SetFrameLevel(host:GetFrameLevel()+9)
-    reveal:SetPoint("TOPLEFT",host,"TOPLEFT",12,-2)
-    DFUI.tools.CheckboxArea(reveal,3,96,1)
     local revealOption,markerOption
     function bar.syncReveal()
         local external=N:MapRevealControl()
         local active=DFUI.tempDB.WorldMap.reveal
         if external then active=external:GetChecked() end
-        reveal:SetChecked(active and true or false)
         if revealOption then revealOption:SetChecked(active and true or false) end
         if markerOption then
             if active and not external then markerOption:Enable() else markerOption:Disable() end
@@ -1148,14 +1167,6 @@ function N:MapTools(host)
         N:ToggleMapReveal()
         bar.syncReveal()
     end
-    reveal:SetScript("OnClick",toggleReveal)
-    reveal:SetScript("OnEnter",function()
-        DFUI.tools.ShowPanelTip(reveal,"ANCHOR_BOTTOM",DFUI.L("显示未探索区域"),
-            DFUI.L("预览区域地图的未探索地形，不改变角色探索进度。"),
-            N:MapRevealControl() and DFUI.L("当前由 ShaguTweaks-extras 控制。") or DFUI.L("点击可随时恢复探索迷雾。"))
-    end)
-    reveal:SetScript("OnLeave",DFUI.tools.LeavePanelTip)
-    reveal:SetScript("OnHide",DFUI.tools.LeavePanelTip)
     local function delegated(cb)
         return (cb.key=="reveal" or cb.key=="markers") and N:MapRevealControl()
     end
@@ -1174,7 +1185,7 @@ function N:MapTools(host)
         bar.syncReveal()
     end
     local function add(key,label,parentKey,localOption,module)
-        local cb=mapCheck(menu,label,T.dense)
+        local cb=S.Checkbox(menu,label,T.dense)
         cb:SetPoint("TOPLEFT",menu,"TOPLEFT",14,-12-26*table.getn(options))
         DFUI.tools.CheckboxArea(cb,6,140,2)
         cb.key,cb.parentKey,cb.localOption,cb.module=key,parentKey,localOption,module or "WorldMap"
@@ -1203,6 +1214,13 @@ function N:MapTools(host)
     if DFUI.tempDB.Map.enabled then add("trackWaypoint",DFUI.L("小地图追踪标点"),nil,nil,"Map") end
     if self:Own(29) then add("memberColors",DFUI.L("队友职业色")) end
     revealOption=add("reveal",DFUI.L("显示未探索区域"))
+    revealOption:SetScript("OnEnter",function()
+        DFUI.tools.ShowPanelTip(revealOption,"ANCHOR_BOTTOM",DFUI.L("显示未探索区域"),
+            DFUI.L("预览区域地图的未探索地形，不改变角色探索进度。"),
+            N:MapRevealControl() and DFUI.L("当前由 ShaguTweaks-extras 控制。") or DFUI.L("点击可随时恢复探索迷雾。"))
+    end)
+    revealOption:SetScript("OnLeave",DFUI.tools.LeavePanelTip)
+    revealOption:SetScript("OnHide",DFUI.tools.LeavePanelTip)
     markerOption=add("markers",DFUI.L("探索点提示"),"reveal")
     bar.syncReveal()
     add("questSummary",DFUI.L("任务摘要与进度"),nil,true)
@@ -1240,6 +1258,7 @@ function N:MapTools(host)
         local a,b,f=mapKey()
         if a~=c or b~=z or f~=file then
             c,z,file=a,b,f
+            if journal and journal.RareMapChanged then journal:RareMapChanged() end
             if journal then journal:Schedule(true) end
             -- pfQuest 的“显示”可能已完成跳区和定位，地图事件稍后才到达。
             redraw()

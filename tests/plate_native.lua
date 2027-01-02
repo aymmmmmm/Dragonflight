@@ -79,6 +79,7 @@ function CreateFrame(kind,name,parent)
 end
 function UIParent:GetScale() return .8 end
 function UIParent:GetEffectiveScale() return .8 end
+function UIParent:GetFrameLevel() return 0 end
 function GetScreenWidth() return 1920 end
 function GetScreenHeight() return 1080 end
 function GetComboPoints() return 2 end
@@ -610,6 +611,32 @@ do
     local _,edge=L:PlateColors(d.kind,d.target,style,L:CombatColors(d,style))
     assert(edge==style.highlightColor,"1C combat border masked selected colour")
     style.targetHighlight,style.combatBorder=highlight,border
+end
+if SUPERWOW_VERSION then
+    local prior,attack,position,select,play,visible=UnitClassification,UnitCanAttack,UnitPosition,TargetUnit,PlaySound,UnitIsVisible
+    local hits=0
+    UnitClassification=function(u) if u=="G1" then return "rareelite" end return "normal" end
+    UnitIsVisible=function() return true end
+    UnitCanAttack=UnitIsVisible
+    UnitPosition=function(u) return u=="player" and 15 or 55,10,1 end
+    TargetUnit=function(u) assert(u=="G1") target=u end
+    PlaySound=function(s) assert(s=="LevelUp") hits=hits+1 end
+    local tracker=DFUI.Rares
+    tracker:Start()
+    target=nil
+    L:Refresh()
+    assert(d.rareRecord and d.rareIcon:IsShown() and hits==1)
+    local scans=worldScans
+    tracker.driver:GetScript("OnUpdate")()
+    assert(target=="G1" and scans==worldScans)
+    for i=1,25 do L:Refresh() end
+    assert(hits==1)
+    a:Hide()
+    assert(not d.rareIcon:IsShown())
+    tracker:Reset()
+    UnitClassification,UnitCanAttack,UnitPosition,TargetUnit,PlaySound,UnitIsVisible=prior,attack,position,select,play,visible
+    a:Show() L:Refresh()
+    log("PASS: rare uses verified plate without a second world scan",locale)
 end
 local pool=n
 for i=1,100 do

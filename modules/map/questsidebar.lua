@@ -1280,6 +1280,7 @@ local function makeList(side,actions)
         elseif self.list:IsShown() then mark() end
     end
     function side:AreaHover(id,pin)
+        if self.rareOpen then return end
         if self.areaTip then self.tip:Hide() self.areaTip=nil end
         if not self:IsShown() then return end
         hovered=id and {[id]=true} or nil
@@ -1292,6 +1293,7 @@ local function makeList(side,actions)
         end
     end
     function side:PinHover(pin)
+        if self.rareOpen then return end
         if self.areas then self.areas:Hover(pin) end
         if not self:IsShown() then return end
         hovered=nil
@@ -1401,6 +1403,7 @@ local function makeList(side,actions)
         end
         actions.select(q,goal)
         if action=="details" then
+            if side.rareOpen then side:SetRare(false) end
             if side.trip and side.detail.quest.id~=q.id then
                 side.trip=nil
                 side.detail.back:SetLabel(DFUI.L("‹  返回列表"))
@@ -1750,7 +1753,7 @@ local function makeList(side,actions)
         renderedGroups=side.groups
         lines={}
         local headings=0
-        local needle=string.lower(side.search:GetText() or "")
+        local needle=string.lower(side.taskQuery or side.search:GetText() or "")
         -- 按原生日志标题及行号排列，进行中和可交付共用一个地区。
         -- 地图独立折叠，不能调用原生折叠接口改变 QuestLog 的序号。
         local sections,byZone={},{}
@@ -1843,6 +1846,7 @@ local function makeList(side,actions)
     end
     -- 保留搜索、折叠状态和滚动位置，仅释放本轮数据。行池仍可复用。
     function side:ReleaseList()
+        if self.rareOpen then self:SetRare(false) end
         self:SetScript("OnUpdate",nil)
         self:ClearInteraction()
         self:Back(true)
@@ -2036,8 +2040,10 @@ function N:MapQuestSidebar(host,actions)
             side.height=button:GetHeight()*ratio+26
             side:SetHeight(side.height)
             side:Show()
+            if side.RareMapChanged then side:RareMapChanged() end
         else
-            toggle:SetPoint("RIGHT",host.regionButton,"LEFT",-6,0)
+            local anchor=host.foldAnchor or host.regionButton
+            toggle:SetPoint("RIGHT",anchor,"LEFT",-6,0)
             search:ClearFocus()
             side:ReleaseList()
             offers=nil
@@ -2101,7 +2107,9 @@ function N:MapQuestSidebar(host,actions)
         side.zoneLabel=zone or DFUI.L("任务日志")
         heading:SetText(DFUI.TruncateToWidth(side.zoneLabel,search:GetWidth(),heading))
         side:SetPinHint(not changed and pinHint:IsShown())
-        total:SetText(DFUI.L("任务 ")..n..(MAX_QUESTLOG_QUESTS and ("/"..MAX_QUESTLOG_QUESTS) or ""))
+        local amount=n..(MAX_QUESTLOG_QUESTS and ("/"..MAX_QUESTLOG_QUESTS) or "")
+        local text=DFUI.L("任务 ")..amount
+        total:SetText(side.rareToggle and DFUI.MeasureWidth(text,total)>55 and amount or text)
         local current=side:Populate(groups,changed and not trip and not restored)
         if side.summaryPending then
             side.summaryPending=nil
@@ -2179,10 +2187,12 @@ function N:MapQuestSidebar(host,actions)
     end)
     HookScript(toggle,"OnLeave",function() face(false) DFUI.tools.LeavePanelTip() end)
     makeList(side,actions)
+    if DFUI.Rares then DFUI.Rares:Attach(side,hint,total) end
     search:SetScript("OnTextChanged",function()
         if (search:GetText() or "")=="" then hint:Show() clear:Hide()
         else hint:Hide() clear:Show() end
-        side:Search()
+        if side.rareOpen then side.rarePanel:Refresh()
+        elseif not side.taskQuery then side:Search() end
     end)
     local function clearSearch() search:SetText("") search:ClearFocus() end
     clear:SetScript("OnClick",clearSearch)

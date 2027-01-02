@@ -93,6 +93,10 @@ modules\bags\window.lua
 modules\bags\container.lua
 modules\map\pfquest.lua
 modules\map\navigation.lua
+data\rares.lua
+modules\map\rares.lua
+modules\map\rarealert.lua
+modules\map\raremap.lua
 modules\map\map.lua
 modules\map\collect.lua
 modules\map\mapstyle.lua

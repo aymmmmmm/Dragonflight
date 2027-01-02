@@ -255,6 +255,17 @@ function S.Button(parent,width,text,click,kind,size)
     b:SetLabel(text)
     return b
 end
+local CHECK = DFUI:GetInfoOrCons("tex") .. "panels\\df\\professions\\recipe\\checkbox-"
+function S.Checkbox(parent,label,size)
+    local cb=CreatePanelCheckbox(parent,label,size)
+    cb:SetNormalTexture(CHECK.."up.tga")
+    cb:SetPushedTexture(CHECK.."down.tga")
+    cb:SetHighlightTexture(CHECK.."highlight.tga","ADD")
+    cb:SetCheckedTexture(CHECK.."check.tga")
+    cb:SetDisabledCheckedTexture(CHECK.."check-disabled.tga")
+    return cb
+end
+
 function S.Filter(parent,width,text,menuWidth,size)
     local b=S.Button(parent,width,text,nil,"drop",size)
     return DFUI.CreatePanelFilter(parent,"WorldMapFilter",size or T.body,menuWidth,b)

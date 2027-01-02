@@ -35,10 +35,14 @@ def cases(group):
                     "PASS: offscreen journal", "PASS: four viewport sizes", "PASS: 30 map cycles",
                     "PASS: Elwynn 12/3/0 scrollbar", "PASS: Shagu exploration", "PASS: waypoint hit",
                     "PASS: delegated map filter", "PASS: resize fit",
-                    "PASS: exploration fallback", "PASS: title reveal control", "PASS: patch-9 terrain",
+                    "PASS: exploration fallback", "PASS: one reveal control", "PASS: patch-9 terrain",
+                    "PASS: OCTO tracking scope in filter",
                     "PASS: journal scrollbar", "PASS: map journal with pfQuest and missing area module",
                     "PASS: partial pfQuest runtime", "PASS: single native taxi",
                     "PASS: Wetlands geometry", "PASS: compact first map"))
+            for toc in ("Dragonflight.toc", "Dragonflight-Fix.toc"):
+                yield (f"rares {lang} {toc}", ADDON, [LUA, "tests/rare_tracking.lua", lang, toc],
+                       ("PASS rares: exact identity",))
             yield (f"journal {lang}", ADDON, [LUA, "tests/ui_questlog.lua", lang],
                    ("PASS: quest log selection",))
         yield ("area atlas", ADDON, ["node", "tests/build_quest_areas.js", "--verify"],

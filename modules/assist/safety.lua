@@ -251,6 +251,8 @@ DFUI.Assist:register({
             if not UnitCanAttack("player", "target") then return end
 
             local cls = UnitClassification("target")
+            if DFUI.Rares and DFUI.Rares:Enabled(cls) and not UnitIsDead("target")
+                and (not UnitIsVisible or UnitIsVisible("target")) then return end
             local lvl = UnitLevel("target")
             local skull = (lvl == -1)
             local dangerous = (cls == "elite" or cls == "worldboss"

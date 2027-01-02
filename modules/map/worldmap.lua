@@ -87,6 +87,7 @@ DFUI:NewDefaults("WorldMap", {
 })
 
 DFUI:NewMod("WorldMap", 6, function()
+    if DFUI.Rares then DFUI.Rares:Start() end
     -- 隐藏暴雪地图 chrome + 冗余导航控件（面包屑已替代）：
     --  · 12 块框架背景纸(WorldMapFrameTexture, UI-WorldMap-*) + 8 块最小化边框：地形底图在
     --    WorldMapDetailFrame 子框、不在这 20 个里，隐藏它们不动地形（阶段0 实证）。SetAlpha(0) 防 Show 恢复。

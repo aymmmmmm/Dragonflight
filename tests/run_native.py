@@ -35,13 +35,25 @@ for sheet in ("overview.tga", "overview2.tga", "overview-secondary.tga"):
 def check_map_art():
     style=(root/'modules/map/mapstyle.lua').read_text('utf-8')
     sizes={}
-    for name in set(re.findall(r'"([a-z-]+\.(?:blp|tga))"', style)):
-        data=(root/'media/map'/name).read_bytes()
+    # The rare menu shares the recipe checkboxes. Resolve each texture using
+    # its Lua prefix instead of treating every quoted suffix as a map file.
+    prefix=re.search(r'local CHECK\s*=.*?GetInfoOrCons\("tex"\)\s*\.\.\s*"([^"]+)"',style)
+    assert prefix, 'map checkbox texture prefix'
+    checkbox=prefix.group(1).replace('\\\\','/')
+    names=set(re.findall(r'(media|CHECK)\s*\.\.\s*"([a-z_-]+\.(?:blp|tga))"',style))
+    assert len([n for base,n in names if base=='CHECK'])==5
+    for base,name in names:
+        path=root/'media/tex'/(checkbox+name) if base=='CHECK' else root/'media/map'/name
+        data=path.read_bytes()
+        if name.endswith('.blp'):
+            assert data[:4]==b'BLP2', path
+            continue
         assert data[2]==2 and data[16:18]==bytes((32,40)), name
         w,h=int.from_bytes(data[12:14],'little'),int.from_bytes(data[14:16],'little')
         assert all(0<n<=512 and n&(n-1)==0 for n in (w,h)), (name,w,h)
         assert len(data)==18+w*h*4, name
-        sizes[name]=(w,h)
+        if base=='media':
+            sizes[name]=(w,h)
     assert len(sizes)>=6
     pages=re.findall(r'"([a-z-]+\.tga)"', style.split('local atlas={')[1].split('}')[0])
     rects=re.findall(r'\w+=\{(\d+,\d+,\d+,\d+,\d+)\}', style.split('local uv={')[1].split('function S.Set')[0])
@@ -154,6 +166,7 @@ with tempfile.TemporaryDirectory(prefix='dfui-offline-') as temp:
     ui_suites.append(Path('tests/ui_challenges.lua'))
     ui_suites.extend([Path('tests/actionprofiles.lua'), Path('tests/ui_actionprofiles.lua')])
     ui_suites.append(Path('tests/event_safety.lua'))
+    ui_suites.append(Path('tests/rare_tracking.lua'))
     ui_suites.append(Path('tests/p0_prediction.lua'))
     ui_suites.append(Path('tests/p0_threat.lua'))
     ui_suites.append(Path('tests/p0_recovery.lua'))

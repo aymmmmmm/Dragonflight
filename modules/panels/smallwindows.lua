@@ -149,7 +149,7 @@ DFUI.Tweaks:Login(function()
                 -- A running 1.12 client may not have indexed a new TGA yet.
                 local line=bg:CreateTexture(nil,"ARTWORK")
                 bind(line,"menuDivider")
-                local label=bg:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+                local label=DFUI.Typography.New(bg,nil,"OVERLAY","GameFontNormalSmall")
                 label:SetText(DFUI.L(key))
                 line:SetHeight(8)
                 line:Hide() label:Hide()

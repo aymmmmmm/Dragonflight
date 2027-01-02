@@ -163,15 +163,23 @@ function nav:Update()
     end
 end
 
-function nav:Refresh()
-    if not self.layer then return end
+function nav:CanTrack()
     local db=DFUI.tempDB
-    local point=_G.DFUI_CharacterDB and _G.DFUI_CharacterDB.mapWaypoint
+    return self.layer and self.driver and db.Map.enabled and db.Map.trackWaypoint
+        and db.WorldMap.enabled and not Cartographer and not METAMAP_TITLE
+end
+
+function nav:Refresh()
+    -- A personal pin can supersede rare navigation while the journal is open.
+    local side=DFUI.Tweaks.journalSidebar
+    if side and side.rareOpen then side.rarePanel:Route()
+    elseif side and side.rarePin then side.rarePin:Draw(self.rarePoint) end
+    if not self.layer then return end
+    local point=self.rarePoint or (_G.DFUI_CharacterDB and _G.DFUI_CharacterDB.mapWaypoint)
     self.point,self.file,self.arrival=nil,nil,nil
     self.layer:Hide()
     self.driver:SetScript("OnUpdate",nil)
-    if not db.Map.enabled or not db.Map.trackWaypoint or not db.WorldMap.enabled
-        or Cartographer or METAMAP_TITLE or type(point)~="table" or point.paused
+    if not self:CanTrack() or type(point)~="table" or point.paused
         or not bounds[point.file] or type(point.x)~="number" or type(point.y)~="number"
         or point.x<0 or point.x>1 or point.y<0 or point.y>1 then return end
     self.point=point
