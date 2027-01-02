@@ -25,7 +25,7 @@ local function pageScene(tab,topic)
     if tab==7 or tab==8 then
         if topic=="全部" then return combined[tab] end
         if tab==8 then return topic=="物品提示" and "Tips" or "Bags" end
-        return (topic=="冷却数字" or topic=="距离提示") and "Cooldown" or "Bars"
+        return (topic=="冷却数字" or topic=="距离提示" or topic=="个人战斗资源条") and "Cooldown" or "Bars"
     end
     if tab==9 then
         if S.detail or topic=="姓名板" then return "Plate" end
@@ -126,6 +126,7 @@ local function route(m,k)
         return "Bars",mode or 1
     end
     if m=="ComboPoints" then return "Bars",9 end
+    if m=="PersonalResource" then return "Cooldown",4 end
     if m=="Cooldowns" or m=="RangeIndicator" then
         local topic=S.topicPage and S.topicPage.current
         if not S.base.workspace and (topic=="冷却数字" or topic=="距离提示" or topic=="全部") then
@@ -826,7 +827,8 @@ function P:Tab(tab,requested)
     if pref.foldedTopic~=topic then pref.foldedKey=nil end
     -- Reopening a tab keeps manual choices. Changing the editing topic follows it.
     if kind=="Cooldown" and pref.topic~=topic then
-        if topic=="距离提示" then pref.mode=2 elseif topic=="冷却数字" then pref.mode=1 end
+        if topic=="距离提示" then pref.mode=2 elseif topic=="冷却数字" then pref.mode=1
+        elseif topic=="个人战斗资源条" then pref.mode=4 end
         pref.topic=topic
     elseif kind=="Assist" and pref.topic~=topic then
         local L=DFUI.Assist.L

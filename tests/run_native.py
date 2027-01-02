@@ -178,6 +178,8 @@ with tempfile.TemporaryDirectory(prefix='dfui-offline-') as temp:
     ui_suites.extend(Path('tests/'+name+'.lua') for name in ('fix_modules','fix_core','fix2_core','fix2_libs','fix_unit','fix2_unit'))
     ui_suites.append(Path('tests/event_retention.lua'))
     ui_suites.append(Path('tests/ui_status.lua'))
+    ui_suites.append(Path('tests/personalresource.lua'))
+    ui_suites.append(Path('tests/personalresource_edit.lua'))
     ui_suites.append(Path('tests/ui_merchant.lua'))
     ui_suites.append(Path('tests/ui_questlog.lua'))
     ui_suites.append(Path('tests/ui_chat.lua'))

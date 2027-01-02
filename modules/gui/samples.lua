@@ -1221,6 +1221,14 @@ local function playCooldown()
     P.coolPlaying=not P.coolPlaying
 end
 function P:Cooldown(mode)
+    if mode==4 then
+        local c=profile().PersonalResource
+        heading("个人战斗资源条",0,0,244)
+        DFUI.DrawPersonalResourceSample(function(x,y,w,h,r,g,b,path,alpha)
+            tile(122+x,-36-y,w,h,path):SetVertexColor(r,g,b,alpha or 1)
+        end,c.combo,true)
+        return c.combatOnly and "仅在战斗中显示" or "始终显示"
+    end
     local cd,r=profile().Cooldowns,profile().RangeIndicator
     local focus=self.skill or 2
     local left=mode==3 and 0 or self.coolTime or times[focus]

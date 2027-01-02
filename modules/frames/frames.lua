@@ -79,6 +79,7 @@ DFUI:NewMod("Frames", 2, function()
             if DFUI.tempDB.Auras and DFUI.tempDB.Auras.watchBars then add(DFUIWatchBars,"重要增益条") end
             if DFUI.tempDB.Map.showWear then add(DFUIWear,"最低装备耐久") end
             add(DFUIAssistAttackBar,"攻击计时条")
+            add(DFUIPersonalResource,"个人战斗资源条")
             add(DFUIFocusFrame,"焦点框体") add(DFUIRaidFrame,"团队框体") add(DFUIPartyGrid,"小队框体（团队样式）")
             return frames,labels
         end
@@ -3699,6 +3700,10 @@ function E:Add(f,label,meter)
     elseif string.find(label,"地图") or string.find(label,"任务") or f==DFUI.questframe then a.category=5 a.alias="任务追踪"
     elseif string.find(label,"计时") or f==DFUI.castbar or string.find(label,"光环") then a.category=6 a.alias="读条增益" end
     if f==DFUI_BuffBar_Buffs then a.category=6 a.alias="光环增益减益附魔buff debuff" end
+    if name=="DFUIPersonalResource" then
+        a.category=4 a.common=true
+        a.alias=DFUI.L(label).." 脚下血条 法力 怒气 能量 连击点"
+    end
     if name=="DFUISkillAlertButton" then
         a.category=5
         a.common=true
@@ -4660,6 +4665,7 @@ local function paint(b,p)
     end
 end
 function E:SampleVisible(a)
+    if a.id=="DFUIPersonalResource" then return true end
     if a.id=="DFUITooltipAnchor" or a.id=="MiniMapMailFrame" then return true end
     if self.trial and self.trial.reveal and self.trial.reveal[a] then return true end
     if a.virtual then
@@ -4881,6 +4887,14 @@ function E:Illustrate(a,sim)
         -- 只在编辑层画空信箱的示例，不触发原生来信事件和提醒动画。
         local size=32/DFUI:UIParentToFrameScale(a.f)
         region(s.art,"ARTWORK",(w-size)/2,(h-size)/2,size,size):SetTexture(DFUI:GetInfoOrCons("tex").."minimap\\mail.tga")
+    elseif a.id=="DFUIPersonalResource" then
+        local k=w/a.f:GetWidth()
+        DFUI.DrawPersonalResourceSample(function(x,y,width,height,r,g,b,path,alpha)
+            local t=region(s.art,"ARTWORK",w/2+x*k,y*k,width*k,height*k)
+            t:SetTexture(path or "Interface\\Buttons\\WHITE8X8")
+            t:SetTexCoord(0,1,0,1)
+            t:SetVertexColor(r,g,b,alpha or 1)
+        end,DFUI.tempDB.PersonalResource.combo)
     elseif a.id=="DFUITooltipAnchor" then
         local k=a.value
         local pad=9*k

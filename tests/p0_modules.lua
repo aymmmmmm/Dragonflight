@@ -79,7 +79,7 @@ for k in pairs(mods) do
     db[k].enabled=false
 end
 table.sort(names)
-assert(table.getn(names)==64,table.getn(names))
+assert(table.getn(names)==65 and mods.PersonalResource,table.getn(names))
 if mode=="gates" then
     local observed={}
     for k,entry in pairs(mods) do
@@ -98,7 +98,7 @@ if mode=="gates" then
         end
     end
     checkErrors()
-    log("PASS: 64 isolated and 64 individually disabled gates",DFUI_TEST_TOC,table.concat(names,","))
+    log("PASS: 65 isolated and 65 individually disabled gates",DFUI_TEST_TOC,table.concat(names,","))
     return
 end
 local function start(k)

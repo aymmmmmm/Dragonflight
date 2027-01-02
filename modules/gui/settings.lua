@@ -469,7 +469,7 @@ local topics={
         ["多功能条 1"]="下方动作条",["多功能条 2"]="下方动作条",
         ["多功能条 3"]="侧边动作条",["多功能条 4"]="侧边动作条",
         ["动作信息"]="快捷键与宏",["宏文字"]="快捷键与宏",["文字设置"]="快捷键与宏",["宠物条"]="宠物与姿态",["变形条"]="宠物与姿态",
-        Cooldowns="冷却数字",RangeIndicator="距离提示",ComboPoints="连击点"},
+        Cooldowns="冷却数字",RangeIndicator="距离提示",ComboPoints="连击点",PersonalResource="个人战斗资源条"},
     [8]={Bags="背包按钮",["物品窗口"]="背包与银行",["背包与银行"]="背包与银行",["物品提示"]="物品提示",Items="交易与商人",Merchant="交易与商人",TradeSkill="交易与商人"},
     [9]={Cast="施法条",TargetCast="施法条",Nameplates="姓名板",Ui="姓名板"},
     [10]={Chat="聊天窗口",["时间戳"]="时间戳",["聊天交互"]="输入与交互",["网址与链接"]="网址与链接"},
@@ -486,7 +486,7 @@ local topics={
 }
 -- Keep related objects together even when some modules have no controls.
 local topicOrder={
-    [7]={"主动作条","下方动作条","侧边动作条","宠物与姿态","快捷键与宏","冷却数字","距离提示","连击点","装饰与翻页"},
+    [7]={"主动作条","下方动作条","侧边动作条","宠物与姿态","快捷键与宏","冷却数字","距离提示","连击点","个人战斗资源条","装饰与翻页"},
     [8]={"背包与银行","背包按钮","物品提示","交易与商人"},
     [10]={"聊天窗口","时间戳","输入与交互","网址与链接"},
     [11]={"设置窗口","镜头与外观","错误与警报","鼠标提示","装备与对比","拾取与投骰","宏命令"},
@@ -1030,6 +1030,7 @@ task("治疗预读 预估治疗","HealPredict.enabled Raid.prediction Raid.healD
 task("护盾条 护盾值","Shield.shieldShowBar Shield.shieldShowText")
 task("低血量 低血量报警 残血提示","Ui.lowHpWarn Ui.lowHpThreshold Assist.safeHealth")
 task("连击点 连击点显示","ComboPoints.enabled full.nameplates.cpdisplay ComboPoints.scale ComboPoints.color")
+task("个人战斗资源条 个人资源条 脚下血条","PersonalResource.enabled PersonalResource.combatOnly PersonalResource.combo")
 task("重要增益 重要增益条","Auras.watchBars Auras.watchCombat Auras.watchKeep")
 
 for unit,key in pairs({["玩家"]="player",["自己"]="player",["目标"]="target",["小队"]="party",["队伍"]="party",["宠物"]="pet"}) do

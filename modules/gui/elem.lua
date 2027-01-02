@@ -637,6 +637,7 @@ DFUI:NewMod("Gui-elem", 3, function()
             ["RangeIndicator"]    = {7, 2},
             ["Cooldowns"] = {7, 3},
             ["ComboPoints"] = {7, 5},
+            ["PersonalResource"] = {7, 6},
             ["Bags"]    = {8, 1},
             ["Cast"]    = {9, 1},
             ["Chat"]    = {10, 1},

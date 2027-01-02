@@ -1595,7 +1595,7 @@ local function previewTests()
             log("PASS: 3 floating combat arrows, centered bounds, alert, attack frame, spark and clearing")
         end
         local cases={
-            {"Items.itemDetails","Tips",3},{"Cooldowns.showText","Cooldown",3},
+            {"Items.itemDetails","Tips",3},{"Cooldowns.showText","Cooldown",4},
             {"Bags.inventoryScale","Bags",2},{"Map.mapSize","Map",2},{"Xprep.xpBarWidth","Xprep",5,false},
             {"Chat.chatTimestamps","Chat",3},{"Loot.scale","Loot",2},{"Tooltip.toolTipMouse","Tooltip",2},
             {"Micro.switchColor","Micro",2,true},{"Assist.uiTargetArrow","Assist",6},
@@ -4072,7 +4072,8 @@ local function workspaceTests()
         end
     end
     for key in pairs(S.entries) do n=n+1 assert(seen[key],key) end
-    assert(count==n and count==indexed and groups==107)
+    assert(count==n and count==indexed and groups==108)
+    assert(W.routes["PersonalResource.combo"].object.name=="战斗提示")
     do
         local id="Map.trackWaypoint"
         local route=assert(W.routes[id],id)

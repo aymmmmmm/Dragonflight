@@ -173,6 +173,7 @@ modules\ui\itemreplacement.lua
 modules\ui\itemcompare.lua
 modules\ui\colors.lua
 modules\ui\combopoints.lua
+modules\unit\personalresource.lua
 modules\unit\player.lua
 modules\unit\target.lua
 modules\unit\mini.lua

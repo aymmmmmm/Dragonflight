@@ -6,7 +6,7 @@ local tile,box,text,tint=D.tile,D.box,D.text,D.tint
 local gold,muted=DFUI.Typography.gold,DFUI.Typography.hint
 P.pages={
     Tips={tab=8,title="物品提示",options={"装备","材料","消耗品"}},
-    Cooldown={tab=7,title="冷却与距离",options={"冷却中","超出距离","冷却结束"}},
+    Cooldown={tab=7,title="冷却与距离",options={"冷却中","超出距离","冷却结束","个人战斗资源条"}},
     Bags={tab=8,title="背包",options={"背包","银行"}},
     Chat={tab=10,title="聊天",options={"综合","队伍","交易"}},
     Tooltip={tab=11,title="提示框",options={"玩家","怪物","装备对比","角色装备"}},

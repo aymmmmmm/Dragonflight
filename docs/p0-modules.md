@@ -26,6 +26,7 @@
 | Bars | [bars/bars.lua](../modules/bars/bars.lua) | 1 | 原生动作按钮、快捷键文字、动作槽与独立方案 | M3 S2 · 快捷键文字先走原函数，仅更新自有标签。天赋自动加载跟随动作条，手动 /abp 独立。 |
 | RangeIndicator | [bars/range.lua](../modules/bars/range.lua) | 1 | 原生动作按钮与距离 API | M3 · 仅负责距离提示，不接管原生快捷键文字。关 Bars 时仍检查原生刷新和改键。 |
 | ComboPoints | [ui/combopoints.lua](../modules/ui/combopoints.lua) | 1 | 原生连击点与目标事件 | C1 · 快速换目标、变形和无目标时不应残留上一目标点数。 |
+| PersonalResource | [unit/personalresource.lua](../modules/unit/personalresource.lua) | 2 | libunitscan、玩家生命与资源事件，可选独立连击点和资源配色 | C1 · 切目标、变形、死亡复活和进脱战即时刷新。内嵌点数消失时恢复独立条。 |
 | Cooldowns | [ui/cooldowns.lua](../modules/ui/cooldowns.lua) | 5 | 原生冷却接口、按钮与外部冷却显示 | C3 M4 · 核对多来源冷却、隐藏与复用图标、关模块后第三方数字显示。 |
 | MacroTools | [bars/macrotools.lua](../modules/bars/macrotools.lua) | 22 | 聊天发送入口、宏和 Tweaks 开关 | M4 S4 · 确认包装只执行一次，关模块后原始发送参数与返回值正常。 |
 | Bags | [bags/bags.lua](../modules/bags/bags.lua) | 1 | Inventory、Bank、Items、Bagshui、Assist | S4 M3 M4 · Bagshui 接管时让出容器，角色保护表不可信时保留原生窗口。手动出售和辅助卖灰独立核对保护。底部按钮只设置自己的数字层级，保留共用计数函数与原有悬停行为。 |
