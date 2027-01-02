@@ -210,6 +210,11 @@ for _,i in ipairs({19,5,20,21,6,25,11,13,24}) do
     elseif i==13 then
         assert(page.effects[1].layers[2].edgeKey=="target")
     elseif i==24 then
+        for _,effect in ipairs(page.effects) do
+            near(effect.host.icon.opacity,.55)
+            assert(not effect.active)
+        end
+        tick(1.5)
         assert(page.effects[1].layers[2].edgeKey=="aura")
     elseif i==19 or i==20 or i==21 then
         tick(.95)
@@ -309,7 +314,7 @@ for _,screen in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440}}) do
         seconds=seconds+page.duration
     end
     closed()
-    assert(f.index==29 and seconds==93 and not DFUI.Motion.enabled)
+    assert(f.index==29 and seconds==95 and not DFUI.Motion.enabled)
     cmd("new")
     assert(string.find(f.heading:GetText(),"1 / 6",1,true))
     for j,id in ipairs({6,25,26,27,28,29}) do

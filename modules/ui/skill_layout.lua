@@ -56,6 +56,13 @@ end
 local function number(v)
     return type(v)=="number" and v-v==0
 end
+A.minBarHeight,A.maxBarHeight=8,40
+local function validBarHeight(v)
+    return number(v) and v==math.floor(v) and v>=A.minBarHeight and v<=A.maxBarHeight
+end
+local function validBarColor(v)
+    return number(v) and v==math.floor(v) and v>=0 and v<=16777215
+end
 local function validItem(item)
     if type(item)~="table" or type(item.name)~="string" or item.name=="" then return end
     if item.kind=="item" then return type(item.id)=="string" and string.find(item.id,"^%d+$") end
@@ -164,6 +171,8 @@ local function normalize(db)
         if g.mount~=true then set(g,"mount",nil) end
         if g.pop~=true then set(g,"pop",nil) end
         if not number(g.width) or g.width<=0 then set(g,"width",nil) end
+        if i~=4 or not validBarHeight(g.barHeight) then set(g,"barHeight",nil) end
+        if i~=4 or not validBarColor(g.barColor) then set(g,"barColor",nil) end
     end
     set(db,"items",compact(db.items))
     if db.shortcutPos and (type(db.shortcutPos)~="table" or not number(db.shortcutPos.x)
@@ -562,13 +571,19 @@ end
 function A:ExportLayout()
     local _,class=UnitClass("player")
     local parts={"DFCD1",class,GetLocale()}
-    for _,g in ipairs(self.db.groups) do
+    for i,g in ipairs(self.db.groups) do
         local fields={g.size,g.limit,g.x,g.y,g.gap,g.alpha,g.view,bool(g.timer),bool(g.inactive),bool(g.vertical),bool(g.moved),g.width or 220,bool(g.reverse),bool(g.tooltip),g.content or 1}
-        if g.delay or g.idle or g.mount or g.pop then
+        local styled=i==4 and (g.barHeight or g.barColor)
+        if g.delay or g.idle or g.mount or g.pop or styled then
             table.insert(fields,g.delay or 0)
             table.insert(fields,g.idle or 100)
             table.insert(fields,bool(g.mount))
             table.insert(fields,bool(g.pop))
+        end
+        -- The two optional fields keep old layouts byte-compatible. Black is RGB 0.
+        if styled then
+            table.insert(fields,g.barHeight or 0)
+            table.insert(fields,g.barColor or -1)
         end
         table.insert(parts,table.concat(fields,";"))
     end
@@ -598,6 +613,14 @@ function A:ImportLayout(code)
     local high={72,18,5000,3000,20,100,7,1,1,1,1,440,1,1,3,10,100,1,1}
     for i=1,4 do
         local fields=split(parts[i+3],";")
+        if i==4 and n(fields)==n(keys)+2 then
+            local color=tonumber(table.remove(fields))
+            local height=tonumber(table.remove(fields))
+            if height~=0 and not validBarHeight(height) then return end
+            if color~=-1 and not validBarColor(color) then return end
+            if height~=0 then s.groups[i].barHeight=height end
+            if color~=-1 then s.groups[i].barColor=color end
+        end
         if n(fields)~=15 and n(fields)~=n(keys) then return end
         if not validView(tonumber(fields[7]),i>2) then return end
         for j=1,n(fields) do
@@ -641,9 +664,7 @@ function A:ImportLayout(code)
             if not valid or not self:ValidEffect(f[j+1]) or not color or color<1 or color>5 or color~=math.floor(color) then return end
             if item.team and (f[j+1]~="ants" and f[j+1]~="flash") then return end
             if f[j+1]=="voice" and not self.voiceIDs[item.name] then return end
-            for _,existing in ipairs(item.rules) do
-                if existing.trigger==f[j] and existing.effect==f[j+1] and existing.color==color then return end
-            end
+            if self:HasRule(item,f[j],f[j+1],color) then return end
             table.insert(item.rules,{trigger=f[j],effect=f[j+1],color=color})
         end
         table.insert(s.items,item)

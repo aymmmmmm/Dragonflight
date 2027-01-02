@@ -38,12 +38,18 @@ local function ants(e,t)
     a:SetTexCoord((x-27)/512,(x+27)/512,(y-27)/512,(y+27)/512)
 end
 function A:StopVisuals(host)
+    local preview=self.centers.preview
+    if preview and preview.source==host then M.stop(preview,"center") end
     if not host or not host.dfEffects then return end
     for k,e in pairs(host.dfEffects) do
         if e.draw and string.sub(k,1,5)=="alert" then M.stop(host,k) end
     end
 end
 function A:Play(host,rule,item)
+    if rule.effect=="center" then
+        if host and item then self:ShowCenter(item,rule.trigger,nil,host) end
+        return
+    end
     local file=self.soundFiles[rule.effect]
     if rule.effect=="voice" then
         -- Optional split packages must never leave an existing voice rule silent.
@@ -173,7 +179,9 @@ function A:Notify(item,event,s)
     end
     for _,rule in ipairs(item.rules) do
         if rule.trigger==event then
-            if rule.effect~="ants" and rule.effect~="flash" then self:Play(nil,rule,item)
+            if rule.effect=="center" then
+                if visual then self:ShowCenter(item,event,s) end
+            elseif rule.effect~="ants" and rule.effect~="flash" then self:Play(nil,rule,item)
             elseif visual then
                 s.pending=s.pending or {}
                 table.insert(s.pending,rule)
@@ -188,10 +196,12 @@ local function stop(f)
     f.proc=nil
 end
 function A:Cancel(item)
+    M.stop(self.centers[item],"center")
     local f=self.bound and self.bound[item]
     if f then stop(f.fx) if f.bar then stop(f.bar) end end
 end
 function A:Clear()
+    for _,popup in ipairs(self.centerPool) do M.stop(popup,"center") end
     self.bound={}
     for _,row in pairs(self.groups) do
         row:EnableMouse(false)
@@ -316,6 +326,26 @@ local function sweepTime(f,left)
     if not sweep.phase then sweep:Show() end
     sweep.phase=phase
 end
+-- Store the height of the visible fill in UI units. The status bar texture
+-- has transparent padding and the old automatic size rounds before cropping.
+local _,fillRatio=DFUI.HealthFillBounds(1)
+function A:BarHeight(g)
+    return g.barHeight or math.floor(g.size*.64+.5)*fillRatio
+end
+function A:BarRGB(g)
+    local rgb=g.barColor
+    if not rgb then return 1,.5,.25 end
+    return math.floor(rgb/65536)/255,math.mod(math.floor(rgb/256),256)/255,math.mod(rgb,256)/255
+end
+-- Fit the backdrop to the visible fill, not to the padded status bar.
+-- Use the same resolution and effective scale conversion as nameplate edges.
+function A:FitBarBackground(bg,host,x,top,width,height)
+    local pixel=DFUI_Libs.libnameplate:PlatePixel(host:GetEffectiveScale())
+    bg:ClearAllPoints()
+    bg:SetPoint("TOPLEFT",host,"TOPLEFT",x,pixel-top)
+    bg:SetWidth(width)
+    bg:SetHeight(height+2*pixel)
+end
 local function makeSlot(row)
     local f=CreateFrame("Frame",nil,row)
     local icon=CreateFrame("Frame",nil,f)
@@ -332,13 +362,9 @@ local function makeSlot(row)
     f.count=label(f.fx,"BOTTOMRIGHT",-1,1)
     if row.group==4 then
         local bar=CreateFrame("StatusBar",nil,f)
-        bar:SetPoint("TOPLEFT",icon,"TOPRIGHT",3,-2)
-        bar:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",0,2)
         bar:SetStatusBarTexture(tex.."unitframes\\healthDF2.tga")
-        bar:SetStatusBarColor(1,.50,.25)
-        local bg=bar:CreateTexture(nil,"BACKGROUND")
-        bg:SetAllPoints(bar)
-        bg:SetTexture(.03,.05,.07,.85)
+        f.barBG=bar:CreateTexture(nil,"BACKGROUND")
+        f.barBG:SetTexture(.03,.05,.07,.85)
         f.name=label(bar,"LEFT",6,0)
         f.name:SetJustifyH("LEFT")
         f.time=label(bar,"RIGHT",-6,0)
@@ -370,6 +396,96 @@ local function textTime(left)
     if left>=60 then return string.format("%d:%02d",math.floor(left/60),math.mod(math.floor(left),60)) end
     return tostring(math.ceil(left))
 end
+-- Keep the real slot in its group. Each alert owns a separate non-interactive
+-- icon, keyed by its tracked item rather than the reusable slot or spell name.
+A.centers,A.centerPool={},{}
+local centerOffsets={0,-68,68,-136,136}
+local function clearCenter(e)
+    local f=e.host
+    e.entered=nil
+    A.centers[f.key]=nil
+    f.key,f.deadline,f.event,f.last,f.source=nil,nil,nil,nil,nil
+    f:Hide()
+end
+local function drawCenter(e,t)
+    local f=e.host
+    if f.source and (A.combat or not f.source:IsVisible()) then return true end
+    if not e.entered then
+        local enter=M.unit(t/.15)
+        f.image:SetScale(1-.24*(1-enter)^3)
+        f:SetAlpha(enter)
+        e.entered=enter==1
+    end
+    if e.duration-t<.2 then f:SetAlpha(M.unit((e.duration-t)/.2)) end
+    local left=f.deadline and f.deadline-GetTime()
+    local seconds=left and left>0 and math.ceil(left) or 0
+    if f.last~=seconds then
+        f.last=seconds
+        f.time:SetText(seconds>0 and textTime(seconds) or "")
+    end
+end
+local function centerSlot(key)
+    if A.centers[key] then return A.centers[key] end
+    local first
+    for i,x in ipairs(centerOffsets) do
+        local f=A.centerPool[i]
+        if not f then
+            f=CreateFrame("Frame",nil,UIParent)
+            f:SetFrameStrata("DIALOG")
+            f:SetFrameLevel(200)
+            f:EnableMouse(false)
+            f:SetWidth(56) f:SetHeight(56)
+            f:SetPoint("CENTER",UIParent,"CENTER",x,106)
+            f.image=CreateFrame("Frame",nil,f)
+            f.image:EnableMouse(false)
+            f.image:SetWidth(56) f.image:SetHeight(56)
+            f.image:SetPoint("CENTER",f,"CENTER",0,0)
+            A:FitIcon(f,f.image,f.image,56)
+            f.time=label(f.image,"CENTER",0,0)
+            f.time:SetFont(DFUI.Typography.face,23,"OUTLINE")
+            A.centerPool[i]=f
+        end
+        if not f.key then return f end
+        if not first or f.finish<first.finish then first=f end
+    end
+    if key~="preview" then return first end
+end
+function A:ShowCenter(item,event,s,source)
+    if not M.enabled or item.team or (not s and self.combat) then return end
+    if s then M.stop(self.centers.preview,"center") end
+    local key=s and item or "preview"
+    local now=GetTime()
+    local deadline
+    if event=="soon" then
+        if s then deadline=s.ends else deadline=now+2 end
+        if not deadline or deadline<=now then return end
+    end
+    local f=centerSlot(key)
+    if not f then return end
+    M.stop(f,"center")
+    local src=s or self.states[item] or (item.equipSlot and self.bySlot and self.bySlot[item.equipSlot])
+    self:IconImage(f,src and src.icon or item.icon or question,false)
+    f.key,f.event,f.deadline,f.source=key,event,deadline,source
+    f.finish=(deadline or now+1.3)+.2
+    self.centers[key]=f
+    f:Show()
+    M.play(f,"center",f.finish-now,drawCenter,nil,clearCenter)
+end
+function A:CheckCenter(item,s,now)
+    local f=self.centers[item]
+    local invalid=not inContext(self.db.groups[item.group],item,now,self.combat)
+    if f.deadline then
+        -- Only natural expiration owns the short fade. Refreshes, dispels
+        -- and ambiguous timers must retract the old countdown immediately.
+        invalid=invalid or (s.ends and math.abs(s.ends-f.deadline)>.15)
+            or (not s.ends and now<f.deadline)
+    elseif f.event=="gain" then invalid=invalid or not s.present
+    elseif f.event=="loss" then invalid=invalid or s.present
+    elseif f.event=="ready" then invalid=invalid or s.ends or not s.valid
+    elseif f.event=="start" then invalid=invalid or not s.ends
+    elseif f.event=="proc" then invalid=invalid or not s.proc end
+    if invalid then M.stop(f,"center") end
+end
 local function timer(f,s,now)
     local left=s.ends and math.max(0,s.ends-now)
     if not f.bar then sweepTime(f,left) end
@@ -378,8 +494,7 @@ local function timer(f,s,now)
     if f.bar then
         local amount=left or (s.present and 1 or 0)
         f.bar:SetValue(amount)
-        local top,h=DFUI.HealthFillBounds(f.bar:GetHeight())
-        M.tip(f.bar,amount/math.max(.1,s.total or 1),f.bar:GetWidth(),h,nil,(f.bar:GetHeight()-h)/2-top)
+        M.tip(f.bar,amount/math.max(.1,s.total or 1),f.bar:GetWidth(),f.fillHeight,nil,f.fillOffset)
     end
 end
 local function tint(f,s)
@@ -414,7 +529,7 @@ local function readyEffect(f)
     M.play(f.fx,"alertpop",.55,pulse,f.box,resetPulse)
     A:Play(f.fx,{effect="flash"})
 end
-local function paint(f,item,s,g,w,now)
+local function paint(f,item,s,g,w,rowHeight,now)
     if f.item~=item then
         stop(f.fx)
         if f.bar then stop(f.bar) end
@@ -425,7 +540,7 @@ local function paint(f,item,s,g,w,now)
     f:Show()
     local size=g.size
     f:SetWidth(w)
-    f:SetHeight(size)
+    f:SetHeight(rowHeight)
     f.box:SetWidth(size)
     f.box:SetHeight(size)
     if f.size~=size then
@@ -451,10 +566,26 @@ local function paint(f,item,s,g,w,now)
         local textOnly=g.content==3
         local pad=textOnly and 0 or size+5
         local labelWidth=math.max(12,w-pad-(g.timer and 52 or 10))
+        local height=A:BarHeight(g)/fillRatio
+        local top,fill=DFUI.HealthFillBounds(height)
+        f.fillHeight,f.fillOffset=fill,(height-fill)/2-top
+        local shift=g.barHeight and f.fillOffset or 0
         f.bar:ClearAllPoints()
-        f.bar:SetPoint("LEFT",f,"LEFT",pad,0)
+        f.bar:SetPoint("LEFT",f,"LEFT",pad,-shift)
         f.bar:SetWidth(w-pad)
-        f.bar:SetHeight(math.floor(size*.64+.5))
+        f.bar:SetHeight(height)
+        if f.textShift~=shift then
+            f.name:ClearAllPoints()
+            f.time:ClearAllPoints()
+            f.name:SetPoint("LEFT",f.bar,"LEFT",6,shift)
+            f.time:SetPoint("RIGHT",f.bar,"RIGHT",-6,shift)
+            f.textShift=shift
+        end
+        if f.appliedColor~=(g.barColor or -1) then
+            f.bar:SetStatusBarColor(A:BarRGB(g))
+            f.appliedColor=g.barColor or -1
+        end
+        A:FitBarBackground(f.barBG,f.bar,0,top,w-pad,fill)
         if textOnly then f.box:Hide() else f.box:Show() end
         f.name:SetWidth(labelWidth)
         f.name:SetText(g.content==2 and "" or DFUI.TruncateToWidth(item.name,labelWidth,f.name))
@@ -492,13 +623,13 @@ local function aboveBar(bar,x,bottom,width,height)
     return math.ceil(top+10)
 end
 local defaultGroups=A:Defaults().groups
-local function place(row,g,count,w,limit,bottom,stacked)
+local function place(row,g,count,w,rowHeight,limit,bottom,stacked)
     local len=math.min(math.max(1,count),limit)
     local lines=math.ceil(math.max(1,count)/limit)
     local cols,rows=len,lines
     if g.vertical then cols,rows=lines,len end
     local width=cols*(w+g.gap)-g.gap
-    local height=rows*(g.size+g.gap)-g.gap
+    local height=rows*(rowHeight+g.gap)-g.gap
     -- Empty icon groups keep their original edit footprint at the default
     -- size. A timer placeholder already has the width of one real bar.
     if count==0 and row.group~=4 then
@@ -573,8 +704,13 @@ function A:Render(now)
         local g=groups[id]
         local row=self.groups[id] or rowFrame(id)
         local w=id==4 and self:BarWidth(g) or g.size
+        local rowHeight=g.size
+        if id==4 and g.barHeight then
+            local pixel=DFUI_Libs.libnameplate:PlatePixel(row:GetEffectiveScale())
+            rowHeight=math.max(g.content==3 and 15 or g.size,math.ceil(g.barHeight+2*pixel))
+        end
         local available=g.vertical and UIParent:GetHeight() or UIParent:GetWidth()
-        local limit=math.min(g.limit,math.max(1,math.floor((available+g.gap)/((g.vertical and g.size or w)+g.gap))))
+        local limit=math.min(g.limit,math.max(1,math.floor((available+g.gap)/((g.vertical and rowHeight or w)+g.gap))))
         local count=0
         stopHover(row)
         if editing then
@@ -605,7 +741,7 @@ function A:Render(now)
                         s={icon=s.icon or item.icon,present=true,valid=id<3,ends=left>0 and self.simEnd or nil,total=5}
                         f.sample=s
                     else f.sample=nil end
-                    paint(f,item,s,g,w,now)
+                    paint(f,item,s,g,w,rowHeight,now)
                     f.hoverOnly=mode==6 and not inspect
                     if f.hoverOnly then hover=true end
                     if editing then f:EnableMouse(false) end
@@ -619,7 +755,7 @@ function A:Render(now)
             if g.reverse then col=math.min(limit,count-line*limit)-col-1 end
             if g.vertical then col,line=line,col end
             f:ClearAllPoints()
-            f:SetPoint("BOTTOMLEFT",row,"BOTTOMLEFT",col*(w+g.gap),line*(g.size+g.gap))
+            f:SetPoint("BOTTOMLEFT",row,"BOTTOMLEFT",col*(w+g.gap),line*(rowHeight+g.gap))
         end
         for i=count+1,table.getn(row.pool) do
             local f=row.pool[i]
@@ -633,7 +769,7 @@ function A:Render(now)
         if count>0 or (editing and inspect) then
             local stacked=not g.moved and id~=4
             local y=stacked and baseline or g.y
-            y=place(row,g,count,w,limit,y,stacked)
+            y=place(row,g,count,w,rowHeight,limit,y,stacked)
             if stacked then baseline=y+row:GetHeight()+10 end
             if hover then
                 row.over,row.hover,row.hints=nil,true,g.tooltip and not editing

@@ -124,6 +124,9 @@ function UIParent:GetFrameLevel() return 0 end
 local make=CreateFrame
 function CreateFrame(k,name,parent,template)
     local frame=make(k,name,parent,template)
+    if k=="StatusBar" then
+        function frame:SetStatusBarColor(...) self.statusRGB=arg end
+    end
     function frame:IsVisible() return self:IsShown() and (self.parent==UIParent or not self.parent or self.parent:IsVisible()) end
     function frame:GetCenter() return w/scale/2+17,225 end
     function frame:EnableMouse(v) self.mouse=v end
@@ -142,6 +145,10 @@ assert(not A.running and not DFUI_CharacterDB.skillAlerts)
 do
     local good=A:Defaults()
     assert(A:ReadLayout(good)==good and not A:ReadLayout("invalid").enabled)
+    good.groups[4].barHeight,good.groups[4].barColor=7,16777216
+    local repaired=A:ReadLayout(good)
+    assert(not repaired.groups[4].barHeight and not repaired.groups[4].barColor)
+    assert(good.groups[4].barHeight==7 and good.groups[4].barColor==16777216)
     local bad={enabled=true,shortcutPos={x="bad"},groups={{x=33,limit=0},false},order="bad",
         items={false,[3]={kind="spell",name="Test",group=1,rules={false,{trigger="ready",effect="flash"}}},
         [4]={kind="item",name="Missing ID"}}}
@@ -231,7 +238,15 @@ assert(DFUI_CharacterDB.keep=="old")
 click(findCell("Frost Nova"),true) pick(1)
 local e=f.editor
 assert(e:GetWidth()==310 and e:GetHeight()==385 and e.x==461 and e.draft.mode=="sound")
+assert(not next(A.centers) and not A.centerPool[1],"no center alert by default")
 click(e.fields[1]) pick(2)
+click(e.fields[3]) pick(11)
+assert(e.draft.effect=="center" and A.centers.preview and not A.centers[spell])
+assert(e.draft.mode=="visual" and A.widgets.effectLabel(e.draft)==A.L.center)
+click(e.submit)
+assert(spell.rules[1].effect=="center" and findCell("Frost Nova").eye:IsShown())
+click(findCell("Frost Nova"),true) click(f.menu.rows[1].gear)
+assert(e.draft.effect=="center" and e.draft.mode=="visual")
 click(e.fields[3]) pick(6)
 assert(e.sample.dfEffects.alertflash)
 click(e.submit)
@@ -245,6 +260,25 @@ click(findCell("Frost Nova"),true) pick(1)
 assert(findCell("Frost Nova").fx.dfEffects.alertants2)
 click(f.menu.rows[1].remove)
 assert(not spell.rules[1])
+do
+    local before,st,len,seconds,view=now,start,duration,spell.seconds,spell.view
+    assert(A:Rule(spell,1,"soon","center",1,3))
+    start,duration=now,10 eventAt("SPELL_UPDATE_COOLDOWN")
+    assert(not A.centers[spell])
+    now=now+7 fire(A.driver,"OnUpdate")
+    assert(A.centers[spell] and A.centers[spell].time:GetText()=="3")
+    spell.view=3 A:SaveDisplay()
+    assert(not A.centers[spell])
+    spell.view,spell.seconds=view,seconds
+    assert(A:Rule(spell,1,"ready","center"))
+    now=start+duration duration=0 fire(A.driver,"OnUpdate")
+    assert(A.centers[spell] and A.centers[spell].event=="ready")
+    dead=true eventAt("PLAYER_DEAD")
+    assert(not next(A.centers))
+    now,start,duration,dead=before,st,len,nil
+    eventAt("PLAYER_ALIVE")
+    assert(A:Rule(spell,1))
+end
 assert(A:Rule(spell,1,"ready","flash"))
 assert(A:Rule(spell,2,"ready","bell"))
 assert(A:Rule(spell,3,"start","warning"))
@@ -275,6 +309,40 @@ assert(ab.cat==8)
 click(ab) click(f.headers[3])
 local aura=findCell("Aura").item
 assert(aura.name=="Aura" and aura.group==3 and A.states[aura].count==3)
+do
+    local before=now
+    assert(A:Rule(aura,1,"soon","center",1,5))
+    assert(not A:Rule(aura,2,"soon","center",2,5))
+    local copy=assert(A:ImportLayout(A:ExportLayout()))
+    assert(copy.items[2].rules[1].effect=="center" and copy.items[2].seconds==5)
+    assert(not next(A.centers))
+    now=buff-5 fire(A.driver,"OnUpdate")
+    local popup=assert(A.centers[aura])
+    local fx=popup.dfEffects.center
+    assert(not popup.mouse and popup.iconPath=="art" and popup.time:GetText()=="5")
+    assert(A.bound[aura] and popup.parent==UIParent and popup:GetAlpha()==0)
+    now=now+.15 fx.draw(fx,.15)
+    assert(popup:GetAlpha()==1 and popup.image:GetScale()==1)
+    local origin=fx.start
+    now=now+1 eventAt("UNIT_AURA","player")
+    fx.draw(fx,now-origin)
+    assert(fx.start==origin and popup.time:GetText()=="4")
+    buff=now+12 eventAt("PLAYER_AURAS_CHANGED")
+    assert(not popup:IsShown() and not A.centers[aura],"refreshed aura left a stale alert")
+    now=buff-5 fire(A.driver,"OnUpdate")
+    assert(A.centers[aura]==popup)
+    buff=nil eventAt("UNIT_AURA","player")
+    assert(not A.centers[aura],"dispel")
+    buff=now+4 eventAt("UNIT_AURA","player")
+    assert(A.centers[aura])
+    now=buff+.1 buff=nil eventAt("UNIT_AURA","player")
+    fx.draw(fx,now-fx.start)
+    assert(popup.time:GetText()=="" and math.abs(popup:GetAlpha()-.5)<.01,"natural fade")
+    DFUI.Motion.clear()
+    assert(not next(A.centers) and not popup:IsShown())
+    now,buff=before,before+12
+    assert(A:Rule(aura,1))
+end
 A:Rule(aura,1,"gain","bell")
 A:Rule(aura,2,"soon","warning")
 A:Rule(aura,3,"loss","note")
@@ -312,6 +380,18 @@ do
     assert(A.states[aura].count==3 and A.states[aura].ends==buff and table.getn(sounds)==6)
 end
 local dot=A:Add({name="Dot",kind="target"},4)
+do
+    assert(A:Rule(dot,1,"soon","center",1,5))
+    local before=now
+    target=1 eventAt("PLAYER_TARGET_CHANGED")
+    assert(not A.centers[dot])
+    now=now+4 fire(A.driver,"OnUpdate")
+    assert(A.centers[dot] and A.centers[dot].time:GetText()=="5")
+    target=2 eventAt("PLAYER_TARGET_CHANGED")
+    assert(not A.centers[dot])
+    target=nil now=before eventAt("PLAYER_TARGET_CHANGED")
+    assert(A:Rule(dot,1))
+end
 A:Rule(dot,1,"gain","bell") A:Rule(dot,2,"loss","note")
 target=1 eventAt("PLAYER_TARGET_CHANGED")
 assert(A.states[dot].ends==now+9)
@@ -446,6 +526,82 @@ click(findCell(exact.name)) click(f.headers[4])
 assert(exact.group==4)
 A.db.groups[4].inactive=false A:Save()
 assert(A.bound[exact] and A.bound[exact].bar)
+do
+    -- Octo uses a 768-unit projection. Check both edges in physical pixels,
+    -- including a scaled options panel and reuse of the same HUD slot.
+    local g,slot,cell=A.db.groups[4],A.bound[exact],findCell(exact.name)
+    local size,content,original=g.size,g.content,GetCVar
+    local barScale,cellScale=slot.bar.GetEffectiveScale,cell.GetEffectiveScale
+    local row=A.groups[4]
+    local rowScale=row.GetEffectiveScale
+    local resolution,ui
+    function GetCVar(key)
+        if key=="gxResolution" then return resolution end
+        return original(key)
+    end
+    function slot.bar:GetEffectiveScale() return ui end
+    function row:GetEffectiveScale() return ui end
+    function cell:GetEffectiveScale() return ui*.9 end
+    local function edges(bg,host,top,fill,screenHeight)
+        local ratio=screenHeight*host:GetEffectiveScale()/768
+        assert(bg.relative==host and bg.anchor=="TOPLEFT" and not bg.allPointsTarget)
+        assert(math.abs((top+bg.y)*ratio-1)<.0001,"upper bar edge")
+        assert(math.abs((bg:GetHeight()-bg.y-top-fill)*ratio-1)<.0001,"lower bar edge")
+    end
+    assert(cell.fill.uv[4]==19/32 and cell.bar.uv[3]==3/64 and cell.bar.uv[4]==26/64)
+    for _,r in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440}}) do
+        resolution=r[1].."x"..r[2]
+        for _,v in ipairs({.8,1}) do
+            ui=v
+            eventAt("DISPLAY_SIZE_CHANGED") fire(f,"OnEvent")
+            edges(cell.bar,cell,-cell.fill.y,cell.fill:GetHeight(),r[2])
+            for i,n in ipairs({22,30,72}) do
+                g.size,g.content=n,i
+                A:Render(now)
+                local height=math.floor(n*.64+.5)
+                assert(A.bound[exact]==slot and slot.bar:GetHeight()==height)
+                assert(slot.barBG.x==0 and slot.barBG:GetWidth()==slot.bar:GetWidth())
+                assert(slot.fillHeight==height*20/32 and slot.fillOffset==height/32)
+                edges(slot.barBG,slot.bar,height*5/32,height*20/32,r[2])
+                local custom=({8,19,40})[i]
+                g.barHeight,g.barColor=custom,3368703
+                A:Render(now)
+                assert(slot.box:GetHeight()==n and slot.fillHeight==custom)
+                assert(slot.bar.y==-slot.fillOffset and slot:GetHeight()>=custom+2*768/r[2]/ui)
+                assert(slot.name.y+slot.bar.y==0 and slot.time.y+slot.bar.y==0)
+                local rgb=slot.bar.statusRGB
+                assert(rgb[1]==.2 and rgb[2]==.4 and rgb[3]==1)
+                edges(slot.barBG,slot.bar,custom/4,custom,r[2])
+                g.barHeight,g.barColor=nil,nil
+                A:Render(now)
+                rgb=slot.bar.statusRGB
+                assert(rgb[1]==1 and rgb[2]==.5 and rgb[3]==.25 and slot.bar.y==0)
+            end
+        end
+    end
+    slot.bar.GetEffectiveScale,cell.GetEffectiveScale=barScale,cellScale
+    row.GetEffectiveScale=rowScale
+    g.size,g.content,GetCVar=size,content,original
+    A:Render(now)
+    local plain=A:ExportLayout()
+    local old=A:ImportLayout(plain)
+    assert(old and not old.groups[4].barHeight and not old.groups[4].barColor)
+    for _,style in ipairs({{barColor=0},{barHeight=8},{barHeight=40,barColor=16777215}}) do
+        g.barHeight,g.barColor=style.barHeight,style.barColor
+        local imported=assert(A:ImportLayout(A:ExportLayout())).groups[4]
+        assert(imported.barHeight==g.barHeight and imported.barColor==g.barColor)
+    end
+    local styled=A:ExportLayout()
+    assert(not A:ImportLayout(string.gsub(styled,";40;16777215~",";41;16777215~")))
+    assert(not A:ImportLayout(string.gsub(styled,";40;16777215~",";40;16777216~")))
+    f:Refresh()
+    cell=findCell(exact.name)
+    assert(cell.fill.rgb[1]==1 and cell.fill.rgb[2]==1 and cell.fill.rgb[3]==1)
+    assert(cell.fill:GetHeight()==34)
+    g.barHeight,g.barColor=nil,nil
+    f:Refresh()
+    assert(A:ExportLayout()==plain)
+end
 click(findCell(exact.name)) click(f.headers[3])
 assert(exact.group==3)
 click(findCell(exact.name),true) pick(f.menu.count)
@@ -474,6 +630,21 @@ for _,size in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440}}) do
     for _,v in ipairs({.8,1}) do
         w,h,scale=size[1],size[2],v
         f:Hide() A:Open()
+        for j=1,6 do
+            local key={name="Test"..j,icon="Icons"}
+            A:ShowCenter(key,"soon",{ends=now+j+2})
+            local popup=assert(A.centers[key])
+            assert(popup.parent==UIParent and popup.y==106 and popup:GetAlpha()==0)
+            assert(math.abs(popup.x)+30<w/scale/2 and popup.y+30<h/scale/2)
+        end
+        assert(table.getn(A.centerPool)==5)
+        local positions={}
+        for _,popup in pairs(A.centers) do
+            assert(not positions[popup.x] and popup:IsShown() and not popup.mouse)
+            positions[popup.x]=true
+        end
+        for _,popup in ipairs(A.centerPool) do DFUI.Motion.stop(popup,"center") end
+        assert(not next(A.centers))
         assert(f.x+771*f:GetScale()<=UIParent:GetWidth() and -f.y+609*f:GetScale()<=UIParent:GetHeight())
         local centers={{31.7,32.4},{32.9,31.8},{32.5,33.7}}
         local function same(a,b) assert(math.abs(a-b)*f:GetScale()*scale<.01,"side tab geometry") end
@@ -573,6 +744,7 @@ for _,cls in ipairs({"WARRIOR","MAGE","DRUID","PALADIN","PRIEST","SHAMAN","WARLO
         end
         local team=f.cells[1].item
         assert(team.team and team.rules[1].effect=="ants")
+        assert(not A:Rule(team,1,"gain","center"))
         assert(not A:Rule(team,2,"gain","flash") and not A:Rule(team,1,"loss","flash") and not A:Rule(team,1,"gain","bell"))
         click(f.cells[1]) click(f.headers[10])
         assert(team.hidden and team.rules[1])
@@ -616,10 +788,65 @@ A:EditDisplay(true)
 click(A.done.selector) click(A.done.menu.rows[4])
 assert(not A.done.controls.width:IsShown())
 click(A.done.more)
-assert(A.done.controls.width:IsShown() and A.done:GetHeight()==513)
+assert(A.done.controls.width:IsShown() and A.done:GetHeight()==585)
 click(A.done.controls.width.plus)
 assert(A.preview[4].width==230 and not A.db.groups[4].width)
-click(A.done.cancel)
+do
+    local p,g=A.done,A.preview[4]
+    local old,open,hide=ColorPickerFrame,ShowUIPanel,HideUIPanel
+    local picker=CreateFrame("Frame")
+    picker:Hide()
+    ColorPickerFrame=picker
+    ShowUIPanel=function(b) b:Show() end
+    HideUIPanel=function(b) b:Hide() end
+    function picker:GetFrameStrata() return self.strata or "DIALOG" end
+    function picker:SetFrameStrata(v) self.strata=v end
+    function picker:GetColorRGB() return self.r,self.g,self.b end
+    function picker:SetColorRGB(r,g,b) self.r,self.g,self.b=r,g,b self.func() end
+    assert(p.barColor:IsShown() and p.controls.barHeight:IsShown())
+    assert(p.autoHeight:IsShown() and p.defaultColor:IsShown())
+    click(p.controls.barHeight.plus)
+    assert(g.barHeight==13 and not A.db.groups[4].barHeight)
+    click(p.controls.size.plus)
+    assert(g.size==32 and g.barHeight==13)
+    click(p.autoHeight)
+    assert(not g.barHeight and A:BarHeight(g)==12.5)
+    click(p.controls.barHeight.minus)
+    assert(g.barHeight==12)
+    click(p.barColor)
+    assert(picker:IsShown() and not g.barColor and picker.r==1 and picker.g==.5 and picker.b==.25)
+    picker:SetColorRGB(.2,.4,1)
+    assert(g.barColor==3368703 and not A.db.groups[4].barColor)
+    picker:Hide() picker.cancelFunc()
+    assert(not g.barColor and not picker.func and picker.strata=="DIALOG")
+    click(p.barColor) picker:SetColorRGB(0,0,0)
+    picker:Hide() picker.func()
+    assert(g.barColor==0 and not p.closeColor)
+    click(p.defaultColor)
+    assert(not g.barColor)
+    click(p.barColor)
+    picker:SetColorRGB(.2,.4,1)
+    local stale=picker.func
+    click(p.cancel)
+    assert(not picker:IsShown() and not picker.func and not A.db.groups[4].barColor)
+    stale()
+    assert(not A.db.groups[4].barHeight and not A.db.groups[4].barColor)
+    A:EditDisplay(true,nil,nil,4)
+    click(p.more)
+    click(p.controls.barHeight.plus)
+    click(p.barColor) picker:SetColorRGB(.2,.4,1)
+    picker:Hide() picker.func()
+    click(p.save)
+    local saved=A:ReadLayout(DFUI_CharacterDB.skillAlerts)
+    assert(saved.groups[4].barHeight==13 and saved.groups[4].barColor==3368703)
+    A:EditDisplay(true,nil,nil,4)
+    click(p.more)
+    assert(A.preview[4].barHeight==13 and A.preview[4].barColor==3368703)
+    click(p.autoHeight) click(p.defaultColor)
+    click(p.save)
+    assert(not A.db.groups[4].barHeight and not A.db.groups[4].barColor)
+    ColorPickerFrame,ShowUIPanel,HideUIPanel=old,open,hide
+end
 assert(not A.moving and not A.db.groups[4].width)
 f:Hide()
 -- Partially learned paladin, newly trained cooldowns, General tab and existing preferences.

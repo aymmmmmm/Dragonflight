@@ -1,5 +1,5 @@
 -- Character-local, read-only combat observations. Never cast or modify action slots.
-local A={states={},groups={},items={},effects={"flash","ants","bell","warning","note"}}
+local A={states={},groups={},items={},effects={"flash","ants","center","bell","warning","note"}}
 DFUI.SkillAlerts=A
 local M=DFUI.Motion
 local n=table.getn
@@ -392,6 +392,7 @@ function A:Refresh(reason)
             if map and item.kind=="spell" then s.remapped=true end
         end
         self.states[item]=s
+        if self.centers[item] then self:CheckCenter(item,s,now) end
         if old and not s.rebound and s.worn==old.worn then
             if old.hold and old.hold>now then s.hold=old.hold end
             self:Transition(item,old,s,now)
@@ -439,7 +440,7 @@ function A:SaveDisplay()
     self.need.hostile,self.need.mount=hostile,mount
     if not hostile then self.hostile=nil end
     if not mount then self.mounted=nil end
-    if changed or self.leftCombat then self:Refresh("layout") else self:Render(GetTime()) end
+    if changed or self.leftCombat or next(self.centers) then self:Refresh("layout") else self:Render(GetTime()) end
 end
 function A:Reset(suspend)
     frame:UnregisterAllEvents()

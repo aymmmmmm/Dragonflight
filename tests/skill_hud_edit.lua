@@ -227,6 +227,16 @@ local function direct(w,h,scale)
         arg1=-1 fire(a.box,"OnMouseWheel")
         assert(a.w==w0 and a.h==h0)
     end
+    local g=A.preview[4]
+    g.barHeight,g.barColor,g.gap=40,0,0
+    A.done:Refresh()
+    local row=A.groups[4]
+    local first,third=row.pool[1],row.pool[3]
+    assert(first.fillHeight==40 and first:GetHeight()>=first.barBG:GetHeight())
+    assert(third.y==first:GetHeight() and row:GetHeight()==2*third.y)
+    assert(s.skillRows[4].box:GetHeight()==row:GetHeight())
+    arg1=1 fire(s.skillRows[4].box,"OnMouseWheel")
+    assert(g.size==32 and first.fillHeight==40 and first.box:GetHeight()==32)
     click(A.done.cancel)
     A.db=original
     arg1,GetCursorPosition=old,cursor
@@ -277,9 +287,16 @@ arg1="LeftButton" fire(box,"OnMouseDown") fire(box,"OnMouseUp")
 arg1=1 fire(box.caption,"OnMouseWheel") arg1=old
 assert(A.db.groups[4].size==30 and A.bound[buff]:GetHeight()==32)
 assert(A.bound[buff]:GetWidth()==230 and box:GetWidth()==230 and not A.db.groups[4].width)
+E:SkillOptions(4)
+click(A.done.more)
+click(A.done.controls.barHeight.plus)
+assert(A.preview[4].barHeight==14)
+click(A.done.save)
+assert(E.skillDraft[4].barHeight==14 and not A.db.groups[4].barHeight)
+assert(A.bound[buff].fillHeight==14)
 click(E.saveButton)
 assert(not I.mode and not E.skillRows and not box:IsShown() and A.db.groups[4].size==32)
-assert(A.db.groups[4].width==230)
+assert(A.db.groups[4].width==230 and A.db.groups[4].barHeight==14)
 A:Options()
 click(A.options.move)
 assert(I.mode==I.skills and I.skills.selected.value==32 and A.done.id==4)

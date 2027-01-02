@@ -406,6 +406,54 @@ do
     print("PASS independent top-right aura rows")
 end
 do
+    -- Exercise the live player rows, including reuse after a dispel.
+    local read,tex,left,stack,dispel=GetPlayerBuff,GetPlayerBuffTexture,GetPlayerBuffTimeLeft,GetPlayerBuffApplications,GetPlayerBuffDispelType
+    local cfg=DFUI.tempDB.Auras
+    local style=cfg.buffBarTimerStyle
+    local remaining,permanent
+    function GetPlayerBuff(slot,filter)
+        if slot==0 and remaining then return filter=="HELPFUL" and 4 or 9,permanent end
+        return -1
+    end
+    function GetPlayerBuffTimeLeft() return remaining end
+    function GetPlayerBuffTexture(id) return "Icons\\Player"..id end
+    function GetPlayerBuffApplications() return 2 end
+    function GetPlayerBuffDispelType() return "Magic" end
+    for _,row in ipairs({DFUI_BuffBar_Buffs,DFUI_BuffBar_Debuffs}) do
+        local b=row.buttons[1]
+        local function update(seconds,always)
+            remaining,permanent=seconds,always
+            row.tick=0 fire(row,"OnUpdate")
+        end
+        cfg.buffBarTimerStyle="White + Red"
+        update(11)
+        local x,y=b.x,b.y
+        assert(b.duration.dfWarningLevel==0)
+        update(10) assert(b.duration.dfWarningLevel==1)
+        update(5) assert(b.duration.dfWarningLevel==2)
+        local pulse=assert(b.dfEffects.expiry)
+        pulse.draw(pulse,.75)
+        assert(b.icon:GetAlpha()<.6 and b:GetAlpha()==1 and b.duration:GetAlpha()==1)
+        assert(b.x==x and b.y==y and b.count:IsShown())
+        update(3)
+        assert(b.duration.dfWarningLevel==3 and pulse.layers[2]:IsShown())
+        update(20)
+        assert(not pulse.draw and b.icon:GetAlpha()==1 and b.duration.dfWarningLevel==0)
+        cfg.buffBarTimerStyle="Gold"
+        update(2)
+        assert(b.duration.dfWarningLevel==0 and pulse.draw)
+        update(2,1)
+        assert(not pulse.draw and not b.duration:IsShown() and b.icon:GetAlpha()==1)
+        update(0) assert(not pulse.draw)
+        update(2) assert(pulse.draw)
+        update(nil)
+        assert(not pulse.draw and not b:IsShown() and b.icon:GetAlpha()==1)
+    end
+    cfg.buffBarTimerStyle=style
+    GetPlayerBuff,GetPlayerBuffTexture,GetPlayerBuffTimeLeft,GetPlayerBuffApplications,GetPlayerBuffDispelType=read,tex,left,stack,dispel
+    print("PASS player buff and debuff expiry, timer contrast, refresh and dispel")
+end
+do
     local m=DFUI.Meter
     m.windows,m.db,m.free={},{},{}
     m:Reset()

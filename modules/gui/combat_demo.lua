@@ -185,7 +185,7 @@ local function motionScenes()
     end
     local function spell(p,path,x)
         local f=host(p,56,56,x)
-        picture(f,icons..path)
+        f.icon=picture(f,icons..path)
         return f
     end
     local function effect(p,f,draw,start,duration,data)
@@ -398,9 +398,14 @@ local function motionScenes()
             local buff=spell(p,"Spell_Holy_WordFortitude",-52)
             local debuff=spell(p,"Spell_Shadow_ShadowWordPain",52)
             local count=label(p,203,"body")
-            effect(p,buff,paint.expiry,0,3)
-            effect(p,debuff,paint.expiry,0,3)
-            p.update=function(t) count:SetText(tostring(math.ceil(3-t)).." s") end
+            effect(p,buff,paint.expiry,2,3)
+            effect(p,debuff,paint.expiry,2,3)
+            p.update=function(t)
+                local a=M.auraAlpha(5-t)
+                buff.icon:SetAlpha(a)
+                debuff.icon:SetAlpha(a)
+                count:SetText(tostring(math.ceil(5-t)).." s")
+            end
         elseif i==25 then
             for j,kit in ipairs({"jewelcrafting","alchemy","enchanting"}) do
                 local y=80+j*34
@@ -452,7 +457,7 @@ local function motionScenes()
         {build,text("专业制作","Crafting"),text("制作完成时亮带扫过","Blue sweep on completion"),3},
         {build,text("冷却结束","Cooldown"),text("独立冷却结束时蓝色星光淡出","A blue star fades as an individual cooldown ends"),3},
         {build,text("新邮件","New mail"),text("先到信，再演示未读提醒","Arrival and unread reminder"),3},
-        {build,text("光环到期","Aura expiry"),text("增益与减益最后 3 秒的边缘流光","Aura border during the last 3 seconds"),3},
+        {build,text("光环到期","Aura expiry"),text("剩余 5 秒开始呼吸，最后 3 秒边缘流光","Pulses at 5 seconds, glowing border at 3 seconds"),5},
         {build,text("专业进度条","Profession rank"),text("珠宝、炼金、附魔，用两秒播放完整序列","Jewelcrafting, alchemy and enchanting in two seconds"),3},
         {build,text("新学配方","New recipe"),text("配方横幅与图标扫光","Recipe banner and icon sweep"),6},
         {build,text("新学技能","New skill"),text("新学技能的侧栏提示","Side notification for a new skill"),4},

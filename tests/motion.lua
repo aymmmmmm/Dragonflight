@@ -449,6 +449,28 @@ do
     SlashCmdList.DFUIMOTION("aura off") advance(.01)
     assert(not active(aura,"expiry"))
     SlashCmdList.DFUIMOTION("aura on")
+    do
+        local player=CreateFrame()
+        player.icon=player:CreateTexture()
+        M.expiry(player,5.1,nil,true)
+        assert(not active(player,"expiry"))
+        M.expiry(player,5,nil,true)
+        advance(.75)
+        assert(math.abs(player.icon.alpha-.55)<.01 and not layer(player,"expiry",1))
+        advance(1.25)
+        assert(layer(player,"expiry",2):IsShown() and not player.alpha)
+        M.expiry(player,12,nil,true)
+        assert(player.icon.alpha==1 and not active(player,"expiry") and not layer(player,"expiry",2):IsShown())
+        M.expiry(player,1,nil,true)
+        advance(.9)
+        assert(player.icon.alpha<.51)
+        advance(.2)
+        assert(player.icon.alpha==1 and not active(player,"expiry"))
+        M.expiry(player,4,nil,true)
+        SlashCmdList.DFUIMOTION("aura off") advance(.02)
+        assert(player.icon.alpha==1 and not active(player,"expiry"))
+        SlashCmdList.DFUIMOTION("aura on")
+    end
     local start,length
     function GetActionCooldown() return start,length,1 end
     local function cd(n)

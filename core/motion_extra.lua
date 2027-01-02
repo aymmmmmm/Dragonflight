@@ -400,11 +400,22 @@ end
 
 -- Draw the three original pandemic FX only in the four edge strips.
 -- This avoids a rectangular wash across stack counts on clients without masks.
-function P.expiry(e,t)
+function M.auraAlpha(left)
+    local alpha=.775+.225*math.cos((5-left)*math.pi*2/1.5)
+    return alpha*M.unit(left/.2)
+end
+function P.expiry(e,t,player)
     if not e.preview then
         if not M.auraOn then return true end
         if e.data and (not e.host.dfTimedEnd or not e.host.timerStart or not e.host.timerDuration
             or math.abs(e.host.timerStart+e.host.timerDuration-e.data)>.15) then return true end
+    end
+    if player then
+        -- Only fade the artwork. The border, stacks and timer stay legible.
+        local left=e.duration-t
+        e.host.icon:SetAlpha(M.auraAlpha(left))
+        if left>3 then return end
+        t=3-left
     end
     local w=e.host:GetWidth()
     local r=math.max(1,w*.08)
@@ -419,17 +430,24 @@ function P.expiry(e,t)
     M.place(layer,w+4*r,w+4*r,0,0,a)
 end
 M.auraOn,M.cooldownOn=true,true
-function M.expiry(btn,left,deadline)
+local function playerExpiry(e,t)
+    return P.expiry(e,t,true)
+end
+local function restoreAura(e)
+    e.host.icon:SetAlpha(1)
+end
+function M.expiry(btn,left,deadline,player)
     local e=btn.dfEffects and btn.dfEffects.expiry
-    if not M.enabled or not M.auraOn or not left or left<=0 or left>3 then
+    if not M.enabled or not M.auraOn or not left or left<=0 or left>(player and 5 or 3) then
         if e and e.draw then M.stop(btn,"expiry") end
         return
     end
-    if e and e.draw and math.abs(e.start+e.duration-GetTime()-left)<.15 then
+    local draw=player and playerExpiry or P.expiry
+    if e and e.draw==draw and math.abs(e.start+e.duration-GetTime()-left)<.15 then
         e.data=deadline
         return
     end
-    M.play(btn,"expiry",left,P.expiry,deadline)
+    M.play(btn,"expiry",left,draw,deadline,player and restoreAura or nil)
 end
 
 -- Full 10.1 skill-bar sheets, 24 cells per 512px page. The flare stays on page one.

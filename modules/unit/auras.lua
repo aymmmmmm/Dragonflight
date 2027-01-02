@@ -871,7 +871,18 @@ local function buildAuras(roots)
         return layout(prefix .. "TimerFontSize") or 8
     end
 
-    local ApplyTimerColor = DFUI.Typography.AuraColor
+    local function ApplyTimerColor(label,style,left)
+        local level=0
+        if style~="Gold" and left and left>0 then
+            level=left<=3 and 3 or left<=5 and 2 or left<=10 and 1 or 0
+        end
+        if label.dfTimerStyle==style and label.dfWarningLevel==level then return end
+        label.dfTimerStyle,label.dfWarningLevel=style,level
+        if level==3 then label:SetTextColor(1,.24,.18)
+        elseif level==2 then label:SetTextColor(1,.55,.12)
+        elseif level==1 then label:SetTextColor(1,.89,.25)
+        else DFUI.Typography.AuraColor(label,style) end
+    end
 
     -------------------------------------------------------------------
     -- Event tracking for buff/debuff durations (UNIT_CASTEVENT + Nampower)
@@ -1560,7 +1571,6 @@ local function buildAuras(roots)
                 data.buffs[i]:SetWidth(iconSize)
                 data.buffs[i]:SetHeight(iconSize)
                 data.buffs[i].buffTimerSize = timerFontSize
-                ApplyTimerColor(data.buffs[i].timer, timerStyle)
 
                 -- Buff timer resolution cascade
                 if showTimer and not other and id~=false then
@@ -1661,6 +1671,8 @@ local function buildAuras(roots)
                 end
 
                 if not data.buffs[i].timerStart then data.buffs[i].dfTimedEnd=nil end
+                local ends=data.buffs[i].dfTimedEnd
+                ApplyTimerColor(data.buffs[i].timer,timerStyle,data.unit=="player" and ends and ends-GetTime())
                 data.buffs[i]:Show()
                 visible = visible + 1
             else
@@ -1717,7 +1729,6 @@ local function buildAuras(roots)
                 local ts, cs = DFUI.DebuffSizes(iconSize, timerFontSize, DFUI.Typography.style.stack.size, showTimer and stacks and stacks > 1)
                 btn.timerSize = ts
                 DFUI.Typography.CombatFont(btn.count, DFUI.Typography.face, math.max(5,cs))
-                ApplyTimerColor(data.debuffs[i].timer, timerStyle)
                 -- Duplicate effects have no reliable per-slot owner.
                 if showTimer and not ambiguous then
                     local duration, timeleft = nil, nil
@@ -1809,6 +1820,7 @@ local function buildAuras(roots)
                     if data.debuffs[i].cooldown then data.debuffs[i].cooldown:Hide() end
                 end
                 if not btn.timerStart then btn.dfTimedEnd=nil end
+                ApplyTimerColor(btn.timer,timerStyle,data.unit=="player" and btn.dfTimedEnd and btn.dfTimedEnd-GetTime())
                 data.debuffs[i]:Show()
                 -- 鼠标不动时同一槽位也会因驱散、切换目标而换成新效果。
                 if data.unit=="target" and GameTooltip:IsOwned(btn) then
@@ -2425,7 +2437,9 @@ local function buildAuras(roots)
                 if DFUI.Motion then
                     local ends=btn.timerDuration and btn.timerStart and btn.timerStart+btn.timerDuration
                     local timed=ends and btn.dfTimedEnd and math.abs(ends-btn.dfTimedEnd)<.15
-                    DFUI.Motion.expiry(btn,timed and (ends-GetTime()) or nil,ends)
+                    local left=timed and (ends-GetTime()) or nil
+                    DFUI.Motion.expiry(btn,left,ends,unit=="player")
+                    if unit=="player" then ApplyTimerColor(btn.timer,btn.timerStyle,left) end
                 end
                 if btn.timerDuration and btn.timerStart then
                     local remaining = btn.timerDuration - (GetTime() - btn.timerStart)
@@ -2793,12 +2807,9 @@ local function buildAuras(roots)
         if btn.count:IsShown() then btn.count:Hide() end
     end
 
-    local function BB_DrawDuration(label, timeLeft, style, fontSize)
+    local function BB_DrawDuration(label, timeLeft, style, fontSize,player)
         DFUI.Typography.CombatFont(label, DFUI.Typography.face, fontSize)
-        if label.timerStyle~=style then
-            ApplyTimerColor(label,style)
-            label.timerStyle=style
-        end
+        ApplyTimerColor(label,style,player and timeLeft)
         local text=FormatTime(timeLeft,style)
         if label.timerText~=text then
             label:SetText(text)
@@ -2819,7 +2830,7 @@ local function buildAuras(roots)
                 local style = BB_GetSetting("buffBarTimerStyle") or "White + Red"
                 local fontSize = BB_GetSetting("buffBarTimerFontSize") or 10
                 if btn.buffFilter == "HELPFUL" then fontSize = DFUI.Typography.BuffTimerSize(fontSize, timeLeft) end
-                BB_DrawDuration(btn.duration,timeLeft,style,fontSize)
+                BB_DrawDuration(btn.duration,timeLeft,style,fontSize,true)
                 -- Spiral only for debuffs (HARMFUL), not buffs
                 if btn.buffFilter == "HARMFUL" then
                     local showSpiral = BB_GetSetting("buffBarShowSpiral")
@@ -2866,7 +2877,7 @@ local function buildAuras(roots)
         if changed then btn.icon:SetTexture(aura.texture) end
         if not btn:IsShown() then btn:Show() end
         if changed then
-            btn.duration.timerText,btn.duration.timerStyle=nil,nil
+            btn.duration.timerText=nil
             btn.cdTotalDur = nil
             if GameTooltip:IsOwned(btn) then
                 GameTooltip:SetPlayerBuff(btn.buffIndex)
@@ -2877,7 +2888,7 @@ local function buildAuras(roots)
         BB_UpdateBorder(btn)
         BB_UpdateCount(btn)
         BB_UpdateDuration(btn, aura.timeLeft)
-        if DFUI.Motion then DFUI.Motion.expiry(btn,not aura.permanent and aura.timeLeft or nil) end
+        if DFUI.Motion then DFUI.Motion.expiry(btn,not aura.permanent and aura.timeLeft or nil,nil,true) end
         BB_UpdateTimerPosition(btn)
     end
 

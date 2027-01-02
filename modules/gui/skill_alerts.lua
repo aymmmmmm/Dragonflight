@@ -113,6 +113,14 @@ local function choices(i,group)
                 end)
             end
         end
+        if not e.item.team then
+            choice(m,d.effect=="center",L.center,function()
+                d.effect,d.color="center",1
+                e:Refresh()
+                A:StopVisuals(e.sample)
+                A:Play(e.sample,d,e.item)
+            end)
+        end
     end
 end
 local function setManager(enabled)
@@ -395,6 +403,15 @@ local function cell(i)
     DFUI.GuardPanelPress(b,function() return b.item,b.cat end)
     return b
 end
+local function fitBarCell(b)
+    local g=A.db.groups[4]
+    -- The settings list has fixed 38-unit cells. The HUD shows the full size.
+    local h=math.min(34,g.barHeight or 19)
+    local top=(37-h)/2
+    at(b.fill,b,43,top,274,h)
+    b.fill:SetVertexColor(A:BarRGB(g))
+    A:FitBarBackground(b.bar,b,41,top,282,h)
+end
 local function paintCell(b,v,x,y)
     local item=v.item
     b.item,b.cat=item,v.cat
@@ -402,14 +419,13 @@ local function paintCell(b,v,x,y)
     at(b,f.content,x,y,bar and 317 or 38,38)
     tint(b,not v.known)
     if bar and not b.bar then
-        b.bar=W.art(b,"barbg",41,6,282,30,"BACKGROUND")
+        b.bar=W.art(b,"barbg",41,9,282,19,"BACKGROUND")
         b.fill=W.art(b,"bar",43,9,274,19)
-        b.fill:SetVertexColor(1,.5,.25)
         b.name=W.text(b,48,9,248,19,"",false,12)
     end
     if b.bar then
         show(b.bar,bar) show(b.fill,bar) show(b.name,bar)
-        if bar then W.set(b.name,item.name) end
+        if bar then fitBarCell(b) W.set(b.name,item.name) end
     end
     local visual,sound
     for _,r in ipairs(item.rules) do if W.isVisual(r) then visual=true else sound=true end end
@@ -887,6 +903,12 @@ local function create()
     DFUI.SetPanelDrag(f)
     f:SetScript("OnEvent",function()
         if event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_LEAVING_WORLD" then f:Hide() return end
+        if event=="DISPLAY_SIZE_CHANGED" then
+            for _,b in ipairs(f.cells) do
+                if b.item and b.cat==4 then fitBarCell(b) end
+            end
+            return
+        end
         if f.drag or (f.menu and f.menu.cover:IsShown()) or (f.prompt and f.prompt:IsShown()) then return end
         if event=="UNIT_INVENTORY_CHANGED" and arg1~="player" then return end
         if event=="PLAYER_TARGET_CHANGED" and f.tab~=2 then return end
@@ -910,7 +932,7 @@ function A:Open()
     f.search:SetText("")
     f.offset=0
     f:Refresh()
-    for _,ev in ipairs({"PLAYER_REGEN_DISABLED","PLAYER_LEAVING_WORLD","SPELLS_CHANGED","BAG_UPDATE","UNIT_INVENTORY_CHANGED","PLAYER_TARGET_CHANGED"}) do
+    for _,ev in ipairs({"PLAYER_REGEN_DISABLED","PLAYER_LEAVING_WORLD","SPELLS_CHANGED","BAG_UPDATE","UNIT_INVENTORY_CHANGED","PLAYER_TARGET_CHANGED","DISPLAY_SIZE_CHANGED"}) do
         f:RegisterEvent(ev)
     end
     f:Show()
@@ -975,6 +997,51 @@ local function preset(focus)
     end
     if focus==nil then A.customGroups=nil end
 end
+local function colorByte(v)
+    return math.floor(math.max(0,math.min(1,v))*255+.5)
+end
+local function pickBarColor(p)
+    local picker=ColorPickerFrame
+    if not picker or picker:IsShown() then return end
+    local g=A.preview[4]
+    local original=g.barColor
+    local strata,level=picker:GetFrameStrata(),picker:GetFrameLevel()
+    local ready,update
+    local function finish()
+        ready=false
+        p.closeColor=nil
+        if picker.func~=update then return end
+        if picker:IsShown() then HideUIPanel(picker) end
+        picker.func,picker.cancelFunc=nil,nil
+        picker:SetFrameStrata(strata)
+        picker:SetFrameLevel(level)
+    end
+    local function current()
+        return ready and picker.func==update and A.preview and A.preview[4]==g
+    end
+    -- Octo invokes the OK or Cancel callback after hiding the picker.
+    update=function()
+        if not current() then return end
+        local r,gc,b=picker:GetColorRGB()
+        g.barColor=colorByte(r)*65536+colorByte(gc)*256+colorByte(b)
+        if not picker:IsShown() then finish() end
+        p:Refresh()
+    end
+    p.closeColor=finish
+    picker.hasOpacity,picker.opacityFunc=nil,nil
+    picker.func=update
+    picker.cancelFunc=function()
+        if not current() then return end
+        g.barColor=original
+        finish()
+        p:Refresh()
+    end
+    picker:SetFrameStrata("FULLSCREEN_DIALOG")
+    picker:SetFrameLevel(p:GetFrameLevel()+60)
+    picker:SetColorRGB(A:BarRGB(g))
+    ShowUIPanel(picker)
+    ready=true
+end
 local function editMode()
     local p=dialog(L.edit,390,334,"DFUISkillEditMode")
     p.clock=CreateFrame("Frame",nil,p)
@@ -987,12 +1054,18 @@ local function editMode()
         local g=A.preview[p.id]
         W.set(p.selector.label,L.groups[p.id])
         local extra=p.expanded
-        local y=extra and (p.id==4 and 434 or 398) or 255
+        local bars=extra and p.id==4
+        if not bars and p.closeColor then p.closeColor() end
+        local y=extra and (bars and 506 or 398) or 255
         p:SetHeight(y+79)
         p.more:SetLabel(extra and L.lessDisplay or L.moreDisplay,math.min(16,T.ScaledSize(13)))
         W.set(p.preview.label,(A.simCombat or A.simEnd) and L.stopSim or L.preview)
         show(p.preset,extra)
         show(p.reset,extra)
+        show(p.autoHeight,bars)
+        show(p.defaultColor,bars)
+        show(p.barColor,bars)
+        if bars then p.barColor.swatch:SetTexture(A:BarRGB(g)) end
         at(p.reset,p,20,y-34)
         at(p.legend,p,20,y)
         at(p.cancel,p,20,y+32)
@@ -1004,12 +1077,13 @@ local function editMode()
             elseif k=="vertical" then v=v and L.vertical or L.horizontal
             elseif k=="content" then v=({L.icon.." + "..L.name,L.icon,L.name})[v or 1]
             elseif k=="width" then v=g.width or g.size+190
+            elseif k=="barHeight" then v=v or L.auto
             elseif k=="delay" then v=v or 0
             elseif k=="idle" then v=v or 100
             elseif type(v)~="number" then v=v and L.on or L.off end
             W.set(b.label,(k=="view" or k=="vertical") and v or (L[k].."  "..v))
             local advanced=k=="reverse" or k=="mount" or k=="tooltip" or k=="idle" or k=="delay"
-            if k=="width" or k=="content" then show(b,extra and p.id==4)
+            if k=="width" or k=="content" or k=="barHeight" then show(b,bars)
             elseif k=="inactive" then show(b,p.id>2)
             elseif k=="pop" then show(b,p.id<=2)
             else show(b,not advanced or extra) end
@@ -1029,6 +1103,7 @@ local function editMode()
         local function change(sign)
             local g=A.preview[p.id]
             local base=k=="delay" and 0 or k=="idle" and 100 or g.size+190
+            if k=="barHeight" then base=math.floor(A:BarHeight(g)+.5) end
             g[k]=math.max(min,math.min(max,(g[k] or base)+step*sign))
             refreshEdit()
         end
@@ -1044,6 +1119,20 @@ local function editMode()
     numeric("limit",20,111,1,18,1)
     numeric("alpha",20,179,20,100,5)
     numeric("width",20,363,120,440,10)
+    numeric("barHeight",20,399,A.minBarHeight,A.maxBarHeight,1)
+    p.barColor=W.button(p,200,399,171,28,function() pickBarColor(p) end)
+    W.skin(p.barColor)
+    p.barColor.label=W.text(p.barColor,9,3,126,22,L.barColor)
+    p.barColor.swatch=W.art(p.barColor,nil,140,6,22,16)
+    p.autoHeight=W.red(p,20,435,171,L.autoHeight,function()
+        A.preview[4].barHeight=nil
+        refreshEdit()
+    end)
+    p.defaultColor=W.red(p,200,435,171,L.defaultColor,function()
+        if p.closeColor then p.closeColor() end
+        A.preview[4].barColor=nil
+        refreshEdit()
+    end)
     numeric("delay",20,291,0,10,1)
     numeric("idle",200,291,20,100,5)
     local function toggle(k,x,y,count)
@@ -1088,6 +1177,7 @@ local function editMode()
     p.legend=W.text(p,20,255,350,22,L.dimHelp,true,12)
     p.legend:SetJustifyH("CENTER")
     p.reset=W.red(p,20,364,350,L.reset,function()
+        if p.closeColor then p.closeColor() end
         A.preview[p.id]=A:Defaults().groups[p.id]
         refreshEdit()
     end)
@@ -1098,6 +1188,7 @@ local function editMode()
         if not owner then A:Open() end
     end)
     p:SetScript("OnHide",function()
+        if p.closeColor then p.closeColor() end
         if p.menu then p.menu.cover:Hide() end
         if A.moving then A:Move(false) end
     end)

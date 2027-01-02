@@ -38,7 +38,7 @@ function W.fill(p,r,g,b,a,layer)
 end
 local uv={eye={40/64,40/64},tab={110/128,120/128},selected={110/128,120/128},gear={54/64,54/64},arrow={54/64,54/64},
     plus={28/32,26/32},minus={28/32,26/32},left={12/16,26/32},mid={1/8,26/32},sound={34/64,34/64},
-    bar={248/256,20/32},barbg={264/512,38/64}}
+    bar={248/256,19/32}}
 -- The settings panel can load after /reload while the entire skill folder
 -- is absent from the client's file index. Keep each control identifiable.
 local fallback={
@@ -60,6 +60,8 @@ function W.art(p,key,x,y,w,h,layer)
         if DFUI.TrySetTexture(t,W.root..(cell and "spells" or key)..".tga") then
             if cell then t:SetTexCoord(cell[1]/256,cell[3]/256,cell[2]/256,cell[4]/256)
             elseif key=="mid" then t:SetTexCoord(.5/8,.5/8,0,26/32)
+            -- Keep only the two gold edges and the track between them.
+            elseif key=="barbg" then t:SetTexCoord(0,264/512,3/64,26/64)
             elseif uv[key] then t:SetTexCoord(0,uv[key][1],0,uv[key][2]) end
         elseif fallback[key] then
             t:SetTexture("Interface\\"..fallback[key])
@@ -124,9 +126,10 @@ function W.close(p,fn)
     return b
 end
 function W.isVisual(rule)
-    return rule.effect=="flash" or rule.effect=="ants"
+    return rule.effect=="flash" or rule.effect=="ants" or rule.effect=="center"
 end
 function W.effectLabel(r)
+    if r.effect=="center" then return L.center end
     if W.isVisual(r) then return L[r.effect].." ("..(L.colors[r.color] or L.colors[1])..")" end
     return L[r.effect]
 end
