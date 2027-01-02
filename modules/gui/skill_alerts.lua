@@ -40,10 +40,7 @@ local function filter()
             show(b.dim,dim)
             b.fx:SetAlpha(dim and .20 or 1)
             b.mark:SetAlpha(dim and .20 or 1)
-            if b.bar and b.bar:IsShown() then
-                b.fill:SetAlpha(dim and .20 or 1)
-                b.name:SetAlpha(dim and .20 or 1)
-            end
+            if b.bar and b.bar:IsShown() then b.bar:SetAlpha(dim and .20 or 1) end
         end
     end
 end
@@ -407,10 +404,7 @@ local function fitBarCell(b)
     local g=A.db.groups[4]
     -- The settings list has fixed 38-unit cells. The HUD shows the full size.
     local h=math.min(34,g.barHeight or 19)
-    local top=(37-h)/2
-    at(b.fill,b,43,top,274,h)
-    b.fill:SetVertexColor(A:BarRGB(g))
-    A:FitBarBackground(b.bar,b,41,top,282,h)
+    A:FitTimerBar(b.bar,g,41,276,h)
 end
 local function paintCell(b,v,x,y)
     local item=v.item
@@ -419,12 +413,13 @@ local function paintCell(b,v,x,y)
     at(b,f.content,x,y,bar and 317 or 38,38)
     tint(b,not v.known)
     if bar and not b.bar then
-        b.bar=W.art(b,"barbg",41,9,282,19,"BACKGROUND")
-        b.fill=W.art(b,"bar",43,9,274,19)
-        b.name=W.text(b,48,9,248,19,"",false,12)
+        b.bar=A:CreateTimerBar(b,true)
+        b.name=W.text(b.bar,0,0,248,19,"",false,12)
+        b.name:ClearAllPoints()
+        b.name:SetPoint("LEFT",b.bar,"LEFT",6,0)
     end
     if b.bar then
-        show(b.bar,bar) show(b.fill,bar) show(b.name,bar)
+        show(b.bar,bar)
         if bar then fitBarCell(b) W.set(b.name,item.name) end
     end
     local visual,sound

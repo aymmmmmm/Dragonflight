@@ -326,8 +326,7 @@ local function sweepTime(f,left)
     if not sweep.phase then sweep:Show() end
     sweep.phase=phase
 end
--- Store the height of the visible fill in UI units. The status bar texture
--- has transparent padding and the old automatic size rounds before cropping.
+-- Preserve the visible height of the old padded texture in automatic mode.
 local _,fillRatio=DFUI.HealthFillBounds(1)
 function A:BarHeight(g)
     return g.barHeight or math.floor(g.size*.64+.5)*fillRatio
@@ -337,14 +336,92 @@ function A:BarRGB(g)
     if not rgb then return 1,.5,.25 end
     return math.floor(rgb/65536)/255,math.mod(math.floor(rgb/256),256)/255,math.mod(rgb,256)/255
 end
--- Fit the backdrop to the visible fill, not to the padded status bar.
--- Use the same resolution and effective scale conversion as nameplate edges.
-function A:FitBarBackground(bg,host,x,top,width,height)
-    local pixel=DFUI_Libs.libnameplate:PlatePixel(host:GetEffectiveScale())
-    bg:ClearAllPoints()
-    bg:SetPoint("TOPLEFT",host,"TOPLEFT",x,pixel-top)
-    bg:SetWidth(width)
-    bg:SetHeight(height+2*pixel)
+-- A full-bleed Dragonflight fill keeps the moving edge sharp at any width.
+-- Draw the four rim segments outside the track, leaving the corners open.
+local barFill=tex.."character\\fill-white.tga"
+local barTrack=tex.."unitframes\\personal\\barfill.tga"
+local function rim(bar,anchor,side)
+    local t=bar:CreateTexture(nil,"BACKGROUND")
+    t:SetPoint(anchor,bar,side,0,0)
+    t:SetTexture("Interface\\Buttons\\WHITE8X8")
+    return t
+end
+function A:CreateTimerBar(parent,preview)
+    local bar=CreateFrame("StatusBar",nil,parent)
+    bar:EnableMouse(false)
+    bar:SetStatusBarTexture(DFUI.HUDTextureReady(barFill) and barFill or "Interface\\TargetingFrame\\UI-StatusBar")
+    local track=bar:CreateTexture(nil,"BACKGROUND")
+    track:SetAllPoints(bar)
+    if DFUI.TrySetTexture(track,barTrack) then track:SetVertexColor(.15,.18,.21)
+    else track:SetTexture(.08,.10,.12,1) end
+    bar.topRim=rim(bar,"BOTTOM","TOP")
+    bar.bottomRim=rim(bar,"TOP","BOTTOM")
+    bar.leftRim=rim(bar,"RIGHT","LEFT")
+    bar.rightRim=rim(bar,"LEFT","RIGHT")
+    bar.topRim:SetVertexColor(.58,.53,.42)
+    bar.bottomRim:SetVertexColor(.26,.23,.18)
+    for _,t in ipairs({bar.leftRim,bar.rightRim}) do
+        t:SetGradientAlpha("VERTICAL",.26,.23,.18,1,.58,.53,.42,1)
+    end
+    if preview then
+        bar:SetMinMaxValues(0,1)
+        bar:SetValue(1)
+    else
+        local line=bar:CreateTexture(nil,"OVERLAY")
+        line:SetTexture("Interface\\Buttons\\WHITE8X8")
+        line:SetGradientAlpha("VERTICAL",1,.89,.68,.52,1,1,.94,.95)
+        line:Hide()
+        local glow=bar:CreateTexture(nil,"OVERLAY")
+        glow:SetTexture("Interface\\Buttons\\WHITE8X8")
+        glow:SetGradientAlpha("HORIZONTAL",1,1,1,0,1,1,1,.22)
+        glow:SetPoint("RIGHT",line,"LEFT",0,0)
+        glow:Hide()
+        bar.line,bar.glow=line,glow
+    end
+    return bar
+end
+function A:FitTimerBar(bar,g,x,width,height)
+    local pixel=DFUI_Libs.libnameplate:PlatePixel(bar:GetEffectiveScale())
+    local w=math.max(pixel,width-2*pixel)
+    if bar.barPixel~=pixel or bar.trackWidth~=w or bar.trackHeight~=height or bar.offsetX~=x then
+        bar.barPixel,bar.trackWidth,bar.trackHeight,bar.offsetX=pixel,w,height,x
+        bar:ClearAllPoints()
+        bar:SetPoint("LEFT",bar:GetParent(),"LEFT",x+pixel,0)
+        bar:SetWidth(w) bar:SetHeight(height)
+        bar.topRim:SetWidth(w) bar.topRim:SetHeight(pixel)
+        bar.bottomRim:SetWidth(w) bar.bottomRim:SetHeight(pixel)
+        bar.leftRim:SetWidth(pixel) bar.leftRim:SetHeight(height)
+        bar.rightRim:SetWidth(pixel) bar.rightRim:SetHeight(height)
+        if bar.line then
+            bar.line:SetWidth(pixel) bar.line:SetHeight(height)
+            bar.glow:SetHeight(height)
+            bar.edgeX=nil
+            bar.line:Hide() bar.glow:Hide()
+        end
+    end
+    if bar.appliedColor~=(g.barColor or -1) then
+        bar:SetStatusBarColor(self:BarRGB(g))
+        bar.appliedColor=g.barColor or -1
+    end
+end
+local function barEdge(bar,ratio)
+    local pixel=bar.barPixel
+    local x=bar.trackWidth*ratio
+    if x<pixel or ratio>=1 then
+        if bar.edgeX then bar.line:Hide() bar.glow:Hide() end
+        bar.edgeX=nil
+        return
+    end
+    if bar.edgeX==x then return end
+    bar.line:ClearAllPoints()
+    bar.line:SetPoint("RIGHT",bar,"LEFT",x,0)
+    if not bar.edgeX then bar.line:Show() end
+    -- Only resize the highlight in the last few pixels of the countdown.
+    if not bar.edgeX or bar.edgeX<6*pixel or x<6*pixel then
+        local width=math.min(5*pixel,x-pixel)
+        if width>=pixel then bar.glow:SetWidth(width) bar.glow:Show() else bar.glow:Hide() end
+    end
+    bar.edgeX=x
 end
 local function makeSlot(row)
     local f=CreateFrame("Frame",nil,row)
@@ -361,10 +438,7 @@ local function makeSlot(row)
     f.fx:SetFrameLevel(f.swipe:GetFrameLevel()+1)
     f.count=label(f.fx,"BOTTOMRIGHT",-1,1)
     if row.group==4 then
-        local bar=CreateFrame("StatusBar",nil,f)
-        bar:SetStatusBarTexture(tex.."unitframes\\healthDF2.tga")
-        f.barBG=bar:CreateTexture(nil,"BACKGROUND")
-        f.barBG:SetTexture(.03,.05,.07,.85)
+        local bar=A:CreateTimerBar(f)
         f.name=label(bar,"LEFT",6,0)
         f.name:SetJustifyH("LEFT")
         f.time=label(bar,"RIGHT",-6,0)
@@ -494,7 +568,7 @@ local function timer(f,s,now)
     if f.bar then
         local amount=left or (s.present and 1 or 0)
         f.bar:SetValue(amount)
-        M.tip(f.bar,amount/math.max(.1,s.total or 1),f.bar:GetWidth(),f.fillHeight,nil,f.fillOffset)
+        barEdge(f.bar,amount/math.max(.1,s.total or 1))
     end
 end
 local function tint(f,s)
@@ -565,27 +639,8 @@ local function paint(f,item,s,g,w,rowHeight,now)
     if f.bar then
         local textOnly=g.content==3
         local pad=textOnly and 0 or size+5
-        local labelWidth=math.max(12,w-pad-(g.timer and 52 or 10))
-        local height=A:BarHeight(g)/fillRatio
-        local top,fill=DFUI.HealthFillBounds(height)
-        f.fillHeight,f.fillOffset=fill,(height-fill)/2-top
-        local shift=g.barHeight and f.fillOffset or 0
-        f.bar:ClearAllPoints()
-        f.bar:SetPoint("LEFT",f,"LEFT",pad,-shift)
-        f.bar:SetWidth(w-pad)
-        f.bar:SetHeight(height)
-        if f.textShift~=shift then
-            f.name:ClearAllPoints()
-            f.time:ClearAllPoints()
-            f.name:SetPoint("LEFT",f.bar,"LEFT",6,shift)
-            f.time:SetPoint("RIGHT",f.bar,"RIGHT",-6,shift)
-            f.textShift=shift
-        end
-        if f.appliedColor~=(g.barColor or -1) then
-            f.bar:SetStatusBarColor(A:BarRGB(g))
-            f.appliedColor=g.barColor or -1
-        end
-        A:FitBarBackground(f.barBG,f.bar,0,top,w-pad,fill)
+        A:FitTimerBar(f.bar,g,pad,w-pad,A:BarHeight(g))
+        local labelWidth=math.max(12,f.bar:GetWidth()-(g.timer and 52 or 12))
         if textOnly then f.box:Hide() else f.box:Show() end
         f.name:SetWidth(labelWidth)
         f.name:SetText(g.content==2 and "" or DFUI.TruncateToWidth(item.name,labelWidth,f.name))

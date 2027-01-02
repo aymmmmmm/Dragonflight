@@ -45,6 +45,15 @@ try:
         shutil.copyfile(ROOT/path, dest/path)
     shutil.copytree(ROOT/"media/tex/motion", dest/"media/tex/motion")
     shutil.copytree(ROOT/"media/tex/edges", dest/"media/tex/edges", dirs_exist_ok=True)
+    # Both materials must cover the entire native bar without transparent padding.
+    for path in ("media/tex/character/fill-white.tga", "media/tex/unitframes/personal/barfill.tga"):
+        (dest/path).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT/path, dest/path)
+        data = (dest/path).read_bytes()
+        w, h = (int.from_bytes(data[i:i+2], "little") for i in (12, 14))
+        start = 18 + data[0]
+        assert data[2] == 2 and data[16] == 32 and w and h and len(data) >= start+w*h*4, path
+        assert min(data[start+3:start+w*h*4:4]) == 255, path
     art = Path("media/tex/skill")
     shutil.copytree(ROOT/art, dest/art)
     expected=set("eye empty tab selected spells auras team arrow gear left plus minus mid sound add bar barbg flash ants sweep".split())

@@ -126,6 +126,7 @@ function CreateFrame(k,name,parent,template)
     local frame=make(k,name,parent,template)
     if k=="StatusBar" then
         function frame:SetStatusBarColor(...) self.statusRGB=arg end
+        function frame:SetStatusBarTexture(path) self.material=path end
     end
     function frame:IsVisible() return self:IsShown() and (self.parent==UIParent or not self.parent or self.parent:IsVisible()) end
     function frame:GetCenter() return w/scale/2+17,225 end
@@ -531,7 +532,7 @@ do
     -- including a scaled options panel and reuse of the same HUD slot.
     local g,slot,cell=A.db.groups[4],A.bound[exact],findCell(exact.name)
     local size,content,original=g.size,g.content,GetCVar
-    local barScale,cellScale=slot.bar.GetEffectiveScale,cell.GetEffectiveScale
+    local barScale,cellScale=slot.bar.GetEffectiveScale,cell.bar.GetEffectiveScale
     local row=A.groups[4]
     local rowScale=row.GetEffectiveScale
     local resolution,ui
@@ -541,37 +542,67 @@ do
     end
     function slot.bar:GetEffectiveScale() return ui end
     function row:GetEffectiveScale() return ui end
-    function cell:GetEffectiveScale() return ui*.9 end
-    local function edges(bg,host,top,fill,screenHeight)
-        local ratio=screenHeight*host:GetEffectiveScale()/768
-        assert(bg.relative==host and bg.anchor=="TOPLEFT" and not bg.allPointsTarget)
-        assert(math.abs((top+bg.y)*ratio-1)<.0001,"upper bar edge")
-        assert(math.abs((bg:GetHeight()-bg.y-top-fill)*ratio-1)<.0001,"lower bar edge")
+    function cell.bar:GetEffectiveScale() return ui*.9 end
+    local function edges(bar,width,screenHeight)
+        local ratio=screenHeight*bar:GetEffectiveScale()/768
+        assert(bar.topRim.relative==bar and bar.topRim.point=="TOP" and bar.topRim.anchor=="BOTTOM")
+        assert(bar.bottomRim.relative==bar and bar.bottomRim.point=="BOTTOM" and bar.bottomRim.anchor=="TOP")
+        for _,t in ipairs({bar.topRim,bar.bottomRim}) do
+            assert(math.abs(t:GetHeight()*ratio-1)<.0001 and t:GetWidth()==bar:GetWidth())
+        end
+        for _,t in ipairs({bar.leftRim,bar.rightRim}) do
+            assert(math.abs(t:GetWidth()*ratio-1)<.0001 and t:GetHeight()==bar:GetHeight())
+        end
+        assert(math.abs((width-bar:GetWidth())*ratio-2)<.0001)
     end
-    assert(cell.fill.uv[4]==19/32 and cell.bar.uv[3]==3/64 and cell.bar.uv[4]==26/64)
+    assert(cell.bar.material==slot.bar.material and string.find(slot.bar.material,"fill-white.tga",1,true))
+    assert(not cell.bar.mouse and not slot.bar.mouse and not cell.bar.line)
+    local ready,loadTex=DFUI.HUDTextureReady,DFUI.TrySetTexture
+    DFUI.HUDTextureReady,DFUI.TrySetTexture=noop,noop
+    local fallback=A:CreateTimerBar(slot,true)
+    assert(fallback.material=="Interface\\TargetingFrame\\UI-StatusBar")
+    fallback:Hide()
+    DFUI.HUDTextureReady,DFUI.TrySetTexture=ready,loadTex
     for _,r in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440}}) do
         resolution=r[1].."x"..r[2]
         for _,v in ipairs({.8,1}) do
             ui=v
             eventAt("DISPLAY_SIZE_CHANGED") fire(f,"OnEvent")
-            edges(cell.bar,cell,-cell.fill.y,cell.fill:GetHeight(),r[2])
+            edges(cell.bar,276,r[2])
             for i,n in ipairs({22,30,72}) do
                 g.size,g.content=n,i
                 A:Render(now)
-                local height=math.floor(n*.64+.5)
+                local height=math.floor(n*.64+.5)*20/32
                 assert(A.bound[exact]==slot and slot.bar:GetHeight()==height)
-                assert(slot.barBG.x==0 and slot.barBG:GetWidth()==slot.bar:GetWidth())
-                assert(slot.fillHeight==height*20/32 and slot.fillOffset==height/32)
-                edges(slot.barBG,slot.bar,height*5/32,height*20/32,r[2])
+                local width=slot:GetWidth()-(i==3 and 0 or n+5)
+                edges(slot.bar,width,r[2])
                 local custom=({8,19,40})[i]
                 g.barHeight,g.barColor=custom,3368703
                 A:Render(now)
-                assert(slot.box:GetHeight()==n and slot.fillHeight==custom)
-                assert(slot.bar.y==-slot.fillOffset and slot:GetHeight()>=custom+2*768/r[2]/ui)
+                assert(slot.box:GetHeight()==n and slot.bar:GetHeight()==custom)
+                assert(slot.bar.y==0 and slot:GetHeight()>=custom+2*768/r[2]/ui)
                 assert(slot.name.y+slot.bar.y==0 and slot.time.y+slot.bar.y==0)
                 local rgb=slot.bar.statusRGB
                 assert(rgb[1]==.2 and rgb[2]==.4 and rgb[3]==1)
-                edges(slot.barBG,slot.bar,custom/4,custom,r[2])
+                edges(slot.bar,width,r[2])
+                local bar,state=slot.bar,A.states[exact]
+                state.ends,state.total=now+100,100
+                A:Tick(now)
+                assert(not bar.line:IsShown() and not bar.glow:IsShown())
+                A:Tick(now+50)
+                assert(bar.line:IsShown() and bar.line:GetWidth()==bar.barPixel)
+                assert(bar.line.x==bar:GetWidth()/2 and bar.line:GetHeight()==custom)
+                assert(bar.glow:IsShown() and bar.glow:GetWidth()==5*bar.barPixel)
+                A:Tick(now+100-250*bar.barPixel/bar:GetWidth())
+                assert(bar.line:IsShown() and bar.glow:IsShown())
+                assert(math.abs(bar.glow:GetWidth()/bar.barPixel-1.5)<.001)
+                A:Tick(now+99.99)
+                assert(not bar.line:IsShown() and not bar.glow:IsShown())
+                A:Tick(now+25)
+                assert(bar.line:IsShown() and bar.glow:IsShown())
+                A:Tick(now+100)
+                assert(not bar.line:IsShown() and not bar.glow:IsShown())
+                state.ends,state.total=nil,nil
                 g.barHeight,g.barColor=nil,nil
                 A:Render(now)
                 rgb=slot.bar.statusRGB
@@ -579,7 +610,7 @@ do
             end
         end
     end
-    slot.bar.GetEffectiveScale,cell.GetEffectiveScale=barScale,cellScale
+    slot.bar.GetEffectiveScale,cell.bar.GetEffectiveScale=barScale,cellScale
     row.GetEffectiveScale=rowScale
     g.size,g.content,GetCVar=size,content,original
     A:Render(now)
@@ -596,8 +627,8 @@ do
     assert(not A:ImportLayout(string.gsub(styled,";40;16777215~",";40;16777216~")))
     f:Refresh()
     cell=findCell(exact.name)
-    assert(cell.fill.rgb[1]==1 and cell.fill.rgb[2]==1 and cell.fill.rgb[3]==1)
-    assert(cell.fill:GetHeight()==34)
+    assert(cell.bar.statusRGB[1]==1 and cell.bar.statusRGB[2]==1 and cell.bar.statusRGB[3]==1)
+    assert(cell.bar:GetHeight()==34)
     g.barHeight,g.barColor=nil,nil
     f:Refresh()
     assert(A:ExportLayout()==plain)

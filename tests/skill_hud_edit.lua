@@ -232,11 +232,11 @@ local function direct(w,h,scale)
     A.done:Refresh()
     local row=A.groups[4]
     local first,third=row.pool[1],row.pool[3]
-    assert(first.fillHeight==40 and first:GetHeight()>=first.barBG:GetHeight())
+    assert(first.bar:GetHeight()==40 and first:GetHeight()>=40+2*first.bar.barPixel)
     assert(third.y==first:GetHeight() and row:GetHeight()==2*third.y)
     assert(s.skillRows[4].box:GetHeight()==row:GetHeight())
     arg1=1 fire(s.skillRows[4].box,"OnMouseWheel")
-    assert(g.size==32 and first.fillHeight==40 and first.box:GetHeight()==32)
+    assert(g.size==32 and first.bar:GetHeight()==40 and first.box:GetHeight()==32)
     click(A.done.cancel)
     A.db=original
     arg1,GetCursorPosition=old,cursor
@@ -293,7 +293,7 @@ click(A.done.controls.barHeight.plus)
 assert(A.preview[4].barHeight==14)
 click(A.done.save)
 assert(E.skillDraft[4].barHeight==14 and not A.db.groups[4].barHeight)
-assert(A.bound[buff].fillHeight==14)
+assert(A.bound[buff].bar:GetHeight()==14)
 click(E.saveButton)
 assert(not I.mode and not E.skillRows and not box:IsShown() and A.db.groups[4].size==32)
 assert(A.db.groups[4].width==230 and A.db.groups[4].barHeight==14)
