@@ -3599,6 +3599,7 @@ media/tex/chat/dock.tga
 media/tex/chat/grip-down.tga
 media/tex/chat/grip-highlight.tga
 media/tex/chat/grip-up.tga
+media/tex/diamondmetal/dialog-background.tga
 media/tex/diamondmetal/frame_corner_bl.tga
 media/tex/diamondmetal/frame_corner_br.tga
 media/tex/diamondmetal/frame_corner_tl.tga
@@ -3973,10 +3974,12 @@ media/tex/motion/5003-0-0.tga
 media/tex/motion/5103-0-0.tga
 media/tex/motion/5518-0-0.tga
 media/tex/motion/609618-0-0.tga
+media/tex/motion/quickkeybindui2x.blp
 media/tex/panels/buttonhilight-square.blp
 media/tex/panels/buttonhilight-square.tga
 media/tex/panels/buttonhilight-squarequickslot.blp
 media/tex/panels/df/action_buttons.tga
+media/tex/panels/df/action_buttons_original.tga
 media/tex/panels/df/battlegrounds/ab-icon.tga
 media/tex/panels/df/battlegrounds/ab.tga
 media/tex/panels/df/battlegrounds/alliance-icon.tga
@@ -4222,6 +4225,7 @@ media/tex/small/4185455.tga
 media/tex/small/4185474.tga
 media/tex/small/4505182.tga
 media/tex/small/8268356.tga
+media/tex/small/918860.tga
 media/tex/small/959719.tga
 media/tex/talents/dfbg256_druidbalance.blp
 media/tex/talents/dfbg256_druidferalcombat.blp
@@ -4379,6 +4383,15 @@ media/tex/unitframes/party/icons.tga
 media/tex/unitframes/party/mana.tga
 media/tex/unitframes/party/power-tint.tga
 media/tex/unitframes/party/rage.tga
+media/tex/unitframes/personal/barfill.tga
+media/tex/unitframes/personal/druid-active.tga
+media/tex/unitframes/personal/druid-empty.tga
+media/tex/unitframes/personal/druid-point.tga
+media/tex/unitframes/personal/druid-shadow.tga
+media/tex/unitframes/personal/rogue-active.tga
+media/tex/unitframes/personal/rogue-empty.tga
+media/tex/unitframes/personal/rogue-point.tga
+media/tex/unitframes/personal/rogue-shadow.tga
 media/tex/unitframes/pet.blp
 media/tex/unitframes/portrait_border_edge.blp
 media/tex/unitframes/raid/raid-bar-hp-bg.tga
