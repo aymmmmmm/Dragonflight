@@ -22,7 +22,7 @@ DFUI:NewMod("Gui-mods", 3, function()
         Player="玩家框体", Target="目标框体", Mini="小型框体", Auras="光环", PVPIcon="PvP 图标",
         HealPredict="治疗预读", Shield="护盾吸收", Raid="团队框体", TargetCast="目标施法",
         Nameplates="姓名板", Focus="焦点框体", Bars="动作条", RangeIndicator="距离指示",
-        PersonalResource="个人战斗资源条",
+        Dispel="驱散助手", PersonalResource="个人战斗资源条",
         ComboPoints="连击点", Cooldowns="冷却数字", Map="小地图", Cast="施法条", Xprep="经验与声望",
         Micro="微型菜单", Chat="聊天", Tooltip="提示框", Bags="背包", Loot="拾取", Items="物品增强",
         WorldMap="世界地图", MacroTools="宏增强", Collector="按钮收纳", Bank="银行", Character="角色",
@@ -49,6 +49,7 @@ DFUI:NewMod("Gui-mods", 3, function()
         Nameplates="显示单位头顶的姓名和生命条，可选择基础或完整模式。",
         Bars="调整主动作条、附加动作条、姿态条和宠物动作条的布局。",
         RangeIndicator="目标可以攻击时，标记超出施法距离的技能。",
+        Dispel="显示头像驱散按钮和团队驱散条。",
         PersonalResource="在角色下方显示生命和当前资源。",
         ComboPoints="显示当前目标上的连击点。", Cooldowns="在图标上显示剩余冷却时间。",
         MacroTools="支持装备和使用物品等宏命令。", Meter="记录伤害、治疗和承伤，支持查看技能明细。",
@@ -77,7 +78,7 @@ DFUI:NewMod("Gui-mods", 3, function()
 
     -- 分类定义
     local categories = {
-        {name = "头像与团队", desc = "玩家、目标、宠物、队伍和团队的血条与光环", modules = {"Player", "Target", "Mini", "Focus", "Raid", "Auras", "PVPIcon", "HealPredict", "Shield"}},
+        {name = "头像与团队", desc = "玩家、目标、宠物、队伍和团队的血条与光环", modules = {"Player", "Target", "Mini", "Focus", "Raid", "Dispel", "Auras", "PVPIcon", "HealPredict", "Shield"}},
         {name = "施法与姓名板", desc = "玩家读条、目标读条和头顶血条", modules = {"Cast", "TargetCast", "Nameplates"}},
         {name = "动作条与战斗", desc = "技能栏、冷却、连击点、宏和战斗统计", modules = {"Bars", "RangeIndicator", "ComboPoints", "PersonalResource", "Cooldowns", "MacroTools", "Meter"}},
         {name = "背包与拾取", desc = "背包、拾取、物品提示与装备对比", modules = {"Bags", "Loot", "Items", "Tooltip", "ItemCompare"}},

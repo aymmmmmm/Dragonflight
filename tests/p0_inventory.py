@@ -144,7 +144,7 @@ def build(logs):
             features[m[1]] = dict(path=path, line=source.count("\n", 0, m.start()) + 1)
     same(set(modules), {k for k, v in modules.items() if "line" in v}, "registration")
     players = [k for k in modules if not k.lower().startswith("gui-")]
-    if (len(modules), len(players), len(features)) != (75, 65, 28):
+    if (len(modules), len(players), len(features)) != (76, 66, 28):
         raise ValueError("Review changed module or feature count")
     if logs:
         # Keep the machine-readable event and hook deltas for both TOCs.
@@ -198,7 +198,7 @@ def render(data, target, out, logs):
              "本表来自同一份 Lua 5.0.3 离线副本。文件指纹、每个命中的完整行号与两份清单的观测明细见 [inventory.json](inventory.json)。",
              "模块关系和复核点由人工维护在 " + link(target, "docs/p0-modules.md", "依赖表") + "。点击各项可跳转到对应源码。",
              "", "## 模块入口", "",
-             "全开、单开、单关指 65 个玩家模块，设置入口一直可用。关模块按重载后的新进程验收。"]
+             "全开、单开、单关指 66 个玩家模块，设置入口一直可用。关模块按重载后的新进程验收。"]
     if logs:
         full, active = trace("all")
         off, disabled = trace("off")

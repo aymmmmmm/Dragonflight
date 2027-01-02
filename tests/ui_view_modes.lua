@@ -18,7 +18,7 @@ local function forbidden() error("view invoked a setting handler") end
 for _,name in ipairs({"ReloadUI","SetCVar","SetBinding","SaveBindings"}) do setglobal(name,forbidden) end
 S.Write,S.Shortcut,S.Reset,S.ResetPlate=forbidden,forbidden,forbidden,forbidden
 local index=W:DirectoryIndex()
-assert(index.total==698+61 and index.pages==92 and table.getn(index)==16)
+assert(index.total==703+61 and index.pages==92 and table.getn(index)==16)
 local seen,count={},0
 for _,folder in ipairs(index) do
     assert(W.objectButtons[folder.key])
@@ -28,7 +28,7 @@ for _,folder in ipairs(index) do
         count=count+page.count
     end
 end
-assert(count==698+61)
+assert(count==703+61)
 for name in pairs(W.objects) do assert(seen[name],name) end
 for id in pairs(S.entries) do assert(seen[W.routes[id].object.name],id) end
 local function sharedWindow()

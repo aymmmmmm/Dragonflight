@@ -1191,7 +1191,7 @@ local function previewTests()
         assert(model.noCooldownCount and start>0 and duration>0 and enable==1)
         model:Show()
     end
-    local samples={Unit=12,Raid=3,Cast=4,Bars=9,Plate=7+table.getn(DFUI.PlateSettings.sceneOrder)}
+    local samples={Unit=13,Raid=3,Cast=4,Bars=9,Plate=7+table.getn(DFUI.PlateSettings.sceneOrder)}
     local function chooseMode(i)
         if P.object:IsShown() then
             local picker=P.pickers[P.kind]
@@ -1488,7 +1488,7 @@ local function previewTests()
         end
         DFUI.tempDB=original
         for _,spec in ipairs({{"Mini.totFrameScale","Unit",6},{"Focus.focusDebuffSize","Unit",7},
-            {"Shield.shieldGlowWidth","Unit",8},{"HealPredict.showParty","Unit",4},{"Player.restingAlpha","Unit",10},
+            {"Dispel.solo","Unit",13},{"Shield.shieldGlowWidth","Unit",8},{"HealPredict.showParty","Unit",4},{"Player.restingAlpha","Unit",10},
             {"Bars.petbarScale","Bars",6},{"Bars.shapeshiftSpacing","Bars",7},{"ComboPoints.scale","Bars",9},
             {"TargetCast.showBar","Cast",4},{"Nameplates.renderMode","Plate",samples.Plate}}) do
             S:Jump(S.entries[spec[1]])
@@ -4072,7 +4072,8 @@ local function workspaceTests()
         end
     end
     for key in pairs(S.entries) do n=n+1 assert(seen[key],key) end
-    assert(count==n and count==indexed and groups==108)
+    assert(count==n and count==indexed and groups==109)
+    assert(W.routes["Dispel.party"].object.name=="团队" and W.routes["Dispel.scale"].name=="驱散助手")
     assert(W.routes["PersonalResource.combo"].object.name=="战斗提示")
     do
         local id="Map.trackWaypoint"

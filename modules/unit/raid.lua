@@ -270,6 +270,7 @@ local function clearHover(b)
     if R.hover~=b then return end
     local over=b.over
     R.hover,b.over=nil,nil
+    if R.dispelLink then R.dispelLink() end
     if over and type(SetMouseoverUnit)=="function" then
         local ok,err=pcall(SetMouseoverUnit)
         if not ok then DFUI:ReportError("Raid mouseover",err) end
@@ -319,6 +320,16 @@ local function submit(binding)
     else sent,err=pcall(CastSpellByName,binding.spell,binding.unit) end
     R.boundCast=previous
     if not sent then DFUI:ReportError("Raid cast",err) end
+    return sent
+end
+-- Reuse the same observer and final recipient boundary for the independent
+-- dispel binding. No modifier, click-to-target or Clique binding is changed.
+function R:SubmitDispel(binding,valid)
+    if not available() then return false end
+    prepare(DFUI_Libs.libdebuff,binding)
+    prepare(DFUI_Libs.libpredict,binding)
+    if not available() or not valid() then return false end
+    return submit(binding)
 end
 local function cast(unit,key,cell)
     if not key then return end
@@ -399,6 +410,7 @@ end
 local function enter()
     if not inputUnit(this) then return end
     R.hover=this
+    if R.dispelLink then R.dispelLink() end
     if SUPERWOW_VERSION and type(SetMouseoverUnit)=="function" and DFUI:GetTempDB("SuperWoW","mouseoverCast") then
         local ok,err=pcall(SetMouseoverUnit,this.unit)
         if ok then this.over=true else DFUI:ReportError("Raid mouseover",err) end
@@ -966,6 +978,7 @@ function R:Layout(roster,entering)
     end
     self:Party()
     self.style=style
+    if self.dispelLink then self.dispelLink() end
 end
 
 DFUI:NewMod("Raid",1,function()

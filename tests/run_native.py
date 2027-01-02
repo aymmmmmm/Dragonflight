@@ -205,6 +205,7 @@ with tempfile.TemporaryDirectory(prefix='dfui-offline-') as temp:
     for locale in langs:
         for manifest in (toc.name,fix_toc.name):
             subprocess.run([lua,'tests/expedition.lua',locale,manifest],cwd=addon,check=True)
+            subprocess.run([lua,'tests/dispel.lua',locale,manifest],cwd=addon,check=True)
         subprocess.run([lua,'tests/tweaks_behavior.lua',locale,'standalone'],cwd=addon,check=True)
     print('PASS: DFUI only, 8 locales, 61 native owners and toggles, no required addon or external media root')
     for locale in ('zhCN','enUS'):

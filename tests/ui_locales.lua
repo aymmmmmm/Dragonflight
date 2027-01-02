@@ -24,7 +24,7 @@ local function noHan(s,where,locale)
     if string.find(s,"[\228-\233][\128-\191][\128-\191]") then table.insert(missing,locale.." "..where.." "..s) end
 end
 for _,key in ipairs({"HEADER_DFUI_ASSIST","NAME_DFUI_ASSIST_CONFIG","NAME_DFUI_ASSIST_TOGGLE","HEADER_DFUI_UNITS",
-    "NAME_DFUI_HOVER_CTRL","NAME_DFUI_HOVER_SHIFT","NAME_DFUI_HOVER_ALT","NAME_DFUI_ROLLS","NAME_DFUI_COMPARE_CYCLE"}) do
+    "NAME_DFUI_HOVER_CTRL","NAME_DFUI_HOVER_SHIFT","NAME_DFUI_HOVER_ALT","NAME_DFUI_ROLLS","NAME_DFUI_DISPEL","NAME_DFUI_COMPARE_CYCLE"}) do
     local label=assert(_G["BINDING_"..key],key)
     noHan(label,key)
     assert(label~="" and not string.find(label,"%s",1,true),key)
@@ -149,7 +149,7 @@ end
 W:Open("玩家")
 local canvas=DFUI.gui.Samples
 assert(canvas.shown and canvas.canvas)
-local scenes={Raid=3,Unit=12,Cast=4,Bars=9,Plate=7}
+local scenes={Raid=3,Unit=13,Cast=4,Bars=9,Plate=7}
 for kind,info in pairs(canvas.pages) do scenes[kind]=table.getn(info.options) end
 local ns=0
 for kind,count in pairs(scenes) do

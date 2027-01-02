@@ -12,6 +12,7 @@
 | Target | [unit/target.lua](../modules/unit/target.lua) | 1 | TargetFrame、真实单位解析、libhealth、目标预读层 | C1 C2 · 换人、失去目标、离线及死亡清旧预读，重新绑定先画当前血量。同血同上限也要复核身份。 |
 | Mini | [unit/mini.lua](../modules/unit/mini.lua) | 1 | 小队、宠物、目标的目标、libunitscan、Raid 接管和预测层 | C2 C4 · 身份变化撤预读，单人重画。职责接口失败只撤图标，不阻断生命刷新。折叠、退团后查原生队伍和头像点击。 |
 | Focus | [unit/focus.lua](../modules/unit/focus.lua) | 1 | UnitExists、队伍映射、焦点快捷键、预测层 | C1 C3 · 只在绑定期间监听。血量、光环和队伍变动即时处理，0.2 秒轮询兜底。无身份依据时不盲选。 |
+| Dispel | [unit/dispel.lua](../modules/unit/dispel.lua) | 2 | libspell、libunitscan、法术书、减益提示与团队施法分派，兼容无增强的客户端 | C1 C4 · 按键或点击时重读名单和同一目标的全部减益，复核保护规则、身份、距离和已学法术。手动点击不跟随排序换人。 |
 | Raid | [unit/raid.lua](../modules/unit/raid.lua) | 1 | raidindicators、libunitscan、Mini、Auras、HealPredict、可选的 libdebuff 与 libpredict、Clique、SuperWoW | C1 C4 · 同名候选按当前单位复核，宠物换绑先撤旧点击和菜单。按下、松开和插件回调后复验。法术书查询和已启用的预读、减益检查都先完成，再复核绑定、施法能力和目标，含鼠标指向。施法前不再重复读技能或查询受法者。先选技能再点团队格时，预读也在最后一次身份确认前查完。检查鼠标持物后，再核对当前成员并决定交付或选人。绑定损坏、Clique 或指定单位施法异常时阻止后续选人。外部已接管时不建第二套。 |
 | Auras | [unit/auras.lua](../modules/unit/auras.lua) | 2 | libdebuff、原生目标与小队光环、可选增强事件 | C3 M4 · 与姓名板共享减益跟踪。目标换绑清倒计时，瞬驱和重施分别验证。缺少日志时长时保留未知状态。 |
 | PVPIcon | [unit/pvp.lua](../modules/unit/pvp.lua) | 1 | 原生 PvP 标识与单位框、可选计时接口、系统确认消息 | C1 C2 M2 · 复核玩家和目标的单位别名。中立阵营不猜归属。过图停止倒计时，接口异常隐藏计时，事件不可用时只按确认消息估算。 |
@@ -131,6 +132,7 @@
 | ItemCompare | [modules/ui/itemdelta.lua](../modules/ui/itemdelta.lua)、[modules/ui/itemreplacement.lua](../modules/ui/itemreplacement.lua) |
 | WorldMap | [data/rares.lua](../data/rares.lua)、[modules/map/rares.lua](../modules/map/rares.lua)、[modules/map/rarealert.lua](../modules/map/rarealert.lua)、[modules/map/raremap.lua](../modules/map/raremap.lua) |
 | 设置扩展 | [data/extension_options.lua](../data/extension_options.lua)、[modules/gui/extensions.lua](../modules/gui/extensions.lua) |
+| Dispel | [data/dispel.lua](../data/dispel.lua)、[modules/unit/dispelhud.lua](../modules/unit/dispelhud.lua) |
 | Raid | [modules/unit/raidindicators.lua](../modules/unit/raidindicators.lua) |
 | Loot Assist | [modules/loot/roll.lua](../modules/loot/roll.lua) |
 | Meter | [modules/meter/model.lua](../modules/meter/model.lua)、[modules/meter/log.lua](../modules/meter/log.lua)、[modules/meter/threat.lua](../modules/meter/threat.lua)、[modules/meter/window.lua](../modules/meter/window.lua)、[modules/meter/options.lua](../modules/meter/options.lua) |

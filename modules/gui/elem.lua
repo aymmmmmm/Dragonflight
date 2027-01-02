@@ -629,6 +629,7 @@ DFUI:NewMod("Gui-elem", 3, function()
 
         moduleMapping = {
             ["Raid"] = {5, 1},
+            ["Dispel"] = {14, 10},
             ["Items"] = {8, 2},
             ["TargetCast"] = {9, 2},
             ["Nameplates"] = {9, 3},
@@ -861,6 +862,7 @@ DFUI:NewMod("Gui-elem", 3, function()
             ["Focus"]   = "焦点框体",
             ["HealPredict"] = "治疗预读",
             ["Shield"]  = "护盾吸收",
+            ["Dispel"]  = "驱散助手",
             ["Bars"]    = "动作条",
             ["RangeIndicator"] = "距离指示器",
             ["Cooldowns"] = "冷却数字",
@@ -1131,7 +1133,7 @@ DFUI:NewMod("Gui-elem", 3, function()
                         local panelTitle = catTitle
                         if (tabIndex == 7 or tabIndex == 14) then
                             local modDisplay = moduleDisplayNames[moduleName]
-                            if modDisplay and catTitle ~= "" then
+                            if modDisplay and modDisplay~=catTitle and catTitle ~= "" then
                                 panelTitle = modDisplay .. " - " .. catTitle
                             elseif modDisplay then
                                 panelTitle = modDisplay

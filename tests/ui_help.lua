@@ -174,7 +174,7 @@ for id,r in pairs(S.entries) do
     end
 end
 log("COVERAGE",ordinary,assist,super,modules,info,warn)
-assert(ordinary>=30 and assist==27 and super==11 and modules==65 and not S.entries["Orbs.enabled"] and info==10 and warn==6)
+assert(ordinary>=30 and assist==27 and super==11 and modules==66 and not S.entries["Orbs.enabled"] and info==10 and warn==6)
 for _,id in ipairs({"Loot.autoloot","Loot.autopickup_bop"}) do
     local r=assert(S.entries[id])
     assert(r.widget.dfItems and table.getn(r.widget.dfItems)==3)

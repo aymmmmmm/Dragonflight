@@ -1,11 +1,11 @@
 -- The panel owns the sample viewport. A separate selection never changes a unit or action slot.
 local P,S,T=DFUI.gui.Samples,DFUI.gui.Settings,DFUI.tools
-P.units={"player","target","pet","party","buffBar","tot","focus","overflow","combat","resting","colors","overheal"}
+P.units={"player","target","pet","party","buffBar","tot","focus","overflow","combat","resting","colors","overheal","dispel"}
 P.bars={"mainBar","multiBarOne","multiBarTwo","multiBarThree","multiBarFour","petbar","shapeshift","gryphon","combo"}
 local scenes={
     Raid={tab=5,title="团队",options={"单人","五人队","四十人团"}},
     Cast={tab=9,title="施法条",wide=true,options={"普通施法","引导","中断","目标施法"}},
-    Unit={tab=14,title="单位框体",options={"玩家","目标","宠物","队伍","独立增益栏","目标的目标","焦点","满血护盾","战斗","休息","职业与资源","过量治疗"}},
+    Unit={tab=14,title="单位框体",options={"玩家","目标","宠物","队伍","独立增益栏","目标的目标","焦点","满血护盾","战斗","休息","职业与资源","过量治疗","驱散助手"}},
     Bars={tab=7,title="动作条",wide=true,options={"主动作条","左下动作条","右下动作条","右侧动作条 2","右侧动作条","宠物动作条","姿态条","狮鹫","连击点"}},
     Plate={tab=9,title="姓名板",options={"敌对玩家","友方玩家","未选中","敌对生物","友方生物","中立生物","精英生物"}},
 }
@@ -105,6 +105,7 @@ local function route(m,k)
         return "Unit",3
     end
     if m=="Focus" then return "Unit",7 end
+    if m=="Dispel" then return "Unit",13 end
     if m=="Auras" then return "Unit",string.find(k,"^watch") and 5 or prefixIndex(P.units,k) end
     if m=="Shield" then
         if string.find(k,"^shieldGlow") or k=="shieldTextShort" then return "Unit",8 end
@@ -403,7 +404,7 @@ local function jumpObject()
     local id
     if P.kind=="Unit" then
         id=({"Player.frameScale","Target.frameScale","Mini.petFrameScale","Mini.partyFrameScale",
-            "Auras.buffBarMode","Mini.totFrameScale","Focus.focusFrameScale","Shield.shieldGlow","Player.combatGlow","Player.restingGlow","Colors.colorScheme","HealPredict.predictOverheal"})[P.mode]
+            "Auras.buffBarMode","Mini.totFrameScale","Focus.focusFrameScale","Shield.shieldGlow","Player.combatGlow","Player.restingGlow","Colors.colorScheme","HealPredict.predictOverheal","Dispel.solo"})[P.mode]
         -- Switching the unit while editing auras keeps the equivalent aura controls in view.
         local page=S.topicPage
         local current=page and page.first and page.first[page.current]

@@ -182,6 +182,9 @@ modules\unit\auras.lua
 data\raidbuffs.lua
 modules\unit\raidindicators.lua
 modules\unit\raid.lua
+data\dispel.lua
+modules\unit\dispel.lua
+modules\unit\dispelhud.lua
 modules\unit\healpredict.lua
 modules\unit\shield.lua
 modules\unit\focus.lua

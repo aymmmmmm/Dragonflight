@@ -17,6 +17,9 @@
     <Binding name="DFUI_FOCUS_CLEAR">
         if SlashCmdList.DFCLEARFOCUS then SlashCmdList.DFCLEARFOCUS() end
     </Binding>
+    <Binding name="DFUI_DISPEL">
+        if DFUI and DFUI.Dispel then DFUI.Dispel:CastNext() end
+    </Binding>
     <Binding name="DFUI_ROLLS">
         if SlashCmdList.DFROLLS then SlashCmdList.DFROLLS() end
     </Binding>

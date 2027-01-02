@@ -7,7 +7,8 @@
 --   keep    module and extension switches
 -- A key without a tier counts as main, so a new setting is never hidden.
 local tiers={
-    main=[[PersonalResource.combatOnly PersonalResource.combo
+    main=[[Dispel.solo Dispel.party Dispel.raid Dispel.scale
+        PersonalResource.combatOnly PersonalResource.combo
         Assist.autoAttack Assist.autoDismount Assist.autoLearnReplace Assist.autoQuestAccept Assist.autoQuestTurnin
         Assist.autoRepair Assist.autoRoll Assist.autoSell Assist.autoStand Assist.masterOn Assist.rollBlue
         Assist.rollEpic Assist.rollGray Assist.rollGreen Assist.safeBreath Assist.safeElite Assist.safeHealth
@@ -144,7 +145,7 @@ local tiers={
         Items.enabled KeyBinding.enabled Loot.enabled MacroTools.commands MacroTools.enabled Macros.enabled
         Mail.enabled Map.enabled Menu.enabled Merchant.enabled Meter.enabled Micro.enabled Mini.enabled
         Nameplates.enabled OpenMail.enabled PVPIcon.enabled PersonalResource.enabled Petition.enabled Player.enabled
-        QuestDialog.enabled QuestLog.enabled QuestLogXP.enabled Raid.enabled RangeIndicator.enabled Scrollbar.enabled
+        QuestDialog.enabled QuestLog.enabled QuestLogXP.enabled Raid.enabled Dispel.enabled RangeIndicator.enabled Scrollbar.enabled
         Shield.enabled Social.enabled SpellBook.enabled SuperWoW.backgroundsound SuperWoW.castTracking
         SuperWoW.chatBubbles SuperWoW.clickthrough SuperWoW.enchantLink SuperWoW.fov SuperWoW.guidCombatText
         SuperWoW.lootSparkle SuperWoW.macroExtend SuperWoW.mouseoverCast SuperWoW.selectionCircleStyle

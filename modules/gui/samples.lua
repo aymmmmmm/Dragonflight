@@ -980,7 +980,45 @@ local function mini(prefix)
     return name.."  ·  缩放 "..string.format("%.0f%%",scale*100)..(n>0 and "  ·  "..n.." 个光环" or "")
 end
 
+-- Read-only sample. No real unit frames or cast scripts in the settings panel.
+local function dispelSample(db)
+    local art=DFUI.ActionButtonArt
+    local w,z=242,db.scale
+    local x=math.max(0,(w*z-242)/2)
+    local left=math.max(0,(242-w*z)/2)
+    fit(math.max(242,w*z),64+110*z,1)
+    for i,k in ipairs({"solo","party"}) do
+        local xx=x+(i-1)*122
+        local lum=db[k] and 1 or .38
+        local d=i==1 and 32 or 28
+        text(i==1 and "单人" or "五人队",xx,0,115,19,13):SetTextColor(unpack(Type.pale))
+        box(xx,-23,78,15,.13*lum,.55*lum,.24*lum,1)
+        box(xx,-39,78,6,.11*lum,.33*lum,.66*lum,1)
+        if db[k] then
+            tile(xx+84,-20,d,d,"Interface\\Icons\\Spell_Holy_Renew")
+            tile(xx+84,-20,d,d,art.path,"OVERLAY"):SetTexCoord(unpack(art.normal))
+        end
+    end
+    local y=-61
+    box(left,y,w*z,106*z,.03,.05,.07,.94,"BACKGROUND")
+    text("四十人团",left+8*z,y,119*z,26*z,13*z,nil,"LEFT"):SetTextColor(unpack(Type.pale))
+    text(string.format(DFUI.L("可驱散 %d 人"),db.raid and 1 or 0),left+120*z,y,114*z,26*z,12*z,nil,"RIGHT")
+    if db.raid then
+        for i=1,2 do
+            local yy=y-(27+39*(i-1))*z
+            local c=DFUI.Dispel.school[i==1 and "Magic" or "Poison"]
+            box(left+5*z,yy,232*z,38*z,i==1 and 1 or .39,i==1 and .76 or .34,.21,1,"BACKGROUND")
+            box(left+6*z,yy-z,230*z,36*z,.02,.04,.055,1,"BACKGROUND")
+            tile(left+10*z,yy-5*z,28*z,28*z,i==1 and icon(8) or "Interface\\Icons\\INV_Misc_MonsterFang_01")
+            text(string.format(DFUI.L("第 %d 队"),i),left+45*z,yy-3*z,86*z,16*z,12*z,nil,"LEFT")
+            text(i==1 and "冰霜新星" or "中毒",left+45*z,yy-19*z,96*z,16*z,11*z,nil,"LEFT"):SetTextColor(c[2],c[3],c[4])
+            text(i==1 and "优先驱散" or "禁止驱散",left+143*z,yy,86*z,38*z,11*z,nil,"RIGHT"):SetTextColor(unpack(i==1 and Type.pale or Type.red))
+        end
+    end
+    return DFUI.L("驱散助手").."  ·  "..math.floor(100*z+.5).."%"
+end
 function P:Unit(mode)
+    if mode==13 then return dispelSample(profile().Dispel) end
     local db=profile()
     local prefix=self.units[mode]
     if prefix=="colors" then

@@ -481,7 +481,7 @@ local topics={
     [14]={Player="玩家框体",Target="目标框体",Mini="小队、宠物与目标的目标",Focus="焦点框体",
         ["战斗效果"]="战斗与休息",["休息效果"]="战斗与休息",PVPIcon="战斗与休息",
         ["玩家"]="玩家光环",["目标"]="目标光环",["队伍"]="队伍光环",["宠物"]="宠物光环",
-        Auras="独立增益栏",Colors="职业与资源颜色",HealPredict="治疗预读",Shield="护盾吸收"},
+        Auras="独立增益栏",Colors="职业与资源颜色",HealPredict="治疗预读",Shield="护盾吸收",Dispel="驱散助手"},
     [15]={Xprep="外观与字体",["经验条"]="经验条",["声望条"]="声望条"},
 }
 -- Keep related objects together even when some modules have no controls.
@@ -492,7 +492,7 @@ local topicOrder={
     [11]={"设置窗口","镜头与外观","错误与警报","鼠标提示","装备与对比","拾取与投骰","宏命令"},
     [12]={"按钮与间距","颜色与图标","帧率与延迟"},
     [13]={"小地图","世界地图","地区与时间","缩放与按钮"},
-    [14]={"玩家框体","目标框体","焦点框体","小队、宠物与目标的目标","玩家光环","目标光环","队伍光环","宠物光环","独立增益栏","战斗与休息","职业与资源颜色","治疗预读","护盾吸收"},
+    [14]={"玩家框体","目标框体","焦点框体","小队、宠物与目标的目标","玩家光环","目标光环","队伍光环","宠物光环","独立增益栏","战斗与休息","职业与资源颜色","治疗预读","护盾吸收","驱散助手"},
     [15]={"经验条","声望条","外观与字体"},
 }
 local formerTopics={
@@ -1030,6 +1030,7 @@ task("治疗预读 预估治疗","HealPredict.enabled Raid.prediction Raid.healD
 task("护盾条 护盾值","Shield.shieldShowBar Shield.shieldShowText")
 task("低血量 低血量报警 残血提示","Ui.lowHpWarn Ui.lowHpThreshold Assist.safeHealth")
 task("连击点 连击点显示","ComboPoints.enabled full.nameplates.cpdisplay ComboPoints.scale ComboPoints.color")
+task("驱散助手 清洁术 解毒 解魔 解除诅咒","Dispel.enabled Dispel.solo Dispel.party Dispel.raid Dispel.scale")
 task("个人战斗资源条 个人资源条 脚下血条","PersonalResource.enabled PersonalResource.combatOnly PersonalResource.combo")
 task("重要增益 重要增益条","Auras.watchBars Auras.watchCombat Auras.watchKeep")
 

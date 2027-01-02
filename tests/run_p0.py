@@ -182,7 +182,7 @@ class Run:
             return
         roster = (self.log / "p0_modules-zhCN-gates-Dragonflight.toc.log").read_text(encoding="utf-8")
         names = roster.strip().split("\t")[-1].split(",")
-        if not len(names) == len(set(names)) == 65 or not all(n.isalnum() for n in names):
+        if not len(names) == len(set(names)) == 66 or not all(n.isalnum() for n in names):
             raise RuntimeError("Unknown module list")
         self.results["modules"] = names
         cases = [(mode, name) for mode in ("only", "except") for name in names]
