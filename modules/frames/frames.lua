@@ -816,15 +816,19 @@ end
 local function locked(a) return E.meta.locks[a.id] end
 local function capture(a)
     local s={a=a or E.selected,sample=E.panelSample,meta=copy(E.meta),linked=E.linked,items={},prefs=E:CloneOptions(E.prefs),single=E.single,party=E.party,raid=E.raid}
+    s.skillDraft=copy(E.skillDraft)
     s.roster=s.a and (s.a.virtual or s.a.party) and true or false
     for _,b in ipairs(E.items) do table.insert(s.items,snapshot(b)) end
     return s
 end
-function E:Checkpoint() return capture() end
+function E:Checkpoint(a) return capture(a) end
+function E:RememberGesture(s)
+    if table.getn(self.history)>=60 then table.remove(self.history,1) end
+    table.insert(self.history,s)
+    self.redo={}
+end
 local function remember(s)
-    if table.getn(E.history)>=60 then table.remove(E.history,1) end
-    table.insert(E.history,s)
-    E.redo={}
+    E:RememberGesture(s)
 end
 local function config(a,field)
     if field=="value" then return a.scale[1],a.scale[2] end
@@ -837,7 +841,24 @@ local function applyScale(f,value)
         for _,row in pairs({DFUI_BuffBar_Debuffs,DFUI_BuffBar_Weapons}) do row:SetScale(value*(row.hudScale or 1)) end
     end
 end
-local function resize(a,v)
+local function resize(a,v,editor)
+    if a.skill then
+        if v.value and v.value~=a.value then
+            local owner=editor or E
+            local g=owner:SkillGroup(a)
+            local slide=owner.slide
+            if a.skill==4 and slide and slide.grip then
+                -- Wheel and grip use one bar-width step per icon-size step.
+                -- Measure one bar at gesture start, even in a multi-column group.
+                slide.barWidth=slide.barWidth or DFUI.SkillAlerts:BarWidth(g)
+                local steps=(v.value-slide.def[5])/slide.def[8]
+                g.width=clamp(slide.barWidth+steps*10,120,440)
+            end
+            g.size=v.value
+            DFUI.SkillAlerts:Render(GetTime())
+        end
+        return
+    end
     if a.chat then
         local m=a.chat
         if v.chatWidth then
@@ -861,6 +882,14 @@ function E:Place(a,x,y)
     a.x,a.y=x,y
     a.raised=nil
     a.dirty=true
+    if a.skill then
+        local g=self:SkillGroup(a)
+        g.x,g.y,g.moved=x+(a.w-self.sw)/2,self.sh-y-a.h,true
+        a.f.hudBottom=g.y
+        a.f:ClearAllPoints()
+        a.f:SetPoint("BOTTOM",UIParent,"BOTTOM",g.x,g.y)
+        return
+    end
     if a.chat then DFUI.ChatDock:PreviewHUD(a,self.sh) return end
     if a.virtual then a.keep=nil return end
     local ratio=DFUI:UIParentToFrameScale(a.f)
@@ -869,11 +898,14 @@ function E:Place(a,x,y)
 end
 function E:Apply(s)
     self.meta,self.linked=copy(s.meta),s.linked
+    self.skillDraft=copy(s.skillDraft)
     self.single=s.single
     self:ApplyOptions(s.prefs)
     for _,v in ipairs(s.items) do
         local a=v.a
-        if a.virtual then
+        if a.skill then
+            a.pin,a.dirty=v.pin,v.dirty
+        elseif a.virtual then
             a.x,a.y,a.w,a.h,a.pin,a.dirty=v.x,v.y,v.w,v.h,v.pin,v.dirty
             self:UpdateTeam(a)
         elseif a.dirty or v.dirty then
@@ -884,6 +916,7 @@ function E:Apply(s)
             a.raised=v.raised
         end
     end
+    if self.skillRows then DFUI.SkillAlerts:Render(GetTime()) end
     for _,a in ipairs(self.items) do self:Read(a) self:Draw(a) end
 end
 function E:Undo(again)
@@ -920,7 +953,7 @@ function E:Check()
     local count,bad=0,nil
     for _,a in ipairs(self.items) do
         if a.dirty and changed(a) then
-            count=count+1
+            if not a.skill then count=count+1 end
             if outside(a)>.01 then bad=bad or a end
         end
     end
@@ -993,7 +1026,7 @@ function E:Complete(s)
             self:Apply(s) self:Refresh() I:Say(string.format(DFUI.L("请先解锁「%s」。"),DFUI.L(a.name))) return
         end
     end
-    local diff=not same(self.meta,s.meta) or not same(self.prefs,s.prefs) or self.linked~=s.linked
+    local diff=not same(self.meta,s.meta) or not same(self.prefs,s.prefs) or self.linked~=s.linked or not same(self.skillDraft,s.skillDraft)
     if not diff then
         for _,v in ipairs(s.items) do if not same(v,snapshot(v.a)) then diff=true break end end
     end
@@ -1003,6 +1036,15 @@ function E:Complete(s)
 end
 function E:Restore(a)
     if locked(a) then return end
+    if a.skill then
+        if not self.skillDraft then return end
+        local before=capture(a)
+        self.skillDraft[a.skill]=copy(DFUI.SkillAlerts.db.groups[a.skill])
+        a.dirty=nil
+        DFUI.SkillAlerts:Render(GetTime())
+        self:Complete(before)
+        return
+    end
     if a.virtual or a.party and (not self.single or self:ChangedPanel(a)) or not a.party and self:HasOptions(a) then
         self:ResetOptions(a) return
     end
@@ -1040,13 +1082,18 @@ function E:RestoreMembers(a,party)
         end
     end
 end
-function E:MoveStart(a)
+function E:GestureOrigin(a)
     local s=snapshot(a)
-    if a.party and not self.single and not self.multi then s.bounds=self:PartyBounds() end
-    s.before=capture(a)
+    s.before=self:Checkpoint(a)
+    s.geometry=self
     s.members={} s.moving={}
     s.minX,s.maxX=-a.x,self.sw-a.x-a.w
     s.minY,s.maxY=-a.y,self.sh-a.y-a.h
+    return s
+end
+function E:MoveStart(a)
+    local s=self:GestureOrigin(a)
+    if a.party and not self.single and not self.multi then s.bounds=self:PartyBounds() end
     for _,b in ipairs(self.items) do
         local root=b
         local n=0
@@ -1093,6 +1140,7 @@ function E:Move(s,x,y)
         self:Place(v.a,v.x+(v.flip and -dx or dx),v.y+dy)
         self:Draw(v.a)
     end
+    if s.a.skill then return end
     local p,l=parent(s.a)
     if p and not s.moving[p] then
         local a=s.a
@@ -1110,10 +1158,11 @@ function E:Change(x,y)
     if s.block then I:Say(string.format(DFUI.L("请先解锁「%s」。"),DFUI.L(s.block.name))) return end
     if s.minX>s.maxX or s.minY>s.maxY then I:Say("当前尺寸放不下，请先缩小或换列。") return end
     x,y=s.x+clamp(x-s.x,s.minX,s.maxX),s.y+clamp(y-s.y,s.minY,s.maxY)
-    if not unchanged(s,x,y) then self:Move(s,x,y) remember(s.before) end
+    if not unchanged(s,x,y) then self:Move(s,x,y) self:RememberGesture(s.before) end
     self:Refresh()
 end
-local function scaleBy(a,key,value,keepGap)
+local function scaleBy(a,key,value,keepGap,editor)
+    editor=editor or E
     local v=snapshot(a)
     v[key]=value
     if keepGap and a.gap then v.gap=clamp(a.gap*a.value/value,0,20) end
@@ -1121,9 +1170,9 @@ local function scaleBy(a,key,value,keepGap)
     if a.id=="DFUI_MainBar" or a.id=="MultiBarBottomLeft" or a.id=="MultiBarBottomRight" then fx,fy=.5,1
     elseif a.id=="DFUICastbar" then fx=.5 end
     a.dirty=true
-    resize(a,v)
+    resize(a,v,editor)
     local old=v
-    E:Place(a,old.x+(old.w-a.w)*fx,old.y+(old.h-a.h)*fy)
+    editor:Place(a,old.x+(old.w-a.w)*fx,old.y+(old.h-a.h)*fy)
 end
 function E:Adjust(key,value)
     local a=self.selected
@@ -1306,7 +1355,10 @@ function E:Preview(on)
         self:Panel(nil) self.tools:Hide() self.returnBtn:Show()
         self:Sample(false)
         self.gridWasVisible=self.grid:IsShown() self.grid:Hide() self.dot:Hide()
-        for _,a in ipairs(self.items) do a.box:Hide() end
+        for _,a in ipairs(self.items) do
+            a.box:Hide()
+            if a.skill then a.f.caption:Hide() end
+        end
     else
         self.tools:Show() self.returnBtn:Hide() self:Sample(true)
         if self.gridWasVisible then self.grid:Show() end
@@ -1324,7 +1376,7 @@ local function toggle(v) return v and DFUI.L("开") or DFUI.L("关") end
 local function cycle(v,n) return math.mod(v-1+n,n)+1 end
 function E:Pin(i)
     local a=self.selected
-    if a.meter or a.chat then return end
+    if a.meter or a.chat or a.skill then return end
     if locked(a) or parent(a) or group(a) or (self.meta.mirror and a.id=="TargetFrame") then I:Say("请先解锁或解除联动。") return end
     if a.pin==pins[i] then return end
     remember(capture(a))
@@ -1333,6 +1385,7 @@ function E:Pin(i)
 end
 function E:Link(a,p,side,gap)
     if not p or depends(p,a) then I:Say("不能相互跟随，请换一个框体。") return end
+    if a.skill or p.skill then return end
     if a.chat or p.chat then I:Say("聊天窗口按角色保存位置，可用多选一起移动。") return end
     if a.meter or p.meter then I:Say("战斗统计按角色保存位置，可用多选一起移动。") return end
     if locked(a) or group(a) or self.meta.mirror and (a.id=="TargetFrame" or a.id=="PlayerFrame") then
@@ -1471,7 +1524,7 @@ function E:Options()
     local function set(key,v) local s=capture() m[key]=v reflow() E:Complete(s) end
     if k=="more" then
         hint("更多工具",a and "仅在主动选择后建立关联。" or "先选中框体，可调整跟随和组合。")
-        if a and not a.meter and not a.chat then go("指定跟随框体","anchor") end
+        if a and not a.meter and not a.chat and not a.skill then go("指定跟随框体","anchor") end
         if a then go("底部组合","group") go("对称布局","mirror") end
         go("网格与对齐","grid")
         if self.redo[1] then row("重做",function() E:Undo(true) end) end
@@ -1835,6 +1888,7 @@ end
 local function params(a)
     if a.chat then return chatParams(a) end
     local r=a.range
+    if a.skill then return {{"value",DFUI.SkillAlerts.L.size,r[1],r[2],a.value,nil,nil,r[3]}} end
     if not r then return {} end
     if a.gap then
         local size,space,cols,n=barInfo(a)
@@ -1873,6 +1927,11 @@ function E:ResumeMoves()
         end
     end
     if p and self:Load(p.layout,nil,p.panel,true) then
+        if p.skillDraft then
+            self:AddSkillRows(DFUI.SkillAlerts)
+            self.skillDraft=p.skillDraft
+            DFUI.SkillAlerts:Render(GetTime())
+        end
         self.lib,self.pending,self.paused=p.lib,p.pending,nil
         self:Refresh()
     end
@@ -1925,11 +1984,11 @@ end
 
 function E:RevertMoves()
     if self.trial or self.drag or self.slide then return end
+    local before=capture()
     self.skillDraft=nil
     local alerts=DFUI.SkillAlerts
     if alerts and alerts.owner==self then alerts:Move(false)
     elseif alerts and alerts.hudOwner==self then alerts:HUDPreview(self) end
-    local before=capture()
     local base={meta=self.original,linked=next(self.original.group)~=nil,items={},prefs=self.basePrefs,single=false}
     for _,a in ipairs(self.items) do table.insert(base.items,a.initial) end
     self:Apply(base)
@@ -2086,6 +2145,18 @@ function E:Suggestion(a)
 end
 
 local trackWidth=84 -- 92 UI units with four units of inset at either end
+function E:BuildGrip()
+    self.grip=I:Box(self.view) self.grip:SetFrameLevel(130)
+    self.grip:EnableMouseWheel(true)
+    self.grip:SetScript("OnMouseWheel",function() self:Wheel(self.selected,arg1) end)
+    self.grip:SetWidth(14) self.grip:SetHeight(14) I:Tint(self.grip,I.goldTint,.94)
+    for i=1,3 do
+        local line=stripe(self.grip,3*i,1,{.27,.17,.03}) point(line,12-3*i,3*i,self.grip)
+    end
+    self.grip:SetScript("OnMouseDown",function() if arg1=="LeftButton" then self:BeginSlide(self:SizeRow(),true) end end)
+    self.grip:SetScript("OnMouseUp",function() if arg1=="LeftButton" and self.slide then self:Slide() self:EndSlide(false) end end)
+    self.grip:Hide()
+end
 function E:BuildContext()
     local p=I:Panel(self.view,"",336,256,"RIGHT",-16,0)
     self.shield=CreateFrame("Frame",nil,self.view)
@@ -2118,16 +2189,7 @@ function E:BuildContext()
         r:SetScript("OnMouseWheel",function() E:Wheel(E.selected,arg1,r) end)
         self.sliders[i]=r
     end
-    self.grip=I:Box(self.view) self.grip:SetFrameLevel(130)
-    self.grip:EnableMouseWheel(true)
-    self.grip:SetScript("OnMouseWheel",function() E:Wheel(E.selected,arg1) end)
-    self.grip:SetWidth(14) self.grip:SetHeight(14) I:Tint(self.grip,I.goldTint,.94)
-    for i=1,3 do
-        local line=stripe(self.grip,3*i,1,{.27,.17,.03}) point(line,12-3*i,3*i,self.grip)
-    end
-    self.grip:SetScript("OnMouseDown",function() if arg1=="LeftButton" then E:BeginSlide(E:SizeRow(),true) end end)
-    self.grip:SetScript("OnMouseUp",self.sliders[1]:GetScript("OnMouseUp"))
-    self.grip:Hide()
+    self:BuildGrip()
     self.note=I:Text(p,"",17,43,302,"note")
     self.option=self:CheckBox(p,"",16,0,184,function() E.option.fn() end)
     self.minor=I:Button(p,"",16,0,140,function() E.minor.fn() end)
@@ -2336,7 +2398,7 @@ function E:SizeRow()
 end
 function E:Wheel(a,delta,row)
     if not a or self.selected~=a or not delta or delta==0 or self.drag or self.slide or self.trial or self.multi
-        or self.clean or locked(a) or I.editing or I:Busy() then return end
+        or self.clean or self.meta.locks[a.id] or I.editing or I:Busy() then return end
     if not self.quick:IsVisible() then return end
     local r=row or self:SizeRow()
     if not r or not r.def or (row and not r:IsVisible()) or (not row and r.def[1]=="partyGap") then return end
@@ -2464,7 +2526,10 @@ function E:Context()
         y=y+34
     elseif not self.multi and basic then
         if not locked(a) then
-            if a.chat then
+            if a.skill then
+                show(self.minor,16,function() E:SkillOptions(a.skill) end,DFUI.SkillAlerts.L.moreDisplay)
+                y=y+34
+            elseif a.chat then
                 show(self.minor,16,function() E:DefaultChat(a) end,"恢复默认布局")
                 y=y+34
             elseif a.party then
@@ -2582,9 +2647,9 @@ function E:Context()
 end
 -- A gesture has one immutable origin, even if it crosses multiple grid sizes.
 function E:BeginSlide(row,grip)
-    if self.drag or self.slide or not row.def or not self.selected or self.clean or locked(self.selected) then return end
+    if self.drag or self.slide or not row.def or not self.selected or self.clean or self.meta.locks[self.selected.id] then return end
     local a=self.selected
-    local s={before=capture(),a=a,def=row.def,grip=grip,start=GetCursorPosition(),width=a.w}
+    local s={before=self:Checkpoint(),a=a,def=row.def,grip=grip,start=GetCursorPosition(),width=a.w}
     if a.chat then
         s.axes=chatParams(a)
         s.start,s.startY=GetCursorPosition()
@@ -2642,6 +2707,10 @@ function E:Slide(forced)
     n=forced or clamp(round(n),d[3],d[4])
     if n==(s.last or d[5]) then return end
     s.last=n
+    if self==I.skills then
+        if n==d[5] then self:Apply(s.before) else self:ResizeSkill(a,n) end
+        return
+    end
     if d[7] then
         if n==d[5] then self:Apply(s.before) else self:UseTeamField(d[1],n) end
     elseif d[1]=="space" then
@@ -3180,6 +3249,14 @@ function E:Raid(n,quiet)
     end
 end
 function E:Read(a)
+    if a.skill then
+        local alerts=DFUI.SkillAlerts
+        local g=(alerts.preview or self.skillDraft or alerts.db.groups)[a.skill]
+        a.value=g.size
+        a.w,a.h=a.f:GetWidth(),a.f:GetHeight()
+        a.x,a.y=(self.sw-a.w)/2+g.x,self.sh-(a.f.hudBottom or g.y)-a.h
+        return true
+    end
     if a.virtual and a.plan then return true end
     local x,r,t,b=self.bounds(a.f)
     if a.chat then
@@ -3306,6 +3383,12 @@ function E:PlayerRect(a)
 end
 function E:Draw(a)
     local b=a.box
+    if a.skill then
+        if self.clean or DFUI.SkillAlerts.simCombat or not a.f:IsShown() then
+            a.f.caption:Hide() b:Hide() return
+        end
+        a.f.caption:Show()
+    end
     if a.f==MiniMapMailFrame then a.live=a.f:IsVisible() end
     local active=a==self.selected or self.multi and self.multi[a]
     local hover=a==self.hovered
@@ -3416,6 +3499,11 @@ function E:RaidPreviewSize(n)
 end
 function E:Select(a)
     if not a or self.trial then return end
+    if a.skill then
+        local alerts=DFUI.SkillAlerts
+        if alerts.owner==self then alerts:Move(false,true) end
+        alerts.lastHUDGroup=a.skill
+    end
     if a.panelOnly then
         if self.panelSample==a then self:Refresh() return end
         -- A marker picked on a live target keeps that target as its anchor.
@@ -3533,8 +3621,7 @@ local function magnet(s,x,y,vertical,near)
     if best then return best.pos-offset,best.ref,best.item end
     return start-offset
 end
--- Shared by the HUD and the standalone cooldown-group editor. Geometry
--- is local to the drag, so opening a child never changes the HUD draft.
+-- All movable HUD frames, including cooldown groups, use the same magnets.
 function E:SnapRect(s,x,y)
     local gx,gy,near
     x,gx,near=magnet(s,x,y,false)
@@ -3543,6 +3630,7 @@ function E:SnapRect(s,x,y)
 end
 function E:BeginDrag(a)
     if self.clean or self.drag or self.slide or self.trial then return end
+    if a.skill and (I:Busy() or I.mode~=self or self.page=="exit" or DFUI.SkillAlerts.simCombat) then return end
     self:Hover(nil)
     -- Legacy party mode uses the same live parent as the raid. Route only the
     -- live hit to the party controls. Explicit raid previews still edit raids.
@@ -3559,6 +3647,7 @@ function E:BeginDrag(a)
     if s.minX>s.maxX or s.minY>s.maxY then I:Say("当前尺寸放不下，请先缩小或换列。") return end
     s.mx,s.my=GetCursorPosition()
     s.targets={}
+    if self==I.skills then self:AddSnapTargets(s.targets) end
     for _,b in ipairs(self.items) do
         if not s.moving[b] and b.box:IsShown() and (b.chat or b.f:IsVisible()) then table.insert(s.targets,b) end
     end
@@ -3575,14 +3664,15 @@ function E:Drag()
     s.lastX,s.lastY,s.alt=mx,my,alt
     if not s.moved and ((mx-s.mx)^2+(my-s.my)^2)*self.cursor^2<9*self.pixel^2 then return end
     s.moved=true
-    self.quick:Hide() self.grip:Hide() self.tools:Hide()
+    self.grip:Hide()
+    if self.tools then self.quick:Hide() self.tools:Hide() end
     local x,y=s.x+(mx-s.mx)*self.cursor,s.y+(s.my-my)*self.cursor
     self.gx:Hide() self.gy:Hide()
     local gx,gy
     if self.snap and not alt and (mx~=s.mx or my~=s.my) then
         x,y,gx,gy=self:SnapRect(s,x,y)
     else s.mxLock=nil s.myLock=nil end
-    self.tools:SetAlpha(.55)
+    if self.tools then self.tools:SetAlpha(.55) end
     self:Move(s,x,y)
     if gx and math.abs(x-s.a.x)<.001 then self.gx:SetHeight(self.sh) point(self.gx,gx,0) self.gx:Show() end
     if gy and math.abs(y-s.a.y)<.001 then self.gy:SetWidth(self.sw) point(self.gy,0,gy) self.gy:Show() end
@@ -3597,12 +3687,12 @@ function E:EndDrag(cancel)
         self:Complete(s.before)
         return
     end
-    self.tools:SetAlpha(1) self.tools:Show()
+    if self.tools then self.tools:SetAlpha(1) self.tools:Show() end
     if s.moved then
         if cancel or unchanged(s,s.a.x,s.a.y) then self:Apply(s.before)
         elseif isSide(s.a) and s.a.grid and self:SideOverflow(s.a) and not self.multi then
             self:TrySide(s.before) return
-        else remember(s.before) end
+        else self:RememberGesture(s.before) end
         self:Refresh()
     end
 end
@@ -3631,6 +3721,9 @@ function E:Key(key)
     if self.drag or self.slide or self.clean or self.trial or I.editing then return end
     if IsControlKeyDown() and (key=="Z" or key=="Y") then self:Undo(key=="Y" or IsShiftKeyDown()) return end
     if self.page=="exit" or self.list:IsShown() then return end
+    self:NudgeKey(key)
+end
+function E:NudgeKey(key)
     local dir=({LEFT={-1,0},RIGHT={1,0},UP={0,-1},DOWN={0,1}})[key]
     if dir then
         local d=(IsShiftKeyDown() and 10 or 1)*self.pixel
@@ -3766,18 +3859,51 @@ function E:Add(f,label,meter)
         a.nativeSide=pt and pt[1]=="RIGHT" and pt[2]==UIParent and pt[3]=="RIGHT" and pt[4]==-15 and pt[5]==-50
             and a.initial.value==DFUI.defaults.Bars[a.scale[2]][1] and a.grid==6
     end
+    self:AttachBox(a)
+end
+function E:SkillTip(a)
+    local L=DFUI.SkillAlerts.L
+    DFUI.tools.ShowPanelTip(this,"ANCHOR_RIGHT",a.name,L.size.."  "..a.value,L.hudHint)
+end
+function E:AttachBox(a)
+    local f=a.f
     local b=self.boxes[f]
     if not b then
         b=I:Box(self.view)
         self.boxes[f]=b
-        b:SetScript("OnMouseDown",function() if arg1=="LeftButton" then E:BeginDrag(b.item) end end)
+        b:SetScript("OnMouseDown",function()
+            if arg1=="LeftButton" then
+                if b.item.skill then DFUI.tools.LeavePanelTip() end
+                self:BeginDrag(b.item)
+            end
+        end)
         b:SetScript("OnMouseUp",function()
-            if arg1=="LeftButton" and E.drag then E:Drag() E:EndDrag(false) end
+            if arg1=="LeftButton" and self.drag then self:Drag() self:EndDrag(false) end
         end)
         b:EnableMouseWheel(true)
-        b:SetScript("OnMouseWheel",function() E:Wheel(b.item,arg1) end)
-        b:SetScript("OnEnter",function() E:Hover(b.item) end)
-        b:SetScript("OnLeave",function() if E.hovered==b.item then E:Hover(nil) end end)
+        b:SetScript("OnMouseWheel",function()
+            self:Wheel(b.item,arg1)
+            if b.item.skill and GameTooltip:IsOwned(this) then self:SkillTip(b.item) end
+        end)
+        b:SetScript("OnEnter",function()
+            self:Hover(b.item)
+            if b.item.skill and self.hovered==b.item then self:SkillTip(b.item) end
+        end)
+        b:SetScript("OnLeave",function()
+            if b.item.skill then DFUI.tools.LeavePanelTip() end
+            if self.hovered==b.item then self:Hover(nil) end
+        end)
+        if a.skill then
+            local caption=CreateFrame("Frame",nil,b)
+            caption:SetAllPoints(f.caption)
+            caption:EnableMouse(true)
+            caption:EnableMouseWheel(true)
+            b:SetScript("OnHide",DFUI.tools.LeavePanelTip)
+            for _,key in ipairs({"OnEnter","OnLeave","OnMouseDown","OnMouseUp","OnMouseWheel","OnHide"}) do
+                caption:SetScript(key,b:GetScript(key))
+            end
+            b.caption=caption
+        end
     end
     a.box,b.item=b,a
     if a.lootPreview then
@@ -3787,6 +3913,43 @@ function E:Add(f,label,meter)
     end
     table.insert(self.items,a)
     self:Draw(a)
+end
+-- Use the normal HUD rectangles, gestures and history. Only persistence is
+-- different: group geometry belongs to the character's cooldown manager.
+function E:SkillGroup(a)
+    if not self.skillDraft then self.skillDraft=copy(DFUI.SkillAlerts.db.groups) end
+    return self.skillDraft[a.skill]
+end
+function E:AddSkillRows(alerts)
+    if self.skillRows then return end
+    alerts:HUDPreview(self)
+    self.skillRows={}
+    for i=1,4 do
+        local a={id="DFUISkillGroup"..i,f=alerts.groups[i],skill=i,name=alerts.L.groups[i],
+            alias=alerts.L.manager.." cooldown",category=6,common=true,pin="BOTTOM",anchors={},
+            localScale=true,scale={},range={22,72,2}}
+        self:Read(a)
+        a.initial=snapshot(a)
+        self.byId[a.id],self.skillRows[i]=a,a
+        self:AttachBox(a)
+    end
+end
+function E:SyncSkillRows(alerts)
+    if not self.skillRows then return end
+    for _,a in ipairs(self.skillRows) do
+        self:Read(a)
+        self:Draw(a)
+    end
+end
+function E:SkillOptions(group)
+    local alerts=DFUI.SkillAlerts
+    if not alerts.db or self.drag or self.slide or self.trial or I:Busy() then return end
+    if alerts.owner==self then alerts:Move(false,true) return end
+    self:AddSkillRows(alerts)
+    self.skillBefore=capture()
+    self:ClearSelection()
+    alerts:Move(true,nil,self,group or alerts.lastHUDGroup or 1)
+    self:Refresh()
 end
 function E:PanelFrames()
     local frames,labels=self.collect()
@@ -3800,6 +3963,12 @@ function E:PanelFrames()
     end
     return frames,labels
 end
+function E:MeasureScreen()
+    self.sw,self.sh=DFUI:GetScreenSizeFor(UIParent)
+    self.cursor=1/UIParent:GetEffectiveScale()
+    local _,_,rh=string.find(GetCVar("gxResolution") or "","[xX](%d+)")
+    self.pixel=tonumber(rh) and tonumber(rh)>0 and self.sh/tonumber(rh) or self.cursor
+end
 function E:Start()
     DFUI.activeScripts.FrameControlScript=true
     self.kept,self.obstacle=nil,nil
@@ -3807,10 +3976,7 @@ function E:Start()
     self.multi,self.trial,self.slide,self.expanded=nil,nil,nil,false
     self:BeginOptions()
     self:BeginEditPanels()
-    self.sw,self.sh=DFUI:GetScreenSizeFor(UIParent)
-    self.cursor=1/UIParent:GetEffectiveScale()
-    local _,_,rh=string.find(GetCVar("gxResolution") or "","[xX](%d+)")
-    self.pixel=tonumber(rh) and tonumber(rh)>0 and self.sh/tonumber(rh) or self.cursor
+    self:MeasureScreen()
     self.redo,self.members,self.byId={},{},{}
     self.lib,self.profileName=profile()
     self.character=UnitName("player")
@@ -3857,9 +4023,171 @@ function E:Start()
     DFUI.hudParts:Begin(frames,labels)
     self:RestorePreviews()
     local alerts=DFUI.SkillAlerts
-    if alerts and alerts.db and (alerts.db.enabled or alerts.db.items[1]) then alerts:HUDPreview(self) end
+    if alerts and alerts.db and (alerts.db.enabled or alerts.db.items[1]) then self:AddSkillRows(alerts) end
     self:Filter() self:Refresh()
     if self.paused and self.paused.settings then self:ResumeMoves() end
+end
+-- The four-group editor has its own view and draft. Share gestures, not
+-- the HUD's frame collection, profile transaction, previews or tool windows.
+do
+local S={}
+I.skills=S
+for _,name in ipairs({"MeasureScreen","Grid","BuildGrip","PlaceGrip","AttachBox","SkillTip",
+    "AddSkillRows","Read","SelectionArt","BeginDrag","Drag","EndDrag","Move","Place",
+    "GestureOrigin","SnapRect","Wheel","Step","BeginSlide","Slide","Change","NudgeKey",
+    "RememberGesture"}) do S[name]=E[name] end
+function S:Ready()
+    local a=DFUI.SkillAlerts
+    return a and a.db and not a.moving
+end
+function S:Build()
+    self.boxes,self.lines={},{}
+    self.grid=CreateFrame("Frame",nil,self.view)
+    self.grid:SetAllPoints(self.view)
+    self.gx,self.gy=guide(self.view,true),guide(self.view,false)
+    self:BuildGrip()
+    self.view:SetScript("OnUpdate",function()
+        if S.drag then S:Drag() elseif S.slide then S:Slide() end
+    end)
+end
+function S:Start(group)
+    local alerts=DFUI.SkillAlerts
+    self.items,self.byId,self.history,self.redo={},{},{},{}
+    self.meta={locks={}}
+    self:MeasureScreen()
+    self.grid:Hide()
+    E.RestoreSnap(self)
+    alerts:EditDisplay(true,nil,nil,group)
+    if not alerts.moving then I:Close() return end
+    self.quick=alerts.done
+    self:AddSkillRows(alerts)
+    self:Select(self.skillRows[self.quick.id])
+end
+function S:Finish(saved)
+    local alerts=DFUI.SkillAlerts
+    self.gx:Hide() self.gy:Hide() self.grip:Hide()
+    self.slide,self.drag,self.selected,self.hovered,self.multi=nil,nil,nil,nil,nil
+    self.skillRows,self.items,self.byId,self.quick=nil,nil,nil,nil
+    self.history,self.redo=nil,nil
+    if alerts.hudOwner==self then alerts:HUDPreview(nil) end
+    if alerts.moving then alerts:EditDisplay(false,saved and not UnitAffectingCombat("player")) end
+end
+function S:SkillGroup(a) return DFUI.SkillAlerts.preview[a.skill] end
+-- Visible HUD frames are magnets only. Never move them or create their
+-- previews in the cooldown editor. Measure once at the start of the drag.
+function S:AddSnapTargets(targets)
+    if not E.collect then return end
+    local frames,labels=E:PanelFrames()
+    self.bounds=E.bounds
+    for _,f in ipairs(frames) do
+        if labels[f] and f~=ChatFrame1 and f:IsVisible() then
+            local target={f=f,id=f:GetName()}
+            if target.id and self:Read(target) then table.insert(targets,target) end
+        end
+    end
+end
+function S:Draw(a)
+    local b=a.box
+    if DFUI.SkillAlerts.simCombat or not a.f:IsShown() then b:Hide() return end
+    local active=a==self.selected or self.multi and self.multi[a]
+    local hover=a==self.hovered
+    b:SetWidth(a.w) b:SetHeight(a.h) point(b,a.x,a.y)
+    b:SetFrameLevel(active and 100 or 80)
+    if not self:SelectionArt(b,active,active or hover) then
+        I:Tint(b,active and I.goldTint or I.blueTint,hover and .19 or active and .15 or .055)
+    end
+    b:Show()
+end
+function S:Refresh()
+    for _,a in ipairs(self.items) do self:Draw(a) end
+    local a=self.selected
+    if a and not self.drag and not self.multi and a.box:IsShown() then
+        self:PlaceGrip(a) self.grip:Show()
+    else self.grip:Hide() end
+end
+function S:SyncSkillRows(alerts)
+    if not self.skillRows then return end
+    local current=self.skillRows[self.quick.id]
+    if self.selected~=current then self.selected,self.multi=current,nil end
+    alerts.lastHUDGroup=current.skill
+    for _,a in ipairs(self.items) do self:Read(a) end
+    self:Refresh()
+end
+function S:Select(a)
+    self.multi=nil
+    self.quick.id=a.skill
+    self.quick:Refresh()
+end
+function S:Hover(a)
+    if self.drag or self.slide then return end
+    local old=self.hovered
+    self.hovered=a
+    if old then self:Draw(old) end
+    if a then self:Draw(a) end
+end
+function S:ToggleMulti(a)
+    if a==self.selected and not self.multi then return end
+    local set=self.multi or {[self.selected]=true}
+    set[a]=not set[a] or nil
+    local one=next(set)
+    if not next(set,one) then self:Select(one) return end
+    self.multi=set
+    if not set[self.selected] then
+        self.selected,self.quick.id=one,one.skill
+        self.quick:Refresh()
+    end
+    self:Refresh()
+end
+function S:MoveStart(a)
+    if self.quick.id~=a.skill then self.quick.id=a.skill self.quick:Refresh() end
+    local s=self:GestureOrigin(a)
+    s.moving[a]=true
+    for b in pairs(self.multi or {}) do
+        if b~=a then
+            s.moving[b]=true
+            table.insert(s.members,snapshot(b))
+            s.minX,s.maxX=math.max(s.minX,-b.x),math.min(s.maxX,self.sw-b.x-b.w)
+            s.minY,s.maxY=math.max(s.minY,-b.y),math.min(s.maxY,self.sh-b.y-b.h)
+        end
+    end
+    return s
+end
+function S:SizeRow() return {def=params(self.selected)[1]} end
+function S:ResizeSkill(a,n)
+    scaleBy(a,"value",n,nil,self)
+    self.quick:Refresh()
+end
+function S:EndSlide(cancel)
+    local s=self.slide
+    self.slide=nil
+    local a=s.a
+    if cancel or a.x<-.01 or a.y<-.01 or a.x+a.w>self.sw+.01 or a.y+a.h>self.sh+.01 then
+        self:Apply(s.before)
+    elseif s.last and s.last~=s.def[5] then self:RememberGesture(s.before) end
+end
+function S:Checkpoint()
+    return {groups=copy(DFUI.SkillAlerts.preview),id=self.quick.id}
+end
+function S:Apply(s)
+    DFUI.SkillAlerts.preview=copy(s.groups)
+    self.quick.id=s.id
+    self.quick:Refresh()
+end
+function S:Key(key)
+    if key=="ESCAPE" then
+        if self.drag then self:EndDrag(true)
+        elseif self.slide then self:EndSlide(true)
+        elseif self.quick.menu and self.quick.menu.cover:IsShown() then self.quick.menu.cover:Hide()
+        else I:Close() end
+    elseif not self.drag and not self.slide and not I.editing and not DFUI.SkillAlerts.simCombat then
+        if IsControlKeyDown() and (key=="Z" or key=="Y") then
+            local from,to=self.history,self.redo
+            if key=="Y" or IsShiftKeyDown() then from,to=to,from end
+            local s=table.remove(from)
+            if s then table.insert(to,self:Checkpoint()) self:Apply(s) end
+        else self:NudgeKey(key) end
+    end
+end
 end
 -- 副本只收集当前注册的几何字段，不复制技能、按键或其他设置。
 local function portable(a,v)
@@ -3878,8 +4206,8 @@ function E:CopyLayout(initial,onlyChanged)
     if not onlyChanged then self:LayoutGeometry(meta) end
     local d={items={},meta=meta,options=self:OptionCopy(initial,initial or onlyChanged,not onlyChanged)}
     for _,a in ipairs(self.items) do
-        if ((initial or onlyChanged) and a.dirty and changed(a)) or (not initial and not onlyChanged and a.w>1 and a.h>1 and
-            (a.dirty or a.chat or a.f:IsVisible() or DFUI_FRAMEPOS[a.id]) and (a.f~=DFUIRaidFrame or a.dirty or self.raid==0)) then
+        if not a.skill and (((initial or onlyChanged) and a.dirty and changed(a)) or (not initial and not onlyChanged and a.w>1 and a.h>1 and
+            (a.dirty or a.chat or a.f:IsVisible() or DFUI_FRAMEPOS[a.id]) and (a.f~=DFUIRaidFrame or a.dirty or self.raid==0))) then
             d.items[a.id]=portable(a,initial and a.initial or a)
         end
     end
@@ -4027,7 +4355,7 @@ function E:Commit()
                 I:Say(string.format(DFUI.L("无法保存「%s」的位置，请先还原该框体。"),DFUI.L(a.name))) return
             end
             table.insert(meters,{cfg=w.cfg,x=r-self.sw,y=t-self.sh,scale=a.value})
-        elseif a.dirty and changed(a) then
+        elseif not a.skill and a.dirty and changed(a) then
             if a.virtual or a.lootPreview and not a.f:IsVisible() then
                 local v=portable(a,a)
                 draft[a.id]={point=v.pin,ox=v.x,oy=-v.y}
@@ -4150,7 +4478,7 @@ function E:Commit()
             self.lib.hudScales[a.id]=nil
         end
         if not a.chat then self.lib.positions[a.id]=p end
-        if a.localScale and not a.meter and a.dirty and a.value~=a.initial.value then
+        if a.localScale and not a.meter and not a.skill and a.dirty and a.value~=a.initial.value then
             self.appliedSizes=self.appliedSizes or {}
             local prev=self.appliedSizes[a.f]
             self.appliedSizes[a.f]={id=a.id,base=prev and prev.base or a.initial.value,value=a.value}
@@ -4191,15 +4519,17 @@ function E:Pause()
     if self.slide then self:EndSlide(true) end
     if self.trial then self:EndTrial(false) end
     local n,_,meta=self:Check()
-    if n>0 or meta or self.pending then
+    if n>0 or meta or self.pending or self.skillDraft then
         self.paused={layout=self:CopyLayout(false,true),profile=self.profileName,positions=self.oldPos,
-            lib=self.lib,origin=self.libOrigin,pending=self.pending}
+            lib=self.lib,origin=self.libOrigin,pending=self.pending,skillDraft=copy(self.skillDraft)}
         self:PauseEditPanels(self.paused)
     end
 end
 function E:Finish(saved)
+    self:EndDrag(true)
     local alerts=DFUI.SkillAlerts
     if alerts and alerts.owner==self then alerts:Move(false) end
+    self.skillRows,self.skillBefore=nil,nil
     if alerts and alerts.hudOwner==self then alerts:HUDPreview(nil) end
     if alerts and saved and self.skillDraft then alerts.db.groups=self.skillDraft alerts:SaveDisplay() end
     self.skillDraft=nil
@@ -4208,7 +4538,6 @@ function E:Finish(saved)
     DFUI.activeScripts.FrameControlScript=false
     if self.exitShade then self.exitShade:Hide() end
     self.tools:StopMovingOrSizing()
-    self:EndDrag(true)
     local chat=self.byId and self.byId.ChatFrame1
     if chat then DFUI.ChatDock:FinishHUD(saved and chat.dirty and changed(chat)) end
     if saved and DFUI.Raid.RequestLayout then DFUI.Raid.RequestLayout() end
@@ -4224,7 +4553,7 @@ function E:Finish(saved)
     self.slide,self.trial,self.multi=nil,nil,nil
     if self.quick then self.shield:Hide() self.quick:Hide() self.grip:Hide() self.tip:Hide() end
     for _,a in ipairs(self.items or {}) do
-        if not a.chat and a.dirty and (not saved or not changed(a)) then resize(a,a.initial) restoreAnchors(a) end
+        if not a.skill and not a.chat and a.dirty and (not saved or not changed(a)) then resize(a,a.initial) restoreAnchors(a) end
         if a.lootPreview then a.lootPreview:Hide() end
         a.box:Hide()
     end
@@ -5221,7 +5550,7 @@ local function sampleChoice(editor,index,on)
         if a then editor:Draw(a) end
     end
 end
-function E:RestorePreviews()
+function E:RestoreSnap()
     local saved=DFUI_CUR_PROFILE.__editPreview
     if type(saved)~="table" then saved={} end
     self.snap=saved.snap~=false
@@ -5231,6 +5560,10 @@ function E:RestorePreviews()
     self.dist=type(dist)=="number" and dist>=1 and dist<=12 and math.floor(dist) or 7
     self.gridWasVisible=nil
     if saved.grid==true then self:Grid() self.grid:Show() end
+    return saved
+end
+function E:RestorePreviews()
+    local saved=self:RestoreSnap()
     for i,list in ipairs(choices) do
         if list.key and available(self,i) then sampleChoice(self,i,saved[list.key]~=false) end
     end
@@ -5409,10 +5742,7 @@ function E:BuildManager()
     self.warnOverlap=true
     if DFUI.SkillAlerts and DFUI.SkillAlerts.L then
         self.skillCheck=self:CheckBox(t,DFUI.SkillAlerts.L.manager,255,352,225,function()
-            local alerts=DFUI.SkillAlerts
-            if alerts.owner==E then alerts:Move(false,true)
-            elseif alerts.db then alerts:Move(true,nil,E) end
-            E:Refresh()
+            E:SkillOptions()
         end)
     end
     self.extraChecks={}
@@ -6903,7 +7233,7 @@ function E:PrepareTabs(a,spec)
         p.open,p.tab,p.reveal,p.offset,self.panelKey=nil,nil,nil,0,nil
         p.sections,p.rows,p.order={},spec and spec.rows or {},{}
         if not a.panelOnly or a==self.gryphons then p.sections["基础"]={} end
-        if not a.panelOnly and not a.chat and not a.meter then p.sections["锚点"]={} end
+        if not a.panelOnly and not a.chat and not a.meter and not a.skill then p.sections["锚点"]={} end
         if a.virtual then p.sections["排列"]={} end
         for _,row in ipairs(p.rows) do
             local key=self:EditTab(row)

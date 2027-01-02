@@ -947,7 +947,7 @@ function A:Options()
         W.skin(p.check)
         p.tick=W.art(p.check,nil,-3,-3,32,32)
         p.tick:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
-        p.move=W.red(p,28,78,244,L.edit,function() p:Hide() A:Move(true) end)
+        p.move=W.red(p,28,78,244,L.edit,function() A:Move(true) end)
         p.open=W.red(p,28,114,244,L.advanced,function() p:Hide() A:Open() end)
         function p:Refresh()
             show(self.tick,A.db.enabled)
@@ -1104,13 +1104,23 @@ local function editMode()
     DFUI.SetPanelDrag(p)
     return p
 end
-function A:Move(start,commit,owner)
+-- The manager owns a four-group session. The HUD opens the display
+-- options as a child of its existing layout draft instead.
+function A:Move(start,commit,owner,group)
+    local ui=DFUI.Interaction
+    if start and not owner then return ui:Open("skills",group or self.lastHUDGroup or 1) end
+    if not start and ui.mode and ui.mode==ui.skills then return ui:Close(commit) end
+    return self:EditDisplay(start,commit,owner,group)
+end
+function A:EditDisplay(start,commit,owner,group)
     if start then
-        if not owner and DFUI.Interaction and DFUI.Interaction.mode then return end
+        local ui=DFUI.Interaction
+        if not owner and ui and ui.mode and ui.mode~=ui.skills then return end
         if self.moving or UnitAffectingCombat("player") then return end
         if f then f:Hide() end
         if self.options then self.options:Hide() end
         self.done=self.done or editMode()
+        if group then self.done.id=group end
         self.owner=owner
         self.preview=DFUI.Tweaks.Clone(owner and owner.skillDraft or self.db.groups)
         self.done.expanded=false
@@ -1136,7 +1146,9 @@ function A:Move(start,commit,owner)
         elseif self.running then self:Render(GetTime()) end
         if parent and DFUI.Interaction.mode==parent then
             if not self.running and self.hudOwner then self:Render(GetTime()) end
-            parent:Refresh()
+            if commit and parent.skillBefore then parent:Complete(parent.skillBefore)
+            else parent:Refresh() end
         end
+        if parent then parent.skillBefore=nil end
     end
 end

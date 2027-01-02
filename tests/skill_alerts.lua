@@ -8,14 +8,25 @@ if arg[5]=="settings" then
     function GetNumSpellTabs() return 0 end
     local alerts=DFUI.SkillAlerts
     alerts:Init()
+    local function launcherRow(page)
+        local i,top=1,10
+        if page=="动作条" then
+            -- Binding shortcuts precede the manager only on the action bar page.
+            local shortcuts=W.bindingActions
+            assert(shortcuts and W.visible[1]==shortcuts and shortcuts.yTop==top and shortcuts:IsShown(),page)
+            i,top=2,top+shortcuts:GetHeight()
+        end
+        local row=W.visible[i]
+        assert(row and row.text and type(row.text)=="table" and
+            string.find(row.text:GetText() or "","/dfalerts",1,true),page.." missing cooldown launcher")
+        assert(row.yTop==top and row.other:IsShown() and row.button:IsShown(),page)
+        return row
+    end
     for _,simple in ipairs({true,false}) do
         DFUI_CUR_PROFILE.__simple=simple
         for _,page in ipairs({"模块开关","动作条与战斗","动作条","战斗提示"}) do
             if W.objectButtons[page] then fire(W.objectButtons[page],"OnClick") else W:Open(page) end
-            local entry=W.visible[1]
-            assert(entry and entry.text and type(entry.text)=="table" and
-                string.find(entry.text:GetText() or "","/dfalerts",1,true),page.." missing first row")
-            assert(entry.yTop==10 and entry.other:IsShown() and entry.button:IsShown(),page)
+            local entry=launcherRow(page)
             local launcher=entry.button
             fire(launcher,"OnClick")
             assert(alerts.panel and alerts.panel:IsShown() and alerts.panel.inset:IsShown() and alerts.panel:GetWidth()==399)
@@ -35,9 +46,8 @@ if arg[5]=="settings" then
             viewport(size[1],size[2],scale)
             for _,page in ipairs({"模块开关","动作条"}) do
                 fire(W.objectButtons[page],"OnClick")
-                local row=W.visible[1]
-                assert(row.yTop==10 and row.other:IsShown() and row.button:IsShown() and
-                    string.find(row.text:GetText(),alerts.L.title,1,true),page)
+                local row=launcherRow(page)
+                assert(string.find(row.text:GetText(),alerts.L.title,1,true),page)
             end
         end
     end
@@ -484,28 +494,12 @@ for _,size in ipairs({{1366,768},{1920,1080},{2560,1440},{3440,1440}}) do
         for _,g in ipairs(A.db.groups) do assert(math.abs(g.x)+110<UIParent:GetWidth()/2 and g.y+g.size<UIParent:GetHeight()) end
     end
 end
-A:Move(true)
-assert(A.moving and A.groups[1].mouse and not f:IsShown())
-do
-    local oldCursor,oldAlt=GetCursorPosition,IsAltKeyDown
-    local x,y,alt=200,200,false
-    function GetCursorPosition() return x,y end
-    function IsAltKeyDown() return alt end
-    local row=A.groups[1]
-    fire(row,"OnDragStart")
-    x,y=185,320
-    fire(row,"OnUpdate")
-    assert(row.x==0 and row.gx:IsShown(),"center snap")
-    x=192 fire(row,"OnUpdate")
-    assert(row.x==0,"snap hysteresis")
-    alt=true fire(row,"OnUpdate")
-    assert(row.x==9 and not row.gx:IsShown(),"Alt releases snapping")
-    x=200
-    fire(row,"OnDragStop")
-    assert(not row:GetScript("OnUpdate") and not row.gx:IsShown())
-    GetCursorPosition,IsAltKeyDown=oldCursor,oldAlt
-end
-assert(A.preview[1].x==17 and A.db.groups[1].x==0)
+-- Gesture coverage lives in skill_hud_edit.lua. These isolated checks
+-- exercise the advanced display panel, without starting another HUD.
+A:EditDisplay(true)
+assert(A.moving and not A.groups[1].mouse and not f:IsShown())
+A.preview[1].x=17
+assert(A.db.groups[1].x==0)
 click(A.done.save)
 assert(f:IsShown() and not A.moving and not A.groups[1].mouse)
 A.db.groups[1].view=2
@@ -516,7 +510,7 @@ assert(A.bound[spell] and not f:IsShown())
 combat=nil eventAt("PLAYER_REGEN_ENABLED")
 assert(not A.bound[spell])
 A:Open()
-A:Move(true)
+A:EditDisplay(true)
 local beforeSize=A.db.groups[1].size
 click(A.done.controls.size.plus)
 assert(A.preview[1].size==beforeSize+2 and A.db.groups[1].size==beforeSize)
@@ -618,7 +612,7 @@ click(f.gear) pick(1)
 assert(A.db.showUnknown==false)
 click(f.gear) pick(1)
 assert(A.db.showUnknown)
-A:Move(true)
+A:EditDisplay(true)
 click(A.done.selector) click(A.done.menu.rows[4])
 assert(not A.done.controls.width:IsShown())
 click(A.done.more)
@@ -880,7 +874,7 @@ do
     A:Render(now)
     assert(A.groups[2].y==312 and A.groups[1].y==352,"secondary collision")
     DFUI.castbar=cast
-    A:Move(true)
+    A:EditDisplay(true)
     assert(A.groups[2]:GetWidth()==30 and A.groups[2]:GetHeight()==30)
     assert(A.groups[1]:GetWidth()==50 and A.groups[1]:GetHeight()==50)
     click(A.done.cancel)
@@ -1084,7 +1078,7 @@ do
     assert(item.view==4)
     click(findCell(item.name),true) choose(A.L.displayRule) choose(A.L.followGroup)
     assert(not item.view)
-    A:Move(true)
+    A:EditDisplay(true)
     local p=A.done
     assert(A.groups[4]:IsShown() and A.groups[4]:GetWidth()>=155)
     assert(A.bound[item]:GetAlpha()<1)
@@ -1132,7 +1126,7 @@ do
     combat=nil
     A.db.enabled=false
     A:Reset()
-    A:Move(true)
+    A:EditDisplay(true)
     assert(A.bound[item] and not A.running and not A.driver:GetScript("OnUpdate"))
     click(p.cancel)
     assert(not next(A.bound) and not A.running)
@@ -1196,7 +1190,7 @@ do
     g.view=2 far=false A:SaveDisplay()
     for _,first in ipairs({true,false}) do
         epoch=now cd=6 eventAt("SPELL_UPDATE_COOLDOWN")
-        A:Move(true)
+        A:EditDisplay(true)
         click(A.done.preview) click(A.done.menu.rows[2])
         local before=table.getn(sounds)
         now=epoch+6 cd=0 combat=true event="PLAYER_REGEN_DISABLED"

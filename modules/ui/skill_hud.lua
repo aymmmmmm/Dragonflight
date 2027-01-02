@@ -191,17 +191,9 @@ function A:Cancel(item)
     local f=self.bound and self.bound[item]
     if f then stop(f.fx) if f.bar then stop(f.bar) end end
 end
-local function cancelRowDrag(row)
-    if not row.dragging then return end
-    row:SetScript("OnUpdate",nil)
-    row.dragging=nil
-    if row.gx then row.gx:Hide() end
-    if row.gy then row.gy:Hide() end
-end
 function A:Clear()
     self.bound={}
     for _,row in pairs(self.groups) do
-        cancelRowDrag(row)
         row:EnableMouse(false)
         row:SetScript("OnUpdate",nil)
         row.hover=nil
@@ -361,107 +353,12 @@ local function makeSlot(row)
     table.insert(row.pool,f)
     return f
 end
--- Match the HUD's top-left geometry. Use raw cursor deltas, not the last
--- snapped position, so Alt and the four-pixel release distance stay stable.
-local function guide(row,key,value,vertical,space)
-    local line=row[key]
-    if not value then if line then line:Hide() end return end
-    if not line then
-        line=row:CreateTexture(nil,"OVERLAY")
-        line:SetTexture(.25,.84,1,.95)
-        row[key]=line
-    end
-    line:ClearAllPoints()
-    line:SetPoint("TOPLEFT",UIParent,"TOPLEFT",vertical and value or 0,vertical and 0 or -value)
-    line:SetWidth(vertical and space.pixel or space.sw)
-    line:SetHeight(vertical and space.sh or space.pixel)
-    line:Show()
-end
-local function dragStep(row)
-    local s=row.dragging
-    if not s or not A.preview then return end
-    local mx,my=GetCursorPosition()
-    local alt=IsAltKeyDown and IsAltKeyDown()
-    if s.lastX==mx and s.lastY==my and s.alt==alt then return end
-    s.lastX,s.lastY,s.alt=mx,my,alt
-    if not s.moved and mx==s.mx and my==s.my then return end
-    s.moved=true
-    local space=s.geometry
-    local x,y=s.x+(mx-s.mx)*s.cursor,s.y+(s.my-my)*s.cursor
-    local gx,gy
-    if s.snap and not alt then
-        x,y,gx,gy=DFUI.Interaction.editor:SnapRect(s,x,y)
-    else s.mxLock,s.myLock=nil,nil end
-    local left=math.max(0,math.min(x,space.sw-s.w))
-    local top=math.max(0,math.min(y,space.sh-s.h))
-    guide(row,"gx",left==x and gx,true,space)
-    guide(row,"gy",top==y and gy,false,space)
-    s.ox=math.floor(left+(s.w-space.sw)/2+.5)
-    s.oy=math.floor(space.sh-top-s.h+.5)
-    row:ClearAllPoints()
-    row:SetPoint("BOTTOM",UIParent,"BOTTOM",s.ox,s.oy)
-end
-local function beginRowDrag(row)
-    if not A.moving or not A.preview or A.simCombat then return end
-    if A.done.id~=row.group then A.done.id=row.group A.done:Refresh() end
-    local sw,sh=UIParent:GetWidth(),UIParent:GetHeight()
-    local cursor=1/UIParent:GetEffectiveScale()
-    local _,_,rh=string.find(GetCVar("gxResolution") or "","[xX](%d+)")
-    local prefs=DFUI_CUR_PROFILE and DFUI_CUR_PROFILE.__editPreview
-    if type(prefs)~="table" then prefs={} end
-    local owner=A.owner
-    local dist=owner and owner.dist or prefs.distance
-    local space={sw=sw,sh=sh,pixel=tonumber(rh) and tonumber(rh)>0 and sh/tonumber(rh) or cursor,
-        dist=type(dist)=="number" and dist>=1 and dist<=12 and dist or 7,
-        grid=owner and owner.grid,gridSnap=owner and owner.gridSnap,cell=owner and owner.cell}
-    local cx,cy=row:GetCenter()
-    local w,h=row:GetWidth(),row:GetHeight()
-    local s={x=cx-w/2,y=sh-cy-h/2,w=w,h=h,targets={},geometry=space,cursor=cursor,snap=prefs.snap~=false}
-    if owner then s.snap=owner.snap end
-    s.mx,s.my=GetCursorPosition()
-    local function target(b)
-        if not b or b==row or not b:IsShown() then return end
-        local x,y=b:GetCenter()
-        if not x or not y then return end
-        local k=b:GetEffectiveScale()*cursor
-        local bw,bh=b:GetWidth()*k,b:GetHeight()*k
-        table.insert(s.targets,{x=x*k-bw/2,y=sh-y*k-bh/2,w=bw,h=bh})
-    end
-    for i=1,4 do target(A.groups[i]) end
-    if owner then
-        for _,b in ipairs(owner.items or {}) do
-            if b.box:IsShown() and (b.chat or b.f:IsVisible()) then table.insert(s.targets,b) end
-        end
-    else
-        target(DFUI.castbar)
-        target(DFUI.Assist and DFUI.Assist.AttackBarFrame)
-        target(DFUI_MainBar)
-    end
-    row.dragging=s
-    row:SetScript("OnUpdate",function() dragStep(row) end)
-end
-local function endRowDrag(row)
-    local s=row.dragging
-    if not s then return end
-    dragStep(row)
-    row.dragging=nil
-    row:SetScript("OnUpdate",nil)
-    if row.gx then row.gx:Hide() end
-    if row.gy then row.gy:Hide() end
-    if not s.moved or not A.preview then return end
-    local g=A.preview[row.group]
-    g.x,g.y,g.moved=s.ox,s.oy,true
-    A.done:Refresh()
-end
 local function rowFrame(id)
     local row=CreateFrame("Frame",nil,UIParent)
     row.group,row.pool=id,{}
     row:SetFrameStrata("MEDIUM")
-    row:SetMovable(true)
     row:SetClampedToScreen(true)
-    row:RegisterForDrag("LeftButton")
-    row:SetScript("OnDragStart",function() beginRowDrag(row) end)
-    row:SetScript("OnDragStop",function() endRowDrag(row) end)
+    row:EnableMouse(false)
     row.caption=label(row,"CENTER",0,0)
     row.shade=row:CreateTexture(nil,"BACKGROUND")
     row.shade:SetAllPoints(row)
@@ -594,6 +491,7 @@ local function aboveBar(bar,x,bottom,width,height)
         top+10<=bottom or low*scale>=bottom+height+10 then return bottom end
     return math.ceil(top+10)
 end
+local defaultGroups=A:Defaults().groups
 local function place(row,g,count,w,limit,bottom,stacked)
     local len=math.min(math.max(1,count),limit)
     local lines=math.ceil(math.max(1,count)/limit)
@@ -601,7 +499,11 @@ local function place(row,g,count,w,limit,bottom,stacked)
     if g.vertical then cols,rows=lines,len end
     local width=cols*(w+g.gap)-g.gap
     local height=rows*(g.size+g.gap)-g.gap
-    if (A.moving or A.hudOwner) and count==0 then width=math.max(width,155) height=math.max(height,32) end
+    -- Empty icon groups keep their original edit footprint at the default
+    -- size. A timer placeholder already has the width of one real bar.
+    if count==0 and row.group~=4 then
+        width=math.floor(155*g.size/defaultGroups[row.group].size+.5)
+    end
     if stacked then
         local assist=DFUI.Assist
         local attack=assist and assist.AttackBarFrame
@@ -613,14 +515,12 @@ local function place(row,g,count,w,limit,bottom,stacked)
     end
     row:SetWidth(width)
     row:SetHeight(height)
-    row:SetFrameStrata(A.moving and "FULLSCREEN_DIALOG" or "MEDIUM")
-    if A.moving then row:SetFrameLevel(20) end
     row:ClearAllPoints()
     row:SetPoint("BOTTOM",UIParent,"BOTTOM",g.x,bottom)
+    if A.hudOwner then row.hudBottom=bottom end
     local opacity=g.alpha/100
     if not A.combat and not A.simCombat then opacity=opacity*(g.idle or 100)/100 end
     row:SetAlpha((A.moving and not A.simCombat or A.hudOwner and not A.moving) and 1 or opacity)
-    row:EnableMouse(A.moving and not A.simCombat or false)
     row:Show()
     return bottom
 end
@@ -653,6 +553,9 @@ local function previewItems()
     A:SortByLayout(list,false)
     return list,states
 end
+function A:BarWidth(g)
+    return math.max(g.size+75,g.width or g.size+190)
+end
 function A:Render(now)
     local editing=self.moving or self.hudOwner
     local inspect=(editing or (self.panel and self.panel:IsShown())) and not self.simCombat
@@ -669,19 +572,18 @@ function A:Render(now)
     for _,id in ipairs({2,1,3,4}) do
         local g=groups[id]
         local row=self.groups[id] or rowFrame(id)
-        local w=id==4 and math.max(g.size+75,g.width or g.size+190) or g.size
+        local w=id==4 and self:BarWidth(g) or g.size
         local available=g.vertical and UIParent:GetHeight() or UIParent:GetWidth()
         local limit=math.min(g.limit,math.max(1,math.floor((available+g.gap)/((g.vertical and g.size or w)+g.gap))))
         local count=0
         stopHover(row)
-        if not self.moving then cancelRowDrag(row) end
         if editing then
             row.caption:ClearAllPoints()
             row.caption:SetPoint("RIGHT",row,"LEFT",-8,0)
             row.caption:SetText(self.L.groups[id])
             row.caption:Show()
             row.shade:SetTexture(.2,.57,.82,self.simCombat and .12 or .32)
-            row.shade:Show()
+            if (self.owner or self.hudOwner) and not self.simCombat then row.shade:Hide() else row.shade:Show() end
         else
             row.caption:Hide()
             row.shade:Hide()
@@ -731,7 +633,7 @@ function A:Render(now)
         if count>0 or (editing and inspect) then
             local stacked=not g.moved and id~=4
             local y=stacked and baseline or g.y
-            if not row.dragging then y=place(row,g,count,w,limit,y,stacked) end
+            y=place(row,g,count,w,limit,y,stacked)
             if stacked then baseline=y+row:GetHeight()+10 end
             if hover then
                 row.over,row.hover,row.hints=nil,true,g.tooltip and not editing
@@ -740,6 +642,7 @@ function A:Render(now)
             end
         else row:Hide() end
     end
+    if self.hudOwner then self.hudOwner:SyncSkillRows(self) end
 end
 function A:StopSimulation()
     if self.simEnd then

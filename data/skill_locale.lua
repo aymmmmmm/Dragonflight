@@ -27,6 +27,7 @@ local rows={
     manager={"冷却管理器","冷卻管理器","Cooldown Manager","Abklingzeitmanager","Gestionnaire de recharge","Gestor de reutilización","Управление восстановлением","재사용 대기시간 관리자"},
     advanced={"高级冷却设置","進階冷卻設定","Advanced cooldown settings","Erweiterte Einstellungen","Réglages avancés","Ajustes avanzados","Расширенные настройки","고급 설정"},
     edit={"编辑模式","編輯模式","Edit Mode","Bearbeitungsmodus","Mode édition","Modo edición","Режим редактирования","편집 모드"},
+    hudHint={"单击选中后滚轮缩放 · 拖动调整位置","點擊選取後滾輪縮放 · 拖曳調整位置","Click to select, then scroll to resize. Drag to move.","Zum Auswählen klicken, dann per Mausrad skalieren. Zum Verschieben ziehen.","Cliquez puis utilisez la molette pour redimensionner. Glissez pour déplacer.","Haz clic y usa la rueda para cambiar el tamaño. Arrastra para mover.","Щёлкните, затем меняйте размер колесом. Перетащите для перемещения.","클릭하여 선택한 후 휠로 크기 조절 · 드래그하여 이동"},
     options={"打开选项","開啟選項","Open options","Optionen","Options","Opciones","Настройки","설정 열기"},
     unknown={"显示未学会的技能","顯示未學會的技能","Show unlearned spells","Ungelernte Zauber","Sorts non appris","Hechizos sin aprender","Неизученные заклинания","배우지 않은 주문 표시"},
     team={"团队增益","團隊增益","Group buffs","Gruppenstärkungen","Améliorations de groupe","Beneficios de grupo","Эффекты группы","파티 강화 효과"},
