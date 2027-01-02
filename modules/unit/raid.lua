@@ -9,11 +9,14 @@ BINDING_NAME_DFUI_HOVER_CTRL=string.format(hoverName,"Ctrl")
 BINDING_NAME_DFUI_HOVER_SHIFT=string.format(hoverName,"Shift")
 BINDING_NAME_DFUI_HOVER_ALT=string.format(hoverName,"Alt")
 local U=DFUI_Libs.libunitscan
-local function group(list,i,u,name,role,index)
+local function group(list,i,u,name,role,index,member)
     if not name or not i or i<1 or i>8 then return end
-    list[i]=list[i] or {}
-    if table.getn(list[i])>=5 then return end
-    table.insert(list[i],{unit=u,name=name,role=role,index=index})
+    -- Dense scratch lists avoid Lua 5.0's auxiliary table.insert length cache.
+    local members=list[i]
+    if not members then members={} list[i]=members end
+    local n=table.getn(members)
+    if n>=5 then return end
+    members[n+1]=member or {unit=u,name=name,role=role,index=index}
     return true
 end
 
@@ -55,7 +58,7 @@ function R:Dimensions(db,compact)
 end
 
 -- Live frames, mover and settings preview all use the same top-left coordinates.
-function R:Plan(db,groups,compact,head,party)
+function R:Plan(db,groups,compact,head,party,prior)
     local w,h,rows=self:Dimensions(db,compact)
     local combined=db.combineGroups and not party
     local groupOrder
@@ -99,13 +102,16 @@ function R:Plan(db,groups,compact,head,party)
             inset=math.max(left,w-right)+size+1}
     end
     if p.dragon and p.aura and self:CompileRules(db,p.aura) then p.dragon=false end
+    -- Only independent groups with the same footprint can share final coordinates.
+    if combined or prior and (prior.rows~=rows or prior.dragon~=p.dragon) then prior=nil end
     local colPad,rowPad=p.dragon and 0 or 3,p.dragon and 0 or 2
-    local index=0
+    local index,count=0,0
     for g=1,9 do
         local members=groups[g]
         if combined and members then
             for j,m in ipairs(members) do
-                table.insert(p.cells,{member=m,slot=j,group=g})
+                count=count+1
+                p.cells[count]={member=m,slot=j,group=g}
             end
         elseif members and members[1] then
             local line=math.floor(index*5/rows)
@@ -127,15 +133,30 @@ function R:Plan(db,groups,compact,head,party)
             end
             -- Sort only the layout records. Keep the source roster intact for
             -- the original order option, and never reorder pets or parties.
-            local cells={}
-            for j,m in ipairs(members) do cells[j]={member=m,slot=j,group=g} end
-            if groupOrder and g<=8 and cells[2] then table.sort(cells,groupOrder) end
-            for j,c in ipairs(cells) do
-                c.slot=j
-                c.x=x+side+(across and (j-1)*(w+gap) or 0)
-                c.y=y+extra+(across and 0 or (j-1)*(h+gap))
-                table.insert(p.cells,c)
-                p.width,p.height=math.max(p.width,c.x+w),math.max(p.height,c.y+h)
+            local unchanged=prior
+            if unchanged then
+                for _,m in ipairs(members) do
+                    if prior.raidRows[m.index].member~=m then unchanged=nil break end
+                end
+            end
+            local cells
+            if not unchanged then
+                cells={}
+                for j,m in ipairs(members) do cells[j]={member=m,slot=j,group=g} end
+                if groupOrder and g<=8 and cells[2] then table.sort(cells,groupOrder) end
+            end
+            for j=1,table.getn(members) do
+                local cx=x+side+(across and (j-1)*(w+gap) or 0)
+                local cy=y+extra+(across and 0 or (j-1)*(h+gap))
+                local c
+                count=count+1
+                if unchanged then c=prior.cells[count]
+                else
+                    c=cells[j]
+                    c.slot,c.x,c.y=j,cx,cy
+                end
+                p.cells[count]=c
+                p.width,p.height=math.max(p.width,cx+w),math.max(p.height,cy+h)
             end
             index=index+1
         end
@@ -161,9 +182,11 @@ function R:Plan(db,groups,compact,head,party)
         if across then dy=unused*(h+extra+gap+pad)/2
         else dx=unused*(w+side+gap+pad)/2 end
     end
-    for _,c in ipairs(p.cells) do
-        c.x=dx+(flipX and p.width-c.x-w or c.x)
-        c.y=dy+(flipY and p.height-c.y-h or c.y)
+    for i,c in ipairs(p.cells) do
+        if not prior or prior.cells[i]~=c then
+            c.x=dx+(flipX and p.width-c.x-w or c.x)
+            c.y=dy+(flipY and p.height-c.y-h or c.y)
+        end
     end
     for _,t in pairs(p.titles) do
         t.x=dx+(flipX and p.width-t.x-t.w or t.x)
@@ -184,10 +207,12 @@ function R:SampleGroups(n,pets,names)
     return groups
 end
 
--- 名单和 raidN 可能分帧到达。两边一致才允许进入布局。
+-- 只复用固定的单位代号。名单和 raidN 可能分帧到达，仍要逐项核对。
+local raidTokens={}
+for i=1,40 do raidTokens[i]="raid"..i end
 local function raidMember(i)
     local name,_,sub,_,_,_,_,_,_,assignment,_,combatRole=GetRaidRosterInfo(i)
-    local unit="raid"..i
+    local unit=raidTokens[i] or "raid"..i
     if name and name~="" and name==UnitName(unit) and type(sub)=="number" and sub>=1 and sub<=8 and sub==math.floor(sub) then
         return name,sub,assignment,combatRole,unit
     end
@@ -201,7 +226,8 @@ local function raidPrefix(rows,n)
         local c=rows[i]
         local g=c.group
         groups[g]=groups[g] or {}
-        table.insert(groups[g],c.member)
+        local members=groups[g]
+        members[table.getn(members)+1]=c.member
     end
     return groups
 end
@@ -209,18 +235,21 @@ local function raidGroups(raidCount,rows)
     local db=DFUI.tempDB.Raid
     local roles=db.dragon or usesRoles(db)
     local groups,missing
+    local sameGroups=rows~=nil
     if not rows then groups={} end
     for i=1,raidCount do
         local name,sub,assignment,combatRole,unit=raidMember(i)
         local role=name and roles and rosterRole(unit,assignment,combatRole) or nil
-        if not groups then
+        local m
+        if rows then
             local old=rows[i]
-            local m=old.member
-            if not name or name~=m.name or unit~=m.unit or sub~=old.group or role~=m.role then
-                groups=raidPrefix(rows,i-1)
-            end
+            m=old.member
+            if sub~=old.group then sameGroups=false end
+            -- Keep checking the suffix after the first changed slot.
+            if not name or name~=m.name or unit~=m.unit or role~=m.role then m=nil end
+            if not groups and (not m or not sameGroups) then groups=raidPrefix(rows,i-1) end
         end
-        if groups and not group(groups,sub,unit,name,role,i) then
+        if groups and not group(groups,sub,unit,name,role,i,m) then
             missing=missing or {}
             -- 换组可能暂报同一小队六人。第六个名字已经有效，必须等组号
             -- 真正变化再重排，也可能是前五人中的一人先离开这个小队。
@@ -231,7 +260,7 @@ local function raidGroups(raidCount,rows)
         end
     end
     -- 只有全部相同时才返回空值，调用方还须核对每个实时身份。
-    return groups,missing
+    return groups,missing,sameGroups and not missing
 end
 
 function R:Roster(raidCount)
@@ -239,7 +268,10 @@ function R:Roster(raidCount)
         return self:SampleGroups(self.previewCount or 40)
     end
     raidCount=raidCount or GetNumRaidMembers()
-    if raidCount>0 then return raidGroups(raidCount) end
+    if raidCount>0 then
+        local groups,missing=raidGroups(raidCount)
+        return groups,missing
+    end
     local groups={}
     if N:LiveOption(51) and GetNumPartyMembers()>0 then
         for i=0,GetNumPartyMembers() do
@@ -734,20 +766,32 @@ local function sameStyle(old,db,root,party,compact,head)
     if old.root~=root or old.party~=party or old.compact~=compact or old.head~=head
         or old.media~=R.mediaOK or old.clique~=(hasClique() and true or false)
         or old.face~=DFUI.Typography.face then return false end
+    local options=old.options
     for key in pairs(DFUI.defaults.Raid) do
-        if old.options[key]~=db[key] then return false end
+        if options[key]~=db[key] then return false end
     end
     return true
 end
 local function sameFields(a,b)
+    if a==b then return true end
     for key,value in pairs(a) do if b[key]~=value then return false end end
     for key,value in pairs(b) do if a[key]~=value then return false end end
     return true
 end
+-- Rotate empty indexes only for an already verified roster refresh. Detach
+-- the old set before any hide/clear callbacks can enqueue work for the new one.
+local spare={}
+local function resetIndex(self,key,recycle)
+    local old=self[key]
+    if not recycle then self[key]={} return end
+    self[key]=spare[key] or {}
+    for k in pairs(old) do old[k]=nil end
+    spare[key]=old
+end
 -- 找出绑定、位置和显示状态都没有变的格子。点错人比丢一次点击严重，
 -- 所以无法确认是同一个人时一律不保留。
 local function steadyCells(self,p,entering)
-    local keep,names={},{}
+    local keep,names,waiting={},{}
     for _,c in ipairs(p.cells) do
         local name=c.member.name
         names[name]=(names[name] or 0)+1
@@ -758,20 +802,26 @@ local function steadyCells(self,p,entering)
             and b.role==m.role and b.cellX==c.x and b.cellY==c.y then
             local guid=U:Guid(m.unit)
             -- 名单通知与接口短暂失效重叠时，重绑也不能降级为仅按姓名校验。
-            if not guid then c.expectedGuid=b.guid end
+            -- The layout is immutable. A missing GUID belongs to this bind only.
+            if not guid and b.guid then
+                waiting=waiting or {}
+                waiting[b]=b.guid
+            end
             -- 没有 GUID 时，重名成员、宠物和名字尚未载入的成员可能已经换了人。
             local certain=guid or c.group~=9 and names[m.name]==1 and self.membersByName[m.name]==b
                 and not b.sameName and m.name~=UNKNOWN and m.name~=UNKNOWNOBJECT
             if not entering and certain and b.guid==guid then keep[b]=true end
         end
     end
-    return keep
+    return keep,waiting
 end
 
 -- 名单文字相同也可能已经换人。重名、待确认或标识变化时走逐格重绑。
 local function sameBindings(self,p)
-    for i,c in ipairs(p.cells) do
-        local b,m=self.cells[i],c.member
+    local cells,layout=self.cells,p.cells
+    for i=1,table.getn(layout) do
+        local b,c=cells[i],layout[i]
+        local m=c.member
         if b.layout~=p or b.waitingGuid or not b:IsShown() or b.role~=m.role
             or self.units[m.unit]~=b or b.unit~=m.unit or b.member~=m.name
             or b.cellX~=c.x or b.cellY~=c.y or b.sameName or self.membersByName[m.name]~=b
@@ -817,15 +867,15 @@ function R:Layout(roster,entering)
         local same=check and sameStyle(previous,db,root,party,compact,head)
         local old=same and raidCount>0 and self.raidCount==raidCount
             and not self.missingSlots and not self.recheck and self.cells[1].layout
-        local groups,missing
+        local groups,missing,sameGroups
         if old and old.raidRows and table.getn(old.cells)==raidCount then
-            groups,missing=raidGroups(raidCount,old.raidRows)
+            groups,missing,sameGroups=raidGroups(raidCount,old.raidRows)
             if not groups then
                 if sameBindings(self,old) then return old,previous,true end
                 groups=raidPrefix(old.raidRows,raidCount)
             end
         else groups,missing=self:Roster(raidCount) end
-        local fresh=self:Plan(db,groups,compact,head,party)
+        local fresh=self:Plan(db,groups,compact,head,party,sameGroups and old or nil)
         fresh.missingSlots=missing
         if raidCount>0 and table.getn(fresh.cells)==raidCount then
             fresh.raidRows={}
@@ -834,12 +884,12 @@ function R:Layout(roster,entering)
         if same and previous.dragon==fresh.dragon then return fresh,previous end
         return fresh,layoutStyle(fresh,db,root,party,compact,head)
     end
-    local keep={}
+    local keep,waiting
     if (roster or entering) and previous and self.active and not self.preview and not self.editorMuted then
         local ok,newPlan,newStyle,stable=pcall(plan,true)
         if ok then
             p,style,reuse=newPlan,newStyle,stable
-            if not reuse and style==previous then keep=steadyCells(self,p,entering) end
+            if not reuse and style==previous then keep,waiting=steadyCells(self,p,entering) end
         end
     end
     closeMenu(self)
@@ -847,7 +897,13 @@ function R:Layout(roster,entering)
         -- 本轮仍会更新所有成员；只移除更新前已经排队的请求。
         for b in pairs(self.pending) do self.pending[b]=nil end
     else
-        self.units,self.dirty,self.pending,self.membersByName,self.membersByGuid={},{},{},{},{}
+        keep=keep or {}
+        local recycle=previous and style==previous
+        resetIndex(self,"units",recycle)
+        resetIndex(self,"dirty",recycle)
+        resetIndex(self,"pending",recycle)
+        resetIndex(self,"membersByName",recycle)
+        resetIndex(self,"membersByGuid",recycle)
         for _,b in ipairs(self.cells) do
             if not keep[b] then
                 clearHover(b)
@@ -891,7 +947,19 @@ function R:Layout(roster,entering)
         end
     end
     self.titles=p.titles
-    for i,c in ipairs(p.cells) do
+    local count=table.getn(p.cells)
+    local bindCount=count
+    if reuse and not entering then
+        -- sameBindings 已核实每个格子。首次更新前仍使全团的光环缓存失效。
+        local cells,dirty=self.cells,self.dirty
+        for i=1,count do
+            local b=cells[i]
+            b.auraCache,dirty[b]=nil,true
+        end
+        bindCount=0
+    end
+    for i=1,bindCount do
+        local c=p.cells[i]
         local b,m=self.cells[i],c.member
         if reuse or keep[b] then
             b.layout,b.auraCache=p,nil
@@ -926,7 +994,7 @@ function R:Layout(roster,entering)
             else b.mp:Hide() end
             b.unit,b.member=m.unit,m.name
             b.guid=m.unit and U:Guid(m.unit)
-            b.waitingGuid=not b.guid and c.expectedGuid
+            b.waitingGuid=not b.guid and waiting and waiting[b]
             if b.waitingGuid then b.guid=b.waitingGuid end
             b.cellX,b.cellY=c.x,c.y
             b:EnableMouse(not self.preview)
@@ -956,7 +1024,6 @@ function R:Layout(roster,entering)
             b:Show()
         end
     end
-    local count=table.getn(p.cells)
     self.active=count>0 and (self.preview or not db.collapsed)
     local width,height=math.max(24,p.width),self.active and p.height or 16
     if root:GetWidth()~=width then root:SetWidth(width) end

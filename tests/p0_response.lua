@@ -203,6 +203,43 @@ local function recovery(sw,log,emit,tick,units,verify)
     log("Recovery","roster and unit identity",sw and "enhanced" or "stock")
 end
 
+-- Compare live roster changes against a fresh layout, including flipped
+-- coordinates. Neither the old plan nor an unrelated cell may be rewritten.
+local function rosterGeometry(units,verify)
+    local R,N,db=DFUI.Raid,DFUI.Tweaks,DFUI.tempDB.Raid
+    local flow,center,combined,sort=db.flow,db.smartCenter,db.combineGroups,db.groupSortBy
+    local sorts={"姓名","职责","团队名单"}
+    local size=GetNumRaidMembers
+    function GetNumRaidMembers() return 38 end
+    for i,dir in ipairs(N.raidFlows) do
+        db.flow,db.smartCenter,db.combineGroups=dir,true,false
+        db.groupSortBy=sorts[1+math.mod(i-1,3)]
+        R:Layout()
+        for n=1,2 do
+            local old=R.units.raid4.layout
+            local name=old.raidRows[4].member.name
+            local x,y=old.raidRows[17].x,old.raidRows[17].y
+            units.raid4,units.raid38=units.raid38,units.raid4
+            R:Layout(true)
+            local fresh=R:Plan(db,R:Roster(),N:Own(58) and db.compact,N:Own(52) and db.headers,false)
+            local actual=R.units.raid4.layout
+            verify(old.raidRows[4].member.name==name and old.raidRows[17].x==x and old.raidRows[17].y==y,
+                "roster rewrote a previous layout")
+            verify(actual.width==fresh.width and actual.height==fresh.height and not R.units.raid39,
+                "roster dimensions or stale unit")
+            for j,c in ipairs(fresh.cells) do
+                local b=R.cells[j]
+                verify(b.unit==c.member.unit and b.member==c.member.name and b.cellX==c.x and b.cellY==c.y
+                    and R:Valid(b) and R.membersByName[b.member]==b and (not b.guid or R.membersByGuid[b.guid]==b),
+                    "roster geometry or binding "..i.."/"..j)
+            end
+        end
+    end
+    GetNumRaidMembers=size
+    db.flow,db.smartCenter,db.combineGroups,db.groupSortBy=flow,center,combined,sort
+    R:Layout()
+end
+
 -- An unreadable debuff must not keep other members in their old state.
 local function auraRecovery(log,emit,tick,units,verify)
     local R=DFUI.Raid
@@ -262,6 +299,40 @@ return function(sw,log,emit,tick,units,hero,select,verify)
     DFUI.Focus:SetFocusUnit("raid40")
     tick()
     verify(R.active and R:Valid(R.units.raid40),"response roster not active")
+    -- An unchanged roster still invalidates every cached aura before the
+    -- first paint. Keep the same bindings and do not defer a live HP read.
+    do
+        local index,layout=R.units,R.cells[1].layout
+        local hp,update,draw=units.raid40.hp,R.Update,R.Auras
+        local paints,auras={},{}
+        for i=1,40 do R.cells[i].auraCache={} end
+        function R:Update(cell)
+            if not next(paints) then
+                for i=1,40 do
+                    local b=R.cells[i]
+                    verify(not b.auraCache and R.dirty[b],"incomplete roster invalidation "..i)
+                end
+            end
+            paints[cell]=true
+            return update(self,cell)
+        end
+        function R:Auras(cell)
+            auras[cell]=true
+            return draw(self,cell)
+        end
+        units.raid40.hp=137
+        R:Layout(true)
+        verify(R.units==index and R.units.raid40.hp.val==137,"late or rebound roster HP")
+        R.Update=update
+        tick(.016)
+        R.Auras=draw
+        for i=1,40 do
+            local b=R.cells[i]
+            verify(b.layout==layout and paints[b] and auras[b] and R:Valid(b),"stable roster cell "..i)
+        end
+        units.raid40.hp=hp
+        emit("UNIT_HEALTH","raid40")
+    end
     do
         local N,labels=DFUI.Tweaks,{}
         local mode,paint=DFUI:GetTempDB("Colors","statusTextMode"),N.TextColors
@@ -703,5 +774,6 @@ return function(sw,log,emit,tick,units,hero,select,verify)
     end
     recovery(sw,log,emit,tick,units,verify)
     auraRecovery(log,emit,tick,units,verify)
+    rosterGeometry(units,verify)
     log("PASS: combat response counters",sw and "enhanced" or "stock")
 end
