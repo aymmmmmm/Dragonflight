@@ -247,11 +247,11 @@ DFUI.Assist:register({
     desc = L["safeEliteDesc"],
     events = {
         PLAYER_TARGET_CHANGED = function(self)
-            if not UnitExists("target") then return end
+            if not UnitExists("target") or UnitIsDead("target") then return end
             if not UnitCanAttack("player", "target") then return end
 
             local cls = UnitClassification("target")
-            if DFUI.Rares and DFUI.Rares:Enabled(cls) and not UnitIsDead("target")
+            if DFUI.Rares and DFUI.Rares:Enabled(cls)
                 and (not UnitIsVisible or UnitIsVisible("target")) then return end
             local lvl = UnitLevel("target")
             local skull = (lvl == -1)

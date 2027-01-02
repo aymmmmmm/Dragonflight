@@ -171,7 +171,7 @@ local function bind(p,d,mode,name,pixelBase)
         basic(p,d,name,guid)
     end
     local tracker=DFUI.Rares
-    if tracker and guid and not d.rareRecord and not d.dead and tracker.driver then
+    if tracker and guid and not d.rareRecord and tracker.driver and not (d.dead and tracker.corpses[guid]) then
         local rank=d.elite
         if mode=="basic" and UnitClassification then rank=UnitClassification(guid) end
         if rank=="rare" or rank=="rareelite" then tracker:Observe(guid,d,rank) end

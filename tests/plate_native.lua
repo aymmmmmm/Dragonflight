@@ -634,6 +634,16 @@ if SUPERWOW_VERSION then
     a:Hide()
     assert(not d.rareIcon:IsShown())
     tracker:Reset()
+    local isDead=UnitIsDead
+    UnitIsDead=function(u) return u=="G1" end
+    target=nil
+    a:Show()
+    for i=1,25 do L:Refresh() end
+    assert(hits==2 and tracker.notice.state=="已死亡" and not d.rareRecord and not d.rareIcon:IsShown())
+    assert(not target and not tracker.driver:GetScript("OnUpdate"))
+    a:Hide()
+    tracker:Reset()
+    UnitIsDead=isDead
     UnitClassification,UnitCanAttack,UnitPosition,TargetUnit,PlaySound,UnitIsVisible=prior,attack,position,select,play,visible
     a:Show() L:Refresh()
     log("PASS: rare uses verified plate without a second world scan",locale)

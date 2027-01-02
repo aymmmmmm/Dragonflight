@@ -3030,6 +3030,7 @@ add("目标离开","Out of range","目標離開","Außer Reichweite","Hors de po
 add("附近发现","Nearby","附近發現","In der Nähe","À proximité","Cerca","Рядом","주변")
 add("预计刷新","Estimated","預計重生","Geschätzt","Estimation","Estimado","Примерно","예상")
 add("参考刷新间隔","Respawn estimate","參考重生間隔","Geschätzte Respawnzeit","Délai de réapparition estimé","Reaparición estimada","Время возрождения (оценка)","예상 재생성 간격")
+add("已死亡","Dead","已死亡","Tot","Mort","Muerto","Мёртв","사망")
 add("确认死亡","Death observed","確認死亡","Tod beobachtet","Mort confirmée","Muerte confirmada","Подтверждённая гибель","사망 확인")
 add("尚未记录死亡","No death recorded","尚未記錄死亡","Kein Tod erfasst","Aucune mort enregistrée","Sin muertes registradas","Гибель не зафиксирована","사망 기록 없음")
 add("等待确认","Unconfirmed","等待確認","Unbestätigt","À confirmer","Sin confirmar","Не подтверждено","미확인")

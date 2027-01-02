@@ -1,7 +1,7 @@
--- Rare sightings are local live units, never inferred from map pins or party targets.
+-- Rare sightings require a local unit, never a map pin or a party target.
 setfenv(1,DFUI:GetEnv())
 local U=DFUI_Libs.libunitscan
-local R={active={},last={},spawns=DFUI_Libs.rareSpawns}
+local R={active={},last={},corpses={},spawns=DFUI_Libs.rareSpawns}
 DFUI.Rares=R
 DFUI:NewDefaults("WorldMap",{
     rareEnabled={true},rareNormal={true},rareElite={true},rareSound={true},rareFlash={true},
@@ -124,12 +124,19 @@ local function unmark(r)
     end
     r.plate=nil
 end
+local function confirmDeath(r)
+    if r.dead then return end
+    r.dead=true
+    R.corpses[r.key]=true
+    if r.id then deaths()[r.id]=time() end
+    R.last[r.key]=nil
+end
 local function expired(r)
+    if r.dead then return true end
     local u=binding(r)
-    if u and UnitIsDead(u) then
-        r.dead=true
-        if r.id then deaths()[r.id]=time() end
-        R.last[r.key]=nil
+    -- 姓名板已被复用时，只接受原 GUID 仍能独立核实的死亡。
+    if (u and UnitIsDead(u)) or (not u and r.guid and same(r,r.guid) and UnitIsDead(r.guid)) then
+        confirmDeath(r)
         return true
     end
     return not R:Enabled(r.rank) or not live(u)
@@ -157,13 +164,27 @@ end
 function R:Observe(u,d,rank)
     if not u or not UnitExists(u) then return end
     rank=rank or UnitClassification(u)
-    if not self:Enabled(rank) or not live(u) or UnitIsPlayer(u) then return end
+    if not self:Enabled(rank) or UnitIsPlayer(u) or (UnitIsVisible and not UnitIsVisible(u)) then return end
+    local dead=UnitIsDead(u)
+    if not dead and not UnitCanAttack("player",u) then return end
     local name=UnitName(u)
     if not name or name=="" or name==UNKNOWNOBJECT then return end
     local guid=U:Guid(u)
-    if d and (not guid or guid~=d.guid or d.invalid or d.dead) then return end
+    if d and (not guid or guid~=d.guid or d.invalid or (d.dead and not dead)) then return end
     local key=guid or (rank..":"..name)
     local r=self.active[key]
+    if dead then
+        -- 初见尸体无法确定死亡时刻，不加入活体跟踪，也不修改刷新估计。
+        if r or self.corpses[key] then return end
+        self.corpses[key]=true
+        self.last[key]=nil
+        if self.Alert then
+            self:Alert({key=key,name=name,rank=rank,elite=rank=="rareelite",id=names[name],
+                level=UnitLevel(u),corpse=true})
+        end
+        return
+    end
+    self.corpses[key]=nil
     local created=not r
     if r and (name~=r.name or rank~=r.rank) then return end
     local now=GetTime()
@@ -175,8 +196,6 @@ function R:Observe(u,d,rank)
         self.active[key]=r
         if r.id then deaths()[r.id]=nil end
         if fresh then
-            -- Only the monster in the current alert can acquire a target.
-            if self.current then self.current.auto=nil end
             self.last[key]=now
             for k,v in pairs(self.last) do if now-v>=3600 then self.last[k]=nil end end
             r.notify=true
@@ -206,9 +225,7 @@ function R:Release(d)
     local r=d.rareRecord
     if not r then return end
     if r.guid and same(r,r.guid) and UnitIsDead(r.guid) then
-        r.dead=true
-        if r.id then deaths()[r.id]=time() end
-        self.last[r.key]=nil
+        confirmDeath(r)
     end
     unmark(r)
 end
@@ -218,12 +235,15 @@ function R:Reset(keepNotices)
         unmark(r)
     end
     self.active={}
-    if keepNotices and self.current then
-        self.notice:StopFlash()
-        self:UpdateAlert()
+    if keepNotices then
+        if self.current then
+            self.notice:StopFlash()
+            self:UpdateAlert()
+        end
     else
         self.current=nil
         self.notices={}
+        self.corpses={}
         if self.notice then self.notice:Hide() end
     end
     if self.driver then

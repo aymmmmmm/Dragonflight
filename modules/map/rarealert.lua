@@ -147,7 +147,7 @@ function R:UpdateAlert()
     local r,f=self.current,self.notice
     if not r then return end
     local u,already=self:Selectable(r)
-    local state=r.dead and "确认死亡" or self.active[r.key]~=r and "目标离开" or
+    local state=r.corpse and "已死亡" or r.dead and "确认死亡" or self.active[r.key]~=r and "目标离开" or
         already and "已选中" or not u and "请点击姓名板" or "选择目标"
     if f.state==state then return end
     f.state=state
@@ -220,6 +220,8 @@ function R:RebindAlert(r)
 end
 
 function R:Alert(r)
+    -- Only the monster in the current alert can acquire a target.
+    if self.current then self.current.auto=nil end
     local db=DFUI.tempDB.WorldMap
     local queue=self.notices
     for i,old in ipairs(queue) do

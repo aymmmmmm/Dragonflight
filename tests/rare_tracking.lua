@@ -308,6 +308,62 @@ click(R.notice.close)
 dead=true
 signal("UNIT_HEALTH","id1")
 assert(DFUI_CharacterDB.rareDeaths[62639]==time() and not R.notice:IsShown())
+hover="id1"
+signal("UPDATE_MOUSEOVER_UNIT")
+assert(not R.notice:IsShown(),"a witnessed death is not a new corpse sighting")
+
+-- A reused plate is not death evidence. A verified death of the original GUID is.
+fresh()
+combat=true
+d=discover()
+slot="id2"
+dead=true
+signal("UNIT_HEALTH","id1")
+assert(R.notice.state=="确认死亡" and DFUI_CharacterDB.rareDeaths[62639]==time())
+assert(not d.rareRecord and not next(R.active) and not R.driver:GetScript("OnUpdate"))
+-- A corpse can be visible even when it is no longer attackable.
+fresh()
+dead=true
+hover="id1"
+local attack,visible,player=UnitCanAttack,UnitIsVisible,UnitIsPlayer
+UnitCanAttack=function() return false end
+local deathStamp=DFUI_CharacterDB.rareDeaths[62639]
+local nSound,nTarget=table.getn(sounds),table.getn(requests)
+signal("UPDATE_MOUSEOVER_UNIT")
+assert(R.notice:IsShown() and R.notice.state=="已死亡" and R.notice.glow:IsShown())
+assert(R.notice.fullStatus==DFUI.L("已死亡") and not button:IsShown() and button.dfDisabled)
+assert(not next(R.active) and not R.driver:GetScript("OnUpdate"))
+assert(sounds[nSound+1]=="RaidWarning" and DFUI_CharacterDB.rareDeaths[62639]==deathStamp)
+selected=hover
+signal("PLAYER_TARGET_CHANGED")
+tick(120)
+assert(R.notice:IsShown() and table.getn(R.notices)==1)
+click(R.notice.close)
+signal("PLAYER_ENTERING_WORLD")
+signal("UPDATE_MOUSEOVER_UNIT")
+assert(not R.notice:IsShown() and table.getn(sounds)==nSound+1 and table.getn(requests)==nTarget)
+UnitCanAttack=attack
+dead=false
+signal("PLAYER_TARGET_CHANGED")
+assert(R.notice:IsShown() and R.notice.state=="已选中" and not DFUI_CharacterDB.rareDeaths[62639])
+fresh()
+dead,combat,selected=true,true,"id1"
+class,name="rareelite","Emastrasz"
+db.rareElite=false
+signal("PLAYER_TARGET_CHANGED")
+db.rareElite=true
+UnitIsVisible=function() return false end
+signal("PLAYER_TARGET_CHANGED")
+UnitIsVisible=visible
+UnitIsPlayer=function() return true end
+signal("PLAYER_TARGET_CHANGED")
+UnitIsPlayer=player
+assert(not R.notice:IsShown())
+db.rareFlash,db.rareSound=false,false
+signal("PLAYER_TARGET_CHANGED")
+assert(R.current.elite and R.notice.state=="已死亡" and not R.notice.glow:IsShown())
+assert(table.getn(sounds)==nSound+2 and not DFUI_CharacterDB.rareDeaths[62641])
+db.rareFlash,db.rareSound=true,true
 -- Rare tracking owns enabled rare ranks only. The safety warning still covers elites.
 fresh()
 local assist=DFUI.Assist
@@ -315,6 +371,17 @@ local warn=assist.modules.safeElite.events.PLAYER_TARGET_CHANGED
 local oldAlert,hits=assist.Alert,0
 assist.Alert=function() hits=hits+1 end
 selected="id1"
+-- Badlands: a selected dead rare can still return UnitCanAttack on this client.
+name,dead="作战傀儡",true
+local level=UnitLevel
+UnitLevel=function() return 36 end
+signal("PLAYER_TARGET_CHANGED")
+warn()
+assert(hits==0 and R.notice:IsShown() and R.notice.state=="已死亡")
+assert(R.current.id==2751 and R.current.level==36 and not DFUI_CharacterDB.rareDeaths[2751])
+assert(not button:IsShown() and not R.driver:GetScript("OnUpdate"))
+UnitLevel=level
+dead=false
 for _,rank in ipairs({"rare","rareelite"}) do
     class=rank
     warn()
@@ -355,6 +422,15 @@ assert(next(R.active),"lost stock target on mouseout")
 dead=true
 signal("UNIT_HEALTH","target")
 assert(DFUI_CharacterDB.rareDeaths[62639]==time(),"lost stock target death")
+fresh()
+hover="id1"
+dead=true
+signal("UPDATE_MOUSEOVER_UNIT")
+assert(R.notice:IsShown() and R.notice.state=="已死亡" and not next(R.active))
+click(R.notice.close)
+selected=hover
+signal("PLAYER_TARGET_CHANGED")
+assert(not R.notice:IsShown(),"stock target repeated the mouseover alert")
 R:Reset()
 assert(not R.driver:GetScript("OnUpdate") and not R.notice:IsShown() and not next(R.notices))
 report("PASS rares: persistent notices, closing, cycling, combat, 40 yd, duplicates, casts, death, stale plates and no GUID",GetLocale())
