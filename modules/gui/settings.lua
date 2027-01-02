@@ -149,8 +149,8 @@ end
 local interactions={
     {id="open.editor",action="editor",title="进入编辑模式",path="界面 · 移动框体、吸附对齐、微调或还原位置",
         keywords=" 编辑模式 编辑布局 布局模式 拖拽 拖动 移动框体 框体移动 调整位置 重置位置 还原位置 微调 吸附 对齐 网格 移动头像 移动动作条 "},
-    {id="open.binding",action="binding",title="快捷绑定",path="动作条 · 指向按钮设置快捷键，或按键查找按钮",
-        keywords=" 快捷绑定 快速绑定 快捷键 绑定快捷键 快捷键绑定 改键 悬停绑定 设置快捷键 按键绑定 快捷键设置 "},
+    {id="open.binding",action="binding",title="快捷绑定",path="动作条、背包、微型菜单和翻页按钮",
+        keywords=" 快捷绑定 快速绑定 快捷键 绑定快捷键 快捷键绑定 改键 悬停绑定 设置快捷键 按键绑定 快捷键设置 背包快捷键 微型菜单快捷键 翻页快捷键 "},
     {id="open.native",action="native",title="打开按键设置",path="系统 · 查看全部按键和角色专用设置",
         keywords=" 按键设置 按键绑定 改键 快捷键设置 "},
     {id="open.book",action="book",title="打开法术书",path="法术书 · 在窗口下方锁定或解锁动作条",

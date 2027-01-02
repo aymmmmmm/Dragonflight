@@ -9,6 +9,21 @@ DFUI.ActionBindingCommands = {
     ["ShapeshiftButton"] = "SHAPESHIFTBUTTON",
     ["PetActionButton"] = "BONUSACTIONBUTTON"
 }
+-- Use the same compact labels for the live HUD and uncommitted quick binds.
+function DFUI.SetActionHotkeyText(button,key)
+    local label=button.DFUI_KeybindText
+    if not label then return end
+    if not key or key=="" then label:SetText("") return end
+    key=string.gsub(key,"BUTTON","M")
+    key=string.gsub(key,"SHIFT%-","S-")
+    key=string.gsub(key,"CTRL%-","C-")
+    key=string.gsub(key,"ALT%-","A-")
+    key=string.gsub(key,"SPACE","SP")
+    key=string.gsub(key,"NUMPAD","NP-")
+    key=string.gsub(key,"MOUSEWHEELUP","MWU")
+    key=string.gsub(key,"MOUSEWHEELDOWN","MWD")
+    label:SetText(key)
+end
 
 -- UiTextureAtlas 1979. The 46x45 frame starts at the 45x45 button's top left.
 local frameArt={
@@ -540,20 +555,7 @@ DFUI:NewMod("Bars", 1, function()
                     for i = 1, 12 do
                         local button = _G[buttonType .. i]
                         if button and button.DFUI_KeybindText then
-                            local key1 = GetBindingKey(commandMap[buttonType] .. i)
-                            if key1 then
-                                key1 = string.gsub(key1, "BUTTON", "M")
-                                key1 = string.gsub(key1, "SHIFT%-", "S-")
-                                key1 = string.gsub(key1, "CTRL%-", "C-")
-                                key1 = string.gsub(key1, "ALT%-", "A-")
-                                key1 = string.gsub(key1, "SPACE", "SP")
-                                key1 = string.gsub(key1, "NUMPAD", "NP-")
-                                key1 = string.gsub(key1, "MOUSEWHEELUP", "MWU")
-                                key1 = string.gsub(key1, "MOUSEWHEELDOWN", "MWD")
-                                button.DFUI_KeybindText:SetText(key1)
-                            else
-                                button.DFUI_KeybindText:SetText("")
-                            end
+                            DFUI.SetActionHotkeyText(button,GetBindingKey(commandMap[buttonType] .. i))
                         end
                     end
                 end

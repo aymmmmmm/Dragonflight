@@ -74,6 +74,38 @@ fireEvent("PLAYER_LEVEL_UP")
 assert(not low:IsShown() and TalentMicroButton:IsShown())
 log("PASS micro: low level, four gaps, optional buttons and level transition")
 
+-- Execute the actual binding bodies with the same callbacks as mouse clicks.
+do
+    local xml=assert(io.open("Bindings.xml"))
+    local source=xml:read("*a") xml:close()
+    local function binding(key)
+        local _,_,body=string.find(source,'<Binding name="DFUI_MICRO_'..key..'"[^>]*>(.-)</Binding>')
+        assert(body and _G["BINDING_NAME_DFUI_MICRO_"..key],key)
+        return assert(loadstring(body))
+    end
+    local calls={}
+    local function click(button)
+        local saved,buttonName=this,arg1
+        this,arg1=button,"LeftButton"
+        button:GetScript("OnClick")()
+        this,arg1=saved,buttonName
+    end
+    for _,button in ipairs({DFUIPvPMicroButton,DFUILFTMicroButton,DFUIEBCMicroButton}) do button.Click=click end
+    local pvp,lft,help,radio=binding("PVP"),binding("LFT"),binding("HELP"),binding("RADIO")
+    ToggleHelpFrame=function() table.insert(calls,"help") end
+    ShowTWBGQueueMenu=function() table.insert(calls,"pvp") end
+    LFT_Toggle=function() table.insert(calls,"lft") end
+    help() pvp() lft()
+    ShowTWBGQueueMenu,LFT_Toggle=nil,nil
+    pvp() lft()
+    assert(table.concat(calls,",")=="help,pvp,lft")
+    ShowTWBGQueueMenu,LFT_Toggle=noop,noop
+    ShowEBCMinimapDropdown,EBCMinimapDropdown=nil,nil
+    radio()
+    ShowEBCMinimapDropdown,EBCMinimapDropdown=noop,{}
+    log("PASS micro: actual XML commands, native help, optional handlers and absent providers")
+end
+
 -- Legacy EBC uses OnMouseUp. Octo later binds OnClick and turns the old
 -- dropdown's Show into a no-op. Counted calls alone cannot catch this.
 do
@@ -296,5 +328,39 @@ check(enters==5 and leaves==5,"original hover callbacks lost or repeated")
 check(extra==3 and slot:GetScript("OnEnter")==later,"later addon replaced")
 check(fadeIns==2,"stale or repeated fade")
 check(bagBarHooks==(Bagshui and 0 or 5),"stacked or unexpected inventory hooks")
+do
+    local db=DFUI.tempDB.Bags
+    db.showBags,db.hoverShow=true,true
+    local removed,expired=0,0
+    local function setup(button)
+        button.IsVisible=button.IsShown
+        function button:GetAlpha() return self.alpha end
+        function button:SetAlpha(value) self.alpha=value end
+        button.alpha=0
+    end
+    for _,b in ipairs({MainMenuBarBackpackButton,slot,CharacterBag1Slot,CharacterBag2Slot,CharacterBag3Slot,KeyRingButton}) do
+        setup(b) b:Show()
+    end
+    CharacterBag3Slot:Hide()
+    function UIFrameFadeRemoveFrame() removed=removed+1 end
+    function UIFrameFadeOut(b) if b==slot then expired=expired+1 end end
+    local now=1
+    function GetTime() return now end
+    fade(true)
+    local timer
+    for _,f in ipairs(frames) do if f.untilTime then timer=f end end
+    assert(timer and timer:IsShown())
+    DFUI.SetBagBindingMode(true)
+    assert(removed==5 and not timer:IsShown() and slot.alpha==1 and MainMenuBarBackpackButton.alpha==1)
+    assert(CharacterBag3Slot.alpha==0 and not CharacterBag3Slot:IsShown())
+    DFUI.SetBagBindingMode(false)
+    assert(timer:IsShown() and db.hoverShow and slot:GetScript("OnEnter")==later)
+    now=2 timer:GetScript("OnUpdate")()
+    assert(expired==1 and not timer:IsShown())
+    db.showBags=false
+    DFUI.SetBagBindingMode(true) DFUI.SetBagBindingMode(false)
+    assert(removed==5 and not timer:IsShown())
+    log("PASS bags: binding reveal, hidden controls, hover fade resumption and retained hooks")
+end
 assert(not failures[1],table.concat(failures,", "))
 log("PASS bags: local counts, native and third-party scripts, repeated hover settings")

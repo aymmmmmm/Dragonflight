@@ -1982,10 +1982,10 @@ local function sizeActionCaps(parts, width)
     parts[3]:SetWidth(cap)
 end
 
-local function actionTextures(btn)
+local function actionTextures(btn,atlas)
     local function make(layer)
         local t = btn:CreateTexture(nil, layer)
-        t:SetTexture(AB_TEX)
+        t:SetTexture(atlas or AB_TEX)
         return t
     end
     local left, middle, right = make("BORDER"), make("BORDER"), make("BORDER")
@@ -2084,7 +2084,7 @@ function DFUI.SkinActionButtons(...)
 end
 
 -- scale 是所在面板自带的固定缩放，字号按缩放后的实际高度取档，再除以缩放。
-function DFUI.CreateActionButton(parent, width, text, onClick, height, scale)
+function DFUI.CreateActionButton(parent, width, text, onClick, height, scale, atlas)
     local btn = CreateFrame("Button", nil, parent)
     local h = height or 24
     btn:SetWidth(width)
@@ -2092,7 +2092,7 @@ function DFUI.CreateActionButton(parent, width, text, onClick, height, scale)
     btn:SetFrameLevel(parent:GetFrameLevel() + 5)
     btn:RegisterForClicks("LeftButtonUp")
 
-    local normal, hl = actionTextures(btn)
+    local normal, hl = actionTextures(btn,atlas)
     sizeActionCaps(normal, width)
     setActionFace(normal, AB_UP)
     btn:SetScript("OnMouseDown", function()

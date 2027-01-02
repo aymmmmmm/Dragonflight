@@ -900,7 +900,7 @@ do
         I:Open("editor")
         for _,id in ipairs({"MultiBarLeft","MultiBarRight"}) do
             E:Select(E.byId[id])
-            for _,control in ipairs({E.sliders[1],E.sliders[2],E.minor,E.position,E.pick[1][1]}) do
+            for _,control in ipairs({E.sliders[1],E.sliders[2],E.minor,E.quickBind,E.position,E.pick[1][1]}) do
                 assert(control.anchorTarget==E.quick and control:IsShown(),id.." context anchor")
                 assert(-control.y+control:GetHeight()<=E.quick:GetHeight(),id.." control below panel")
             end
@@ -1215,9 +1215,29 @@ function SetBinding(key,cmd)
     if cmd then keys[cmd]=keys[cmd] or {} table.insert(keys[cmd],key) end
     return true
 end
-function SaveBindings(which) assert(which==scope) saves=saves+1 end
+local function copyKeys(src)
+    local dst={}
+    for cmd,values in pairs(src) do dst[cmd]={unpack(values)} end
+    return dst
+end
+local savedKeys={[1]=copyKeys(keys)}
+local failSave,failLoad
+function LoadBindings(which)
+    if which==failLoad then return false end
+    if which==0 then keys={ACTIONBUTTON1={"1"},TOGGLEWORLDMAP={"M"}}
+    else keys=copyKeys(savedKeys[which] or savedKeys[1]) end
+end
+function SaveBindings(which)
+    assert(which==1 or which==2)
+    if which==failSave then return false end
+    if scope==2 and which==1 then savedKeys[2]=nil end
+    scope=which savedKeys[which]=copyKeys(keys) saves=saves+1
+end
 local a1=newFrame("ActionButton1",82,560,36,36)
 local a2=newFrame("ActionButton2",122,560,36,36)
+for _,button in ipairs({a1,a2}) do
+    button.DFUI_KeybindText=button:CreateFontString(nil,"OVERLAY","GameFontNormal")
+end
 local slots={[1]="寒冰箭"}
 function ActionButton_GetPagedID(b) return b==a1 and 1 or 2 end
 function HasAction(i) return slots[i]~=nil end
@@ -1228,110 +1248,342 @@ SlashCmdList.DFUIBIND()
 assert(not I.mode and writes==0 and keys.ASSISTTARGET[1]=="F")
 a1:Show() a2:Show()
 SlashCmdList.DFUIBIND()
-assert(I.mode==B and not B.current and B.save.dfDisabled and B.clear.disabled)
-call(I.root,"OnKeyDown","Z")
-assert(not B.conflict and B.pending.ACTIONBUTTON1[1]=="1")
-call(B.rows[1],"OnEnter")
-assert(not B.current and B.preview.button==a1)
+assert(I.mode==B and not B.current and not B.search and not B.rows and not B.columns and not B.full)
+assert(B.panel.width==450 and B.panel.height==250 and B.panel.x==0 and B.panel.y==150)
+assert(B.save.x==-137 and B.defaults.x==0 and B.cancel.x==137)
+assert(B.save.width==96 and B.defaults.width==128 and B.cancel.width==96 and B.save.height==22)
+assert(B.guide:IsVisible() and B.step==1 and not B.instruction:IsShown())
+assert(B.steps[1]:GetText()==DFUI.L("指向技能、背包、微型菜单或翻页按钮。"))
+assert(string.find(B.steps[2]:GetText(),"+F",1,true))
+assert(B.steps[3]:GetText()==DFUI.L("可连续改键，最后点「确定」保存。"))
+assert(B.escape:GetText()==DFUI.L("指向图标按 Esc 清除主键，移开后按 Esc 取消更改。"))
+assert(B.output:GetText()==DFUI.L("拖动标题栏可移动窗口。") and B.output.fontSize==DFUI.Typography.dense)
+assert(string.find(B.escape:GetText(),GetLocale()=="frFR" and "Échap" or "Esc",1,true))
 do
-    local crop=B.icon.SetTexCoord
-    local uv
-    function B.icon:SetTexCoord(...) uv=arg return crop(self,unpack(arg)) end
-    call(B.rows[1],"OnClick")
-    assert(B.icon.width==42 and B.icon.height==42)
-    assert(uv and uv[1]==4/64 and uv[2]==60/64 and uv[3]==4/64 and uv[4]==60/64)
-    B.icon.SetTexCoord=crop
-    log("PASS quick binding: action icon crop and preserved size")
-end
-assert(B.current.button==a1 and not B.preview and not B.clear.disabled)
-do
-    assert(B.help:IsShown() and B.hint==DFUI.L("分页与姿态共用此键") and B.help.body==DFUI.L("主动作条的其他分页和姿态也会使用这个按键。更换技能后，按键仍留在这一格。"))
-    local prior=ToggleGameMenu
-    call(B.help,"OnClick")
-    assert(ToggleGameMenu~=prior and B.pending.ACTIONBUTTON1[1]=="1")
+    local focus
+    function GetMouseFocus() return focus end
+    function B.character:GetChecked() return self.checked end
+    function B.character:SetChecked(value) self.checked=value end
+    do
+        local owner,description
+        local savedOwner,savedOwned,savedLine=GameTooltip.SetOwner,GameTooltip.IsOwned,GameTooltip.AddLine
+        function GameTooltip:SetOwner(button) owner=button end
+        function GameTooltip:IsOwned(button) return owner==button end
+        function GameTooltip:AddLine(text) description=text end
+        call(B.character,"OnEnter")
+        assert(GameTooltip:IsShown() and description==DFUI.L("勾选后只修改本角色的按键。取消勾选则使用账号共用按键。"))
+        call(B.character,"OnLeave")
+        assert(not GameTooltip:IsShown())
+        GameTooltip.SetOwner,GameTooltip.IsOwned,GameTooltip.AddLine=savedOwner,savedOwned,savedLine
+    end
+    local ui=DFUI.tempDB["GUI-Dragonflight"]
+    local oldFont,oldCVar=ui.guiFontScale,GetCVar
+    local count=0
+    for _,res in ipairs({{"1366x768",1},{"1920x1080",.8},{"2560x1440",.87},{"3440x1440",.64}}) do
+        GetCVar=function(k)
+            if k=="gxResolution" then return res[1] end
+            if k=="uiScale" then return tostring(res[2]) end
+            return "1"
+        end
+        for step=7,15 do
+            ui.guiFontScale=step/10
+            I:Close() I:Open("binding")
+            local w,h=DFUI:GetScreenSizeFor(UIParent)
+            assert(B.panel.anchorPoint=="CENTER" and B.panel.width<=w and h/2-B.panel.y-B.panel.height/2>=11)
+            assert(B.save.x+B.save.width/2+25==-B.defaults.width/2 and B.cancel.x-B.cancel.width/2-25==B.defaults.width/2)
+            local c=B.character
+            local left,right=c.x-c.width/2,c.x+c.width/2+c.label.x+c.label:GetStringWidth()
+            assert(math.abs(left+right)<=1 and left>=-200 and right<=200)
+            assert(c.y-16>=B.save.y+11+5 and -B.save.y+B.save.height/2<125)
+            for i,row in ipairs(B.steps) do
+                local n=B.numbers[i]
+                assert(n:IsVisible() and n:GetText()==i.."." and n.y==row.y)
+                assert(row.x==B.steps[1].x and row.width==B.steps[1].width)
+                assert(row.x-row.width/2-(n.x+n.width/2)==8)
+                assert(n.x-n.width/2==-(row.x+row.width/2) and row.x+row.width/2<=200)
+            end
+            local edge=28
+            for _,row in ipairs({B.steps[1],B.steps[2],B.steps[3],B.escape,B.output}) do
+                assert(row:IsVisible() and row.width<=400 and -row.y-row.height/2>=edge)
+                edge=-row.y+row.height/2
+            end
+            assert(edge<=125-B.character.y-16 and B.step==1)
+            focus=B.boxes[a1] call(I.root,"OnKeyDown","P")
+            assert(a1.DFUI_KeybindText:GetText()=="P" and GetBindingAction("P")=="ACTIONBUTTON1" and savedKeys[1].ACTIONBUTTON1[1]=="1")
+            assert(B.step==3 and string.find(B.output:GetText(),"1 → P",1,true))
+            local result=B.output:GetText()
+            focus=B.save call(B.view,"OnUpdate")
+            assert(not B.current and B.step==3 and B.output:GetText()==result)
+            focus=nil call(B.cancel,"OnClick")
+            assert(a1.DFUI_KeybindText:GetText()=="1" and not I.mode and saves==0 and GetBindingAction("P")=="")
+            count=count+1
+        end
+    end
+    ui.guiFontScale,GetCVar=oldFont,oldCVar
+    log("PASS quick binding bounds and HUD preview",GetLocale(),count)
+    I:Open("binding")
+    call(I.root,"OnKeyDown","Z")
+    assert(not B.current and B.pending.ACTIONBUTTON1[1]=="1")
+    assert(B.step==1 and B.output:GetText()==DFUI.L("请先指向一个可绑定的按钮，等它亮起。"))
+    -- The dialog appeared under the cursor. No OnEnter was dispatched.
+    focus=B.boxes[a1]
+    call(B.view,"OnUpdate")
+    assert(B.hover.button==a1 and B.hover.name==slots[1] and GameTooltip:IsShown())
+    assert(B.step==2 and string.find(B.output:GetText(),slots[1],1,true))
+    assert(B.output.fontSize==DFUI.Typography.body)
+    assert(string.find(B.output:GetText(),DFUI.L("当前按键"),1,true))
+    -- Move before the next update. Bind the new slot, not the previous one.
+    focus=a2
+    call(I.root,"OnKeyDown","Z")
+    assert(B.pending.ACTIONBUTTON1[1]=="1" and B.pending.ACTIONBUTTON2[1]=="Z")
+    assert(a2.DFUI_KeybindText:GetText()=="Z" and GetBindingAction("Z")=="ACTIONBUTTON2")
+    assert(string.find(B.output:GetText(),"Z",1,true) and not B.prompt)
     call(I.root,"OnKeyDown","ESCAPE")
-    assert(ToggleGameMenu==prior and I.mode==B and B.current.button==a1 and writes==0)
-end
-assert(string.find(B.scopeText:GetText(),DFUI.L("等待按键"),1,true))
-call(B.rows[2],"OnEnter")
-call(I.root,"OnKeyDown","Z")
-assert(B.current.button==a1 and B.preview.button==a2 and B.pending.ACTIONBUTTON1[1]=="1")
-call(B.rows[2],"OnLeave")
-call(B.search,"OnEditFocusGained")
-call(B.boxes[a2],"OnEnter")
-assert(B.current.button==a1)
-call(B.search,"OnEditFocusLost")
-call(B.boxes[a2],"OnEnter")
-assert(B.current.button==a2 and B.clear.disabled)
-a2:Hide() B:Key("Z") assert(B.pending.ACTIONBUTTON2[1]=="")
-a2:Show() B:Key("Z") assert(B.pending.ACTIONBUTTON2[1]=="Z" and not B.save.dfDisabled)
-call(B.full,"OnClick") assert(I.mode==B)
-B:Key("ESCAPE") assert(I.mode==B and B.save.dfDisabled and B.clear.disabled)
-call(B.boxes[a2],"OnLeave")
-B:Key("Z") assert(B.pending.ACTIONBUTTON2[1]=="")
-call(B.columns[2],"OnClick") B:Key("Z") assert(B.pending.ACTIONBUTTON2[2]=="Z")
-call(I.root,"OnKeyDown","ESCAPE") assert(not I.mode and writes==0)
-do
-    local frame,load,show=KeyBindingFrame,KeyBindingFrame_LoadUI,ShowUIPanel
-    local shown
-    KeyBindingFrame_LoadUI=function() KeyBindingFrame={} end
-    ShowUIPanel=function(p) shown=p end
+    assert(I.mode==B and B.pending.ACTIONBUTTON2[1]=="")
+    a2:Hide() call(I.root,"OnKeyDown","P") a2:Show()
+    assert(not B.hover and B.pending.ACTIONBUTTON2[1]=="")
+    focus=B.boxes[a1]
+    call(focus,"OnEnter")
+    focus=B.panel
+    call(I.root,"OnKeyDown","Z")
+    assert(not B.current and B.pending.ACTIONBUTTON1[1]=="1" and not GameTooltip:IsShown())
+    local oldOver=MouseIsOver
+    function MouseIsOver(b) return b==a2 end
+    focus=I.root
+    call(I.root,"OnKeyDown","U")
+    assert(B.hover.button==a2 and B.pending.ACTIONBUTTON2[1]=="U")
+    MouseIsOver=oldOver
+    focus=B.boxes[a2]
+    call(focus,"OnMouseWheel",-1)
+    assert(B.pending.ACTIONBUTTON2[1]=="MOUSEWHEELDOWN")
+    call(focus,"OnMouseDown","Button4")
+    assert(B.pending.ACTIONBUTTON2[1]=="BUTTON4" and a2.DFUI_KeybindText:GetText()=="M4")
+    focus=nil
+    call(I.root,"OnKeyDown","ESCAPE")
+    assert(not I.mode and saves==0 and GetBindingAction("BUTTON4")=="" and not GameTooltip:IsShown())
+    -- Cancel a native grid revealed for an empty slot and restore its counter.
+    local sg,hg=ActionButton_ShowGrid,ActionButton_HideGrid
+    a2.showgrid=0 a2:Hide()
+    function ActionButton_ShowGrid(b) b.showgrid=b.showgrid+1 b:Show() end
+    function ActionButton_HideGrid(b) b.showgrid=b.showgrid-1 b:Hide() end
+    I:Open("binding")
+    assert(a2:IsShown() and a2.showgrid==1 and B.hit[a2])
+    I:Close()
+    assert(not a2:IsShown() and a2.showgrid==0)
+    a2.showgrid=nil a2:Show()
+    ActionButton_ShowGrid,ActionButton_HideGrid=sg,hg
+    log("PASS quick binding: single dialog, grid, stationary cursor, rapid switch, hidden/covered HUD, wheel and mouse")
+    keys.JUMP={"SPACE"}
     I:Open("binding",a1)
-    call(B.full,"OnClick")
-    assert(not I.mode and shown and shown==KeyBindingFrame and writes==0)
-    KeyBindingFrame,KeyBindingFrame_LoadUI,ShowUIPanel=frame,load,show
+    slots[1]="冰霜新星"
+    B:Capture("SPACE")
+    assert(B.prompt and string.find(B.cancelHint:GetText(),slots[1],1,true))
+    assert(not B.guide:IsVisible() and B.instruction:IsVisible())
+    slots[1]="寒冰箭"
+    B:Confirm(true)
+    assert(not B.prompt and B.pending.ACTIONBUTTON1[1]=="1" and B.pending.JUMP[1]=="SPACE")
+    assert(B.guide:IsVisible() and not B.instruction:IsShown())
+    B:Capture("SPACE") B:Confirm(false)
+    assert(not B.prompt and B.pending.JUMP[1]=="SPACE")
+    B:Capture("SPACE") B:Confirm(true)
+    assert(B.pending.ACTIONBUTTON1[1]=="SPACE" and B.pending.JUMP[1]=="")
+    I:Close()
+    assert(GetBindingAction("SPACE")=="JUMP")
+    I:Open("binding",a2)
+    assert(B.current.button==a2)
+    call(I.root,"OnKeyDown","F")
+    assert(B.pending.ACTIONBUTTON2[1]=="F" and B.pending.ASSISTTARGET[1]=="" and GetBindingAction("F")=="ACTIONBUTTON2")
+    B:Key("ESCAPE") assert(not I.mode and saves==0 and GetBindingAction("F")=="ASSISTTARGET")
+    I:Open("binding",a2)
+    I.editing=B.character
+    call(I.root,"OnKeyDown","P")
+    I.editing=nil
+    assert(B.pending.ACTIONBUTTON2[1]=="")
+    shift=true B:Key("Z") shift=false
+    assert(B.pending.ACTIONBUTTON2[1]=="SHIFT-Z")
+    B:Key("F")
+    B:Commit()
+    assert(GetBindingAction("F")=="ACTIONBUTTON2" and GetBindingAction("SHIFT-Z")=="")
+    assert(GetBindingAction("M")=="TOGGLEWORLDMAP" and not keys.ASSISTTARGET[1] and saves==1 and not I.mode)
+    I:Open("binding",a1)
+    fail="P" B:Capture("P")
+    assert(I.mode==B and saves==1 and keys.ACTIONBUTTON1[1]=="1" and keys.ACTIONBUTTON1[2]=="CTRL-1")
+    fail=nil B:Capture("P")
+    scope=2 B:Commit() assert(saves==1)
+    scope=1 focus=a2 B:Key("G") focus=nil
+    SetBinding("P","UNRELATED") B:Commit()
+    assert(saves==1 and GetBindingAction("P")=="UNRELATED")
+    fireEvent(I.root,"PLAYER_REGEN_DISABLED") assert(not I.mode)
+    assert(GetBindingAction("P")=="UNRELATED" and GetBindingAction("F")=="ACTIONBUTTON2" and GetBindingAction("G")=="")
+    LoadBindings(1)
+    I:Open("binding")
+    focus=B.boxes[a1] call(I.root,"OnKeyDown","F")
+    assert(a1.DFUI_KeybindText:GetText()=="F" and a2.DFUI_KeybindText:GetText()=="")
+    focus=B.save call(B.view,"OnUpdate")
+    assert(not B.current)
+    call(B.save,"OnClick")
+    assert(saves==2 and keys.ACTIONBUTTON1[1]=="F" and keys.ACTIONBUTTON1[2]=="CTRL-1" and not keys.ACTIONBUTTON2[1])
+    I:Open("binding")
+    focus=B.boxes[a1] call(I.root,"OnKeyDown","ESCAPE")
+    assert(B.pending.ACTIONBUTTON1[1]=="CTRL-1" and B.pending.ACTIONBUTTON1[2]=="")
+    I:Close() assert(GetBindingAction("F")=="ACTIONBUTTON1")
+    focus=nil
+    log("PASS: primary slot, retained secondary, conflicts, scope guard, rollback, foreign changes, save after leaving HUD")
+    I:Open("binding")
+    call(B.defaults,"OnClick")
+    assert(B.prompt and GetBindingAction("F")=="ACTIONBUTTON1")
+    call(B.cancel,"OnClick")
+    assert(not B.prompt and saves==2 and GetBindingAction("F")=="ACTIONBUTTON1")
+    -- The account map is saved before the character set is loaded.
+    B.character:SetChecked(true) call(B.character,"OnClick")
+    assert(not B.prompt and scope==2 and saves==4 and savedKeys[2].ACTIONBUTTON1[1]=="F")
+    focus=a1 B:Key("K") focus=nil
+    call(B.save,"OnClick")
+    assert(not I.mode and scope==2 and saves==5 and savedKeys[2].ACTIONBUTTON1[1]=="K")
+    I:Open("binding")
+    assert(B.character:GetChecked())
+    B.character:SetChecked(false) call(B.character,"OnClick")
+    assert(B.prompt and B.character:GetChecked() and scope==2 and saves==5)
+    call(B.cancel,"OnClick")
+    assert(B.character:GetChecked() and GetBindingAction("K")=="ACTIONBUTTON1")
+    failLoad=1
+    B.character:SetChecked(false) call(B.character,"OnClick") call(B.save,"OnClick")
+    assert(B.character:GetChecked() and scope==2 and saves==5 and savedKeys[1].ACTIONBUTTON1[1]=="F")
+    failLoad=nil
+    B.character:SetChecked(false) call(B.character,"OnClick") call(B.save,"OnClick")
+    assert(I.mode==B and scope==1 and saves==6 and not B.character:GetChecked() and not savedKeys[2])
+    assert(GetBindingAction("F")=="ACTIONBUTTON1" and GetBindingAction("K")=="")
+    -- Failed writes do not change the persistent map.
+    failSave=1
+    call(B.defaults,"OnClick") call(B.save,"OnClick")
+    assert(GetBindingAction("F")=="ACTIONBUTTON1" and saves==6)
+    focus=a1 B:Key("P") focus=nil B:Commit()
+    assert(I.mode==B and savedKeys[1].ACTIONBUTTON1[1]=="F")
+    failSave=nil
+    B.character:SetChecked(true) call(B.character,"OnClick")
+    assert(B.prompt and not B.character:GetChecked() and saves==6)
+    B:Confirm(false)
+    assert(GetBindingAction("P")=="ACTIONBUTTON1" and scope==1)
+    B.character:SetChecked(true) call(B.character,"OnClick") B:Confirm(true)
+    assert(saves==8 and scope==2 and savedKeys[1].ACTIONBUTTON1[1]=="P" and savedKeys[2].ACTIONBUTTON1[1]=="P")
+    call(B.defaults,"OnClick") call(B.save,"OnClick")
+    assert(I.mode==B and saves==9 and savedKeys[2].ACTIONBUTTON1[1]=="1" and not B.lastChange)
+    focus=a1 B:Key("R") focus=nil
+    call(B.cancel,"OnClick")
+    assert(not I.mode and saves==9 and GetBindingAction("1")=="ACTIONBUTTON1" and GetBindingAction("R")=="")
+    I:Open("binding")
+    B.character:SetChecked(false) call(B.character,"OnClick") B:Confirm(true)
+    assert(GetBindingAction("P")=="ACTIONBUTTON1")
+    call(B.defaults,"OnClick") call(B.save,"OnClick")
+    focus=a1 B:Key("X") focus=nil
+    fireEvent(I.root,"PLAYER_REGEN_DISABLED")
+    assert(not I.mode and scope==1 and saves==11 and GetBindingAction("1")=="ACTIONBUTTON1" and GetBindingAction("X")=="")
+    log("PASS: immediate scope/default confirmations, distinct account and character sets, failures, cancel and combat")
+    do
+        local targets={
+            {"MainMenuBarBackpackButton","TOGGLEBACKPACK"},{"CharacterBag0Slot","TOGGLEBAG4"},
+            {"CharacterBag1Slot","TOGGLEBAG3"},{"CharacterBag2Slot","TOGGLEBAG2"},
+            {"CharacterBag3Slot","TOGGLEBAG1"},{"KeyRingButton","TOGGLEKEYRING"},
+            {"CharacterMicroButton","TOGGLECHARACTER0"},{"SpellbookMicroButton","TOGGLESPELLBOOK"},
+            {"TalentMicroButton","TOGGLETALENTS"},{"QuestLogMicroButton","TOGGLEQUESTLOG"},
+            {"SocialsMicroButton","TOGGLESOCIAL"},{"WorldMapMicroButton","TOGGLEWORLDMAP"},
+            {"MainMenuMicroButton","TOGGLEGAMEMENU"},{"HelpMicroButton","DFUI_MICRO_HELP"},
+            {"DFUIPvPMicroButton","DFUI_MICRO_PVP"},{"DFUILFTMicroButton","DFUI_MICRO_LFT"},
+            {"DFUIEBCMicroButton","DFUI_MICRO_RADIO"},
+            {"ActionBarUpButton","NEXTACTIONPAGE"},{"ActionBarDownButton","PREVIOUSACTIONPAGE"},
+        }
+        local count,get,available,help,runBinding=GetNumBindings,GetBinding,DFUI.MicroButtonAvailable,ToggleHelpFrame,RunBinding
+        local num,old=table.getn(targets),{}
+        GetNumBindings=function() return num end
+        GetBinding=function(i) return targets[i][2] end
+        ToggleHelpFrame=noop
+        DFUI.MicroButtonAvailable=function() return true end
+        for i,t in ipairs(targets) do
+            old[i]=_G[t[1]]
+            local b=newFrame(t[1],i*32,620,26,26)
+            function b:IsEnabled() return not self.disabled and 1 or 0 end
+            function b:GetCenter() return self.x+13,620 end
+            t.button=b
+        end
+        local shots=0
+        RunBinding=function(cmd) assert(cmd=="SCREENSHOT") shots=shots+1 end
+        keys.SCREENSHOT={"PRINTSCREEN"}
+        keys.TOGGLEGAMEMENU={"ESCAPE","F12"}
+        keys.OPENCHAT={"ENTER"}
+        keys.MOVEFORWARD={"W"}
+        local startSaves=saves
+        a1:Hide() a2:Hide()
+        local attempts=0
+        for _,res in ipairs({{"1366x768",1},{"1920x1080",.8},{"2560x1440",.87},{"3440x1440",.64}}) do
+            GetCVar=function(k)
+                if k=="gxResolution" then return res[1] end
+                if k=="uiScale" then return tostring(res[2]) end
+                return "1"
+            end
+            for step=7,15 do
+                ui.guiFontScale=step/10
+                I:Open("binding")
+                assert(I.mode==B and table.getn(B.actions)==19 and table.getn(I:Actions())==2)
+                for i,t in ipairs(targets) do
+                    local a=B.hit[t.button]
+                    assert(a and a.control and a.command==t[2] and not a.slot and a.box:IsVisible(),t[1])
+                    if i==1 then assert(a.art=="backpack") elseif i<=6 then assert(a.art=="bag") end
+                    focus=a.box
+                    call(B.view,"OnUpdate")
+                    assert(B.hover==a and B:Describe(t[2])==a.name and B.step==2)
+                    shift=true call(I.root,"OnKeyDown","F"..i) shift=false
+                    if t[2]=="TOGGLEGAMEMENU" then assert(B.prompt) B:Confirm(true) end
+                    assert(GetBindingAction("SHIFT-F"..i)==t[2] and saves==startSaves,t[1])
+                end
+                focus=nil B:Key("F12")
+                assert(not I.mode and GetBindingAction("ESCAPE")=="TOGGLEGAMEMENU" and saves==startSaves)
+                for i,t in ipairs(targets) do assert(GetBindingAction("SHIFT-F"..i)=="" and not B.boxes[t.button]:IsShown()) end
+                attempts=attempts+1
+            end
+        end
+        ui.guiFontScale,GetCVar=oldFont,oldCVar
+        assert(attempts==36)
+        log("PASS: HUD target matrix",GetLocale(),attempts,num)
+        I:Open("binding")
+        focus=B.boxes[MainMenuBarBackpackButton]
+        call(focus,"OnMouseDown","LeftButton") call(focus,"OnMouseDown","RightButton")
+        B:Key("LMETA") B:Key("BUTTON1") B:Key("BUTTON2") B:Key("UNKNOWN")
+        B:Key("PRINTSCREEN")
+        assert(shots==1 and GetBindingAction("PRINTSCREEN")=="SCREENSHOT" and not GetBindingKey("TOGGLEBACKPACK"))
+        call(focus,"OnMouseDown","Button31")
+        assert(GetBindingAction("BUTTON31")=="TOGGLEBACKPACK")
+        B:Key("ENTER") assert(B.prompt and GetBindingAction("ENTER")=="OPENCHAT") B:Key("ESCAPE")
+        focus=ActionBarUpButton B:Key("W")
+        assert(B.prompt and GetBindingAction("W")=="MOVEFORWARD") B:Confirm(false)
+        focus=MainMenuMicroButton B:Key("ESCAPE")
+        assert(B.prompt and GetBindingAction("ESCAPE")=="TOGGLEGAMEMENU") B:Confirm(false)
+        focus=CharacterBag0Slot B:Key("B")
+        focus=B.boxes[WorldMapMicroButton] call(focus,"OnMouseWheel",1)
+        focus=ActionBarUpButton B:Key("PAGEUP")
+        focus=ActionBarDownButton B:Key("PAGEDOWN")
+        B:Commit()
+        assert(saves==startSaves+1 and not I.mode)
+        LoadBindings(1)
+        assert(GetBindingAction("B")=="TOGGLEBAG4" and GetBindingAction("BUTTON31")=="TOGGLEBACKPACK")
+        assert(GetBindingAction("MOUSEWHEELUP")=="TOGGLEWORLDMAP" and GetBindingAction("W")=="MOVEFORWARD")
+        assert(GetBindingAction("PAGEUP")=="NEXTACTIONPAGE" and GetBindingAction("PAGEDOWN")=="PREVIOUSACTIONPAGE")
+        num=18
+        DFUI.MicroButtonAvailable=function(i) return i~=7 end
+        CharacterBag3Slot:Hide() TalentMicroButton:Disable()
+        I:Open("binding")
+        assert(not B.hit[ActionBarDownButton] and not B.hit[CharacterBag3Slot] and not B.hit[TalentMicroButton])
+        assert(not B.hit[DFUILFTMicroButton] and B.hit[DFUIPvPMicroButton])
+        focus=ActionBarUpButton B:Key("P")
+        focus=CharacterBag0Slot B:Key("X")
+        focus=nil fireEvent(I.root,"PLAYER_REGEN_DISABLED")
+        assert(GetBindingAction("PAGEUP")=="NEXTACTIONPAGE" and GetBindingAction("B")=="TOGGLEBAG4")
+        assert(GetBindingAction("P")=="" and GetBindingAction("X")=="" and not I.mode)
+        for i,t in ipairs(targets) do _G[t[1]]=old[i] end
+        GetNumBindings,GetBinding,DFUI.MicroButtonAvailable,ToggleHelpFrame,RunBinding=count,get,available,help,runBinding
+        a1:Show() a2:Show()
+        log("PASS: 19 HUD targets, hidden, disabled, unavailable, reversed bags, page directions, screenshot, mouse 31, menu and critical prompts")
+    end
 end
-log("PASS: explicit target, search preview, input focus, hidden target and save/clear states")
-I:Open("binding",a1)
-slots[1]="冰霜新星"
-B:Capture("F")
-assert(B.conflict and B.title:GetText()==slots[1] and string.find(B.detail:GetText(),slots[1],1,true))
-slots[1]="寒冰箭"
-B:Confirm(true)
-assert(not B.conflict and B.pending.ACTIONBUTTON1[1]=="1" and B.pending.ASSISTTARGET[1]=="F")
-I:Close()
-log("PASS: hidden action bars cannot select a system key, changed skills invalidate stale confirmations")
-I:Open("binding",a2)
-assert(B.current.button==a2)
-call(I.root,"OnKeyDown","F")
-assert(B.conflict.old=="ASSISTTARGET" and writes==0)
-B:Confirm(false) assert(keys.ASSISTTARGET[1]=="F")
-B:Capture("F") B:Confirm(true)
-assert(B.pending.ACTIONBUTTON2[1]=="F" and B.pending.ASSISTTARGET[1]=="" and writes==0)
-B:Key("ESCAPE") assert(not I.mode and writes==0)
-I:Open("binding",a2)
-call(B.search,"OnEditFocusGained")
-B.search:SetText("CTRL-1") B:Filter()
-assert(B.total==1 and B.rows[1].action.button==a1)
-call(I.root,"OnKeyDown","P")
-assert(B.pending.ACTIONBUTTON2[1]=="")
-call(B.search,"OnEditFocusLost")
-B:Capture("F") B:Confirm(true)
-call(B.columns[2],"OnClick")
-shift=true B:Key("Z") shift=false
-B:Commit()
-assert(GetBindingAction("F")=="ACTIONBUTTON2" and GetBindingAction("SHIFT-Z")=="ACTIONBUTTON2")
-assert(GetBindingAction("M")=="TOGGLEWORLDMAP" and not keys.ASSISTTARGET[1] and saves==1 and not I.mode)
-I:Open("binding",a1)
-B:Capture("P")
-fail="P" B:Commit()
-assert(I.mode==B and saves==1 and keys.ACTIONBUTTON1[1]=="1" and keys.ACTIONBUTTON1[2]=="CTRL-1")
-fail=nil scope=2 B:Commit() assert(saves==1)
-scope=1 keys.UNRELATED={"P"} B:Commit()
-assert(saves==1 and GetBindingAction("P")=="UNRELATED")
-fireEvent(I.root,"PLAYER_REGEN_DISABLED") assert(not I.mode)
-I:Open("binding",a1)
-B:Capture("F") B:Confirm(true)
-B:Capture("F")
-B:Commit()
-assert(saves==2 and keys.ACTIONBUTTON1[1]=="F" and keys.ACTIONBUTTON1[2]=="CTRL-1" and keys.ACTIONBUTTON2[1]=="SHIFT-Z")
-I:Open("binding",a1)
-call(B.boxes[a1],"OnMouseWheel",-1)
-assert(B.pending.ACTIONBUTTON1[1]=="MOUSEWHEELDOWN")
-call(B.boxes[a1],"OnMouseDown","Button4")
-assert(B.pending.ACTIONBUTTON1[1]=="BUTTON4")
-I:Close() assert(GetBindingAction("F")=="ACTIONBUTTON1")
-log("PASS: staged dual bindings, conflicts, confirmation, search, scope guard, rollback, foreign changes, wheel and side buttons")
 
 local book=CreateFrame("Frame")
 local host=CreateFrame("Frame",nil,book)
@@ -1384,3 +1636,57 @@ do
     assert(not I.mode)
 end
 log("PASS: editor opens on a named frame")
+do
+    local bar=I:OpenAt(DFUI.mainBar)
+    assert(bar and E.quickBind:IsVisible() and E.quickBind.text:GetText()==DFUI.L("快捷绑定"))
+    E:Select(E.byId.PlayerFrame)
+    assert(not E.quickBind:IsShown())
+    E:Select(bar)
+    call(E.inspector.lock,"OnClick")
+    assert(E.meta.locks[bar.id] and E.quickBind:IsVisible() and -E.quickBind.y+E.quickBind:GetHeight()<=-E.freeze.y)
+    call(E.quickBind,"OnClick")
+    assert(I.mode==B)
+    call(B.cancel,"OnClick")
+    assert(I.mode==E and not I.editing and E.selected==bar and E.meta.locks[bar.id])
+    E:Undo()
+    assert(not E.meta.locks[bar.id])
+    local origin={frameID=bar.id}
+    I.settingsOrigin=origin
+    local x=bar.x
+    E:Key("RIGHT")
+    local draft,history=bar.x,E.history
+    assert(draft~=x and history[1])
+    local old=saves
+    combat=true call(E.quickBind,"OnClick") combat=false
+    assert(I.mode==E and E.view:IsShown())
+    a1:Hide() a2:Hide()
+    call(E.quickBind,"OnClick")
+    assert(I.mode==E and E.view:IsShown() and E.selected==bar)
+    a1:Show() a2:Show()
+    call(E.position.xInput,"OnEditFocusGained")
+    call(E.quickBind,"OnClick")
+    assert(I.mode==B and not E.view:IsShown() and not B.current and not I.editing)
+    hovered=nil
+    call(I.root,"OnKeyDown","ESCAPE")
+    assert(I.mode==E and E.view:IsShown() and I.settingsOrigin==origin and saves==old)
+    call(E.quickBind,"OnClick")
+    hovered=B.boxes[a2] call(I.root,"OnKeyDown","F10")
+    hovered=B.save call(B.view,"OnUpdate") call(B.save,"OnClick")
+    hovered=nil
+    assert(saves==old+1 and GetBindingAction("F10")=="ACTIONBUTTON2")
+    assert(I.mode==E and E.selected==bar and E.history==history and bar.x==draft and I.settingsOrigin==origin)
+    E:Undo() assert(bar.x==x)
+    I.settingsOrigin=nil
+    E:Key("RIGHT")
+    call(E.quickBind,"OnClick")
+    hovered=a2 call(I.root,"OnKeyDown","F11")
+    hovered=nil
+    combat=true fireEvent(I.root,"PLAYER_REGEN_DISABLED") combat=false
+    assert(not I.mode and not I.root:IsShown() and not I.bindingFromEditor and not E.items and E.paused)
+    assert(GetBindingAction("F11")=="" and saves==old+1)
+    I:Open("editor") E:ResumeMoves()
+    assert(not E.paused and E.byId.DFUI_MainBar.x==draft)
+    I:Close()
+    I:Open("binding") assert(B.panel:IsVisible() and not B.current) I:Close()
+    log("PASS: bar quick binding restores selection, undo, origin and combat draft")
+end

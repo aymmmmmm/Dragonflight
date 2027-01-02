@@ -36,8 +36,9 @@ local function sharedWindow()
         local c=fill.rgb
         assert(c[1]==32/255 and c[2]==29/255 and c[3]==30/255 and c[4]==.86)
     end
+    assert(not W.binding)
     for _,item in ipairs({{W.settingsTab,32,27,72,37},{S.recentButton,110,27,88,37},
-        {S.changedButton,204,27,134,37},{W.editor,350,34,96,22},{W.binding,451,34,94,22},
+        {S.changedButton,204,27,134,37},{W.editor,350,34,96,22},
         {W.back,451,34,94,22},{S.edit,552,34,350,22}}) do
         local b=item[1]
         assert(b:GetParent()==base.titleFrame and b.x==item[2] and -b.y==item[3])
@@ -134,7 +135,7 @@ local child=W.visible[8]
 base:SyncScrollRange(12)
 local offset=base.scrollFrame:GetVerticalScroll()
 click(child.open)
-assert(not W.searching and W.current.name=="动作条" and not W.binding:IsShown())
+assert(not W.searching and W.current.name=="动作条" and not W.binding and W.bindingActions:IsShown())
 click(W.back)
 assert(W.directory and W.directoryGroup=="动作条" and base.scrollFrame:GetVerticalScroll()==offset)
 click(W.visible[1].button)

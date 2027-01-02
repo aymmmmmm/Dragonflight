@@ -430,7 +430,7 @@ function I:Init()
             if m.paused then I:Say("编辑已暂停。输入 /dfedit，选择继续或放弃战斗前的调整。") end
             return
         end
-        if event=="PLAYER_REGEN_DISABLED" and I.mode==m and m.items then
+        if event=="PLAYER_REGEN_DISABLED" and (I.mode==m or I.bindingFromEditor) and m.items then
             -- Never let a failed draft snapshot keep keyboard/mouse capture.
             local ok,err=pcall(m.Pause,m)
             I:Close(nil,true)
@@ -515,7 +515,10 @@ local function openUIScale()
 end
 function I:Open(kind,button,choices)
     if DFUI.SkillAlerts and DFUI.SkillAlerts.moving and not self.mode then self:Say("请先保存或取消当前更改。") return end
-    if self.mode then self:Say("请先保存或取消当前更改。") return end
+    local e=self.editor
+    local fromEditor=kind=="binding" and self.mode==e and e.quickBind and e.quickBind:IsVisible()
+        and not e.slide and not e.drag and not e.rangePreview
+    if self.mode and not fromEditor then self:Say("请先保存或取消当前更改。") return end
     if self:Busy() then self:Say("请在非战斗状态下放下鼠标上的物品或技能后再试。") return end
     if kind=="book" then
         if not DFUI_SpellBookFrame then self:Say("请先启用法术书模块并重载界面。") return end
@@ -541,12 +544,12 @@ function I:Open(kind,button,choices)
     end
     if not m:Ready() then return end
     self:Init()
-    self.settingsOrigin=settingsOrigin()
+    if not fromEditor then self.settingsOrigin=settingsOrigin() end
     -- Hiding either settings frame can itself run addon callbacks. Include
     -- that step in the rollback boundary, before the editor captures input.
     local built=m.view
     local ok,why=pcall(function()
-        leaveSettings()
+        if not fromEditor then leaveSettings() end
         if DFUI.menuframe then DFUI.menuframe:Hide() end
         if SpellBookFrame and SpellBookFrame:IsVisible() then HideUIPanel(SpellBookFrame) end
         if ChatFrameEditBox and ChatFrameEditBox:IsVisible() then ChatFrameEditBox:ClearFocus() end
@@ -556,6 +559,14 @@ function I:Open(kind,button,choices)
             m.view:Hide()
             m.view:SetAllPoints(self.root)
             m:Build()
+        end
+        -- Like QuickKeybindFrame in 10.1, hide the editor without finishing
+        -- its layout transaction. Keep its selection, history and origin.
+        if fromEditor then
+            self:Blur()
+            DFUI.tools.CloseDropDown()
+            e.view:Hide()
+            self.bindingFromEditor=true
         end
         self.mode=m
         self.root:EnableMouse(false)
@@ -569,8 +580,8 @@ function I:Open(kind,button,choices)
         end
     end)
     if not ok then
-        if not self.mode and not built and m.view then m.view:Hide() m.view=nil end
-        if self.mode then self:Close() else self:ReturnSettings() end
+        if self.mode~=m and not built and m.view then m.view:Hide() m.view=nil end
+        if self.mode==m then self:Close() elseif not fromEditor then self:ReturnSettings() end
         error(why)
     end
 end
@@ -599,14 +610,28 @@ end
 function I:Close(saved,interrupted)
     local m=self.mode
     if not m then return end
+    local resume=self.bindingFromEditor
+    self.bindingFromEditor=nil
     self.mode=nil
     self.root:EnableKeyboard(false)
     self.root:EnableMouse(false)
-    self.root:Hide()
+    if not resume then self.root:Hide() end
     m.view:Hide()
     local ok,why=pcall(m.Finish,m,saved)
     self:Blur()
-    self:ReturnSettings(interrupted)
+    if resume then
+        self.mode=self.editor
+        if interrupted or not self.root:IsShown() then
+            -- A binding save never commits a layout, even during shutdown.
+            self:Close(nil,true)
+        else
+            self.editor.view:Show()
+            self.root:EnableMouse(true)
+            self.root:EnableKeyboard(true)
+        end
+    else
+        self:ReturnSettings(interrupted)
+    end
     if not ok then error(why,0) end
 end
 SLASH_DFUIEDIT1="/dfedit"
@@ -2107,6 +2132,7 @@ function E:BuildContext()
     self.option=self:CheckBox(p,"",16,0,184,function() E.option.fn() end)
     self.minor=I:Button(p,"",16,0,140,function() E.minor.fn() end)
     self.major=I:Button(p,"",170,0,148,function() E.major.fn() end)
+    self.quickBind=self:Action(p,"快捷绑定",16,0,304,function() I:Open("binding") end)
     self.accept=self:Action(p,"采用调整",170,0,148,function() E:EndTrial(true) end)
     self.decline=I:Button(p,"保持原样",16,0,140,function() E:EndTrial(false) end)
     self.resetOne=I:Button(p,"撤销变更",124,0,94,function() E:Restore(E.selected) end)
@@ -2333,6 +2359,7 @@ function E:PlaceGrip(a)
 end
 function E:Context()
     local p,a,t=self.quick,self.selected or self.panelSample,self.trial
+    self.quickBind:Hide()
     if self.inspector then
         self.inspector:Hide()
         if not self.slide and p:GetScale()~=1 then p:SetScale(1) p.owner=nil end
@@ -2491,6 +2518,12 @@ function E:Context()
             elseif isSide(a) and a.grid then
                 show(self.minor,16,function() E:TrySide() end,"适应侧栏空间") y=y+35
             end
+        end
+        -- Locking a bar only protects its layout. Only action bars have
+        -- a Bars scale prefix, unlike XP, reputation and cast bars.
+        if a.prefix then
+            show(self.quickBind,16)
+            y=y+32
         end
         local source,blocked=self:BarConflict()
         if source==a then

@@ -446,6 +446,27 @@ DFUI:NewMod("Bags", 1, function()
         -- Treat all bag buttons as one hover region. Defer the fade across gaps.
         local fadeTimer=CreateFrame("Frame")
         fadeTimer:Hide()
+        -- The binding overlay receives mouse events instead of the bag bar.
+        -- Pause only our own hover fade. Never expand collapsed or hidden slots.
+        local bindingPreview
+        function DFUI.SetBagBindingMode(active)
+            if active then
+                if not DFUI:GetTempDB("Bags","hoverShow") or not DFUI:GetTempDB("Bags","showBags") then return end
+                bindingPreview=true
+                fadeTimer:Hide()
+                local function reveal(button)
+                    if not button or not button:IsVisible() then return end
+                    if UIFrameFadeRemoveFrame then UIFrameFadeRemoveFrame(button) end
+                    button:SetAlpha(1)
+                end
+                reveal(MainMenuBarBackpackButton)
+                for i=0,3 do reveal(_G["CharacterBag"..i.."Slot"]) end
+                reveal(KeyRingButton)
+            elseif bindingPreview then
+                bindingPreview=nil
+                callbacks.hoverShow(DFUI:GetTempDB("Bags","hoverShow"))
+            end
+        end
         local fading={}
         local function bindFade(button,script,handler)
             local hooks=fading[button]
@@ -499,6 +520,7 @@ DFUI:NewMod("Bags", 1, function()
                 end
 
                 local function OnLeave()
+                    if bindingPreview then return end
                     fadeTimer.untilTime=GetTime()+.14
                     fadeTimer:Show()
                 end

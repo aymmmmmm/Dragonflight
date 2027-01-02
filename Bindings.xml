@@ -38,4 +38,16 @@
     <Binding name="DFUI_SKILL_TOGGLE">
         if DFUI and DFUI.SkillAlerts and DFUI.SkillAlerts.ToggleShortcut then DFUI.SkillAlerts:ToggleShortcut() end
     </Binding>
+    <Binding name="DFUI_MICRO_HELP" header="DFUI_MICRO">
+        if ToggleHelpFrame then ToggleHelpFrame() end
+    </Binding>
+    <Binding name="DFUI_MICRO_PVP">
+        if DFUIPvPMicroButton and DFUI.MicroButtonAvailable(6) then DFUIPvPMicroButton:Click() end
+    </Binding>
+    <Binding name="DFUI_MICRO_LFT">
+        if DFUILFTMicroButton and DFUI.MicroButtonAvailable(7) then DFUILFTMicroButton:Click() end
+    </Binding>
+    <Binding name="DFUI_MICRO_RADIO">
+        if DFUIEBCMicroButton and DFUI.MicroButtonAvailable(8) then DFUIEBCMicroButton:Click() end
+    </Binding>
 </Bindings>

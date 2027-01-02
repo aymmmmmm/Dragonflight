@@ -575,9 +575,7 @@ function W:StepGroup(delta)
 end
 function W:Header(obj)
     local section=obj.section
-    if self.binding then
-        if self.back:IsShown() then self.binding:Hide() else self.binding:Show() end
-    end
+    if self.v2 then self:SizeSearch() end
     self:HighlightObject(obj)
     local x=0
     if self.compact then
@@ -1742,6 +1740,7 @@ function W:Open(name,id,plan)
     if self.v2 and (full or name=="概览" or name=="我的收藏") then
         return self:ShowRows(name,id)
     end
+    if self.v2 and name=="动作条" then y=self:BindingActions(y) end
     -- Character-local manager, separate from the reloadable module switches.
     if self.v2 and (name=="动作条" or name=="战斗提示" or name=="模块开关" or name=="动作条与战斗") then
         local alerts=DFUI.SkillAlerts

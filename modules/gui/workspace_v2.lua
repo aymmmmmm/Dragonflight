@@ -37,6 +37,10 @@ local function pending()
     local c=DFUI_PlatesCharacter
     return c and (c.pendingStyle or c.pendingScene)
 end
+function W:SizeSearch()
+    at(S.edit,self.base.titleFrame,552,34,350,22)
+    S.edit.center:SetWidth(S.edit:GetWidth()-11)
+end
 function W:SizeWindow(x,y)
     local b=self.base
     local main,title=b.mainFrame,b.titleFrame
@@ -55,8 +59,7 @@ function W:SizeWindow(x,y)
     self.width,self.room,self.left=920,665,233
     at(self.body,main,233,12,665,600)
     at(self.rail,main,18,12,199,602)
-    at(S.edit,title,552,34,350,22)
-    S.edit.center:SetWidth(339)
+    self:SizeSearch()
 end
 
 -- Keep object IDs stable for saved history, direct jumps and editor return.
@@ -685,8 +688,6 @@ function W:InitV2(home)
     at(S.changedButton,title,204,27,134,37)
     self.editor=action(title,localized("编辑模式"),350,34,96,function() S:Jump({action="editor"}) end,true)
     at(self.back,title,451,34,94,22)
-    self.binding=action(title,localized("快捷绑定"),451,34,94,function() S:Jump({action="binding"}) end,true)
-    self:Font(self.binding.text,13,80)
 
     -- Keep dashboard shortcuts on the page title row, above the scroll area.
     local body=self.body
@@ -1483,6 +1484,22 @@ function W:Dashboard()
     return y
 end
 
+function W:BindingActions(y)
+    if not self.bindingActions then
+        local f=CreateFrame("Frame",nil,self.content)
+        self.bindingActions=f
+        for i,key in ipairs({"binding","native","editor"}) do
+            local cmd=key
+            local label=localized(({"动作条快捷绑定","系统按键设置","编辑模式"})[i])
+            local b=action(f,label,10+210*(i-1),2,202,function() S:Jump({action=cmd}) end)
+            b:SetHeight(32)
+            self:Font(b.text,13,188)
+            f[key]=b
+        end
+    end
+    return self:Place(self.bindingActions,y,40)
+end
+
 local function sharedSummary(draft)
     local cfg=draft and draft.config or P.active.config
     local native=cfg.blizzardText or (not cfg.useSharedTimers and
@@ -1641,7 +1658,7 @@ function W:Results(keep,offset,reveal)
         self.prevGroup,self.nextGroup,self.fps,self.groupPicker}) do f:Hide() end
     if self.sheet then self.sheet:Hide() end
     self.resultBack:Show()
-    self.binding:Show()
+    self:SizeSearch()
     self.side,self.unitSide,self.plateSide=false,false,false
     if self.unitGrid then self.unitGrid:Hide() end
     self.listWidth=645

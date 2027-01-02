@@ -29,6 +29,14 @@ local function inspect(a)
             assert(b.x>=16 and b.x+b.w<=321 and (i==1 or b.x>=p.tabs[i-1].x+p.tabs[i-1].w))
         end
         assert(p.tab==tab and p:IsVisible() and E.panelOwner==a,a.id)
+        local bind=E.quickBind
+        assert((not not bind:IsShown())==(tab=="基础" and a.prefix~=nil),a.id.." quick binding")
+        if bind:IsShown() then
+            assert(bind.x==16 and bind.x+bind.w<=320 and -bind.y+bind.h<=-p.back.y,a.id.." quick binding bounds")
+            for _,control in ipairs(p.controls) do
+                if control:IsShown() then assert(-bind.y+bind.h<=-control.y,a.id.." quick binding overlap") end
+            end
+        end
         assert((tab=="锚点")==p.anchors:IsShown(),a.id)
         if tab=="锚点" then
             assert(not a.chat and not a.meter and not a.panelOnly)

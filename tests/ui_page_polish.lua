@@ -282,7 +282,7 @@ end
 click(assert(collapse,"missing collapse action"))
 assert(W.basicPage)
 W:Open("概览")
-assert(W.binding:IsShown() and not W.back:IsShown())
+assert(not W.binding and not W.back:IsShown() and S.edit:GetWidth()==350)
 for i,id in ipairs(W.homePicks) do
     local row=W.rows[id]
     assert(row.homeCell and row.input:IsShown() and (row.x>0)==(math.mod(i,2)==0),id)

@@ -21,8 +21,42 @@ function I:Actions()
                 if g[1]~="PetActionButton" and g[1]~="ShapeshiftButton" then
                     id=ActionButton_GetPagedID and ActionButton_GetPagedID(b)
                 end
-                table.insert(list,{button=b,slot=id,index=i,prefix=g[1],command=command..i,label=g[2].." · 第 "..i.." 格"})
+                table.insert(list,{button=b,slot=id,index=i,prefix=g[1],command=command..i,
+                    label=string.format(DFUI.L("%s · 第 %d 格"),g[2],i)})
             end
+        end
+    end
+    return list
+end
+-- Keep non-action controls out of the spellbook's slot lookup. Use the
+-- client's binding registry so that missing extensions never get a glow.
+local controls={
+    {"MainMenuBarBackpackButton","TOGGLEBACKPACK","backpack"},
+    {"CharacterBag0Slot","TOGGLEBAG4","bag"},{"CharacterBag1Slot","TOGGLEBAG3","bag"},
+    {"CharacterBag2Slot","TOGGLEBAG2","bag"},{"CharacterBag3Slot","TOGGLEBAG1","bag"},
+    {"KeyRingButton","TOGGLEKEYRING","bag"},
+    {"CharacterMicroButton","TOGGLECHARACTER0"},{"SpellbookMicroButton","TOGGLESPELLBOOK"},
+    {"TalentMicroButton","TOGGLETALENTS"},{"QuestLogMicroButton","TOGGLEQUESTLOG"},
+    {"SocialsMicroButton","TOGGLESOCIAL"},{"WorldMapMicroButton","TOGGLEWORLDMAP"},
+    {"MainMenuMicroButton","TOGGLEGAMEMENU"},{"HelpMicroButton","DFUI_MICRO_HELP"},
+    {"DFUIPvPMicroButton","DFUI_MICRO_PVP",nil,6},{"DFUILFTMicroButton","DFUI_MICRO_LFT",nil,7},
+    {"DFUIEBCMicroButton","DFUI_MICRO_RADIO",nil,8},
+    {"ActionBarUpButton","NEXTACTIONPAGE"},{"ActionBarDownButton","PREVIOUSACTIONPAGE"},
+}
+local function bindingTargets()
+    local list=I:Actions()
+    if not GetNumBindings or not GetBinding then return list end
+    local available={}
+    for i=1,GetNumBindings() do
+        local cmd=GetBinding(i)
+        if cmd then available[cmd]=true end
+    end
+    for _,entry in ipairs(controls) do
+        local button,cmd=_G[entry[1]],entry[2]
+        if button and available[cmd] and (cmd~="DFUI_MICRO_HELP" or ToggleHelpFrame)
+            and (not entry[4] or (DFUI.MicroButtonAvailable and DFUI.MicroButtonAvailable(entry[4]))) then
+            local name=_G["BINDING_NAME_"..cmd] or cmd
+            table.insert(list,{button=button,command=cmd,label=name,name=name,control=true,art=entry[3]})
         end
     end
     return list
@@ -59,27 +93,14 @@ function B:Ready()
 end
 function B:Track(cmd)
     if not self.before[cmd] then
-        local ks=pair(cmd)
-        self.before[cmd]=ks
-        self.pending[cmd]={ks[1],ks[2]}
-        for j=1,2 do if ks[j]~="" then self.owner[ks[j]]=cmd end end
+        local keys=pair(cmd)
+        self.before[cmd],self.pending[cmd]=keys,keys
     end
     return self.pending[cmd]
 end
-function B:Owner(key)
-    if self.owner[key]~=nil then return self.owner[key] end
-    local cmd=GetBindingAction(key)
-    if cmd and cmd~="" then self:Track(cmd) return cmd end
-end
-function B:Assign(cmd,col,key)
-    local ks=self:Track(cmd)
-    if ks[col]~="" then self.owner[ks[col]]=false end
-    ks[col]=key
-    if key~="" then self.owner[key]=cmd end
-end
 -- A slot can be replaced or paged while the binding panel is still open.
 local function refreshAction(a)
-    if not a or not a.button then return end
+    if not a or not a.button or a.control then return end
     if a.slot and ActionButton_GetPagedID then a.slot=ActionButton_GetPagedID(a.button) end
     local name,icon=I:ActionName(a)
     name=name or DFUI.L("空按钮")
@@ -89,383 +110,640 @@ local function refreshAction(a)
 end
 function B:Describe(cmd)
     local a=self.byCommand[cmd]
+    if a and a.control then return a.label end
     if a then refreshAction(a) return a.label.."  "..a.name end
     return _G["BINDING_NAME_"..cmd] or cmd
 end
 local critical={MOVEFORWARD=true,MOVEBACKWARD=true,STRAFELEFT=true,STRAFERIGHT=true,
     TURNLEFT=true,TURNRIGHT=true,JUMP=true,TOGGLEGAMEMENU=true,OPENCHAT=true}
-function B:Capture(key)
-    if not self.current or self.conflict or I.editing or I:Busy() or (ChatFrameEditBox and ChatFrameEditBox:IsVisible()) then return end
-    if self.preview and self.preview~=self.current then return end
-    if self.current.button and not self.current.button:IsVisible() then
-        self.info:SetText(DFUI.L("按钮已隐藏，请重新选择。"))
-        return
-    end
-    if refreshAction(self.current) then self:Refresh() end
-    local cmd=self.current.command
-    local original=self.pending[cmd][self.col]
-    if original==key then return end
-    local old=key~="" and self:Owner(key)
-    if old then
-        local prev=self.pending[old]
-        local col=prev[1]==key and 1 or prev[2]==key and 2
-        if not col then I:Say(DFUI.L("无法核实原按键，请使用按键设置。")) return end
-        local from,to=self:Describe(old),self:Describe(cmd)
-        self.conflict={old=old,index=col,cmd=cmd,col=self.col,key=key,from=from,to=to}
-        self.warning:SetText(string.format(DFUI.L("要更改「%s」的用途吗？"),keyText(key)))
-        self.detail:SetText(DFUI.L("当前    ")..from.."\n\n"..DFUI.L("改为").."    "..to..
-            (original~="" and "\n\n"..string.format(DFUI.L("原快捷键「%s」也会被移除。"),keyText(original)) or ""))
-        self.caution:SetText(critical[old] and DFUI.L("这是常用操作，建议换一个键。") or DFUI.L("点击保存后生效。"))
-        DFUI.tools.CloseHelp(self.help)
-        self.modal:Show()
-        return
-    end
-    self:Assign(cmd,self.col,key)
-    self:Refresh()
+-- Keep keys in client order. Any surviving secondary key becomes primary.
+local function without(keys,col)
+    if col==1 then return {keys[2],""} end
+    return {keys[1],""}
 end
-function B:Confirm(yes)
-    local c=self.conflict
-    if not c then return end
-    self.conflict=nil self.modal:Hide()
-    if yes then
-        if c.from~=self:Describe(c.old) or c.to~=self:Describe(c.cmd) then
-            self:Refresh()
-            I:Say(DFUI.L("动作条上的技能已变化，请重新确认按键。"))
-            return
+local function usable(a)
+    if not a or not a.button:IsVisible() or a.button:GetAlpha()==0 then return false end
+    if a.button.GetEffectiveAlpha and a.button:GetEffectiveAlpha()==0 then return false end
+    if a.control and a.button.IsEnabled then
+        local enabled=a.button:IsEnabled()
+        if not enabled or enabled==0 then return false end
+    end
+    if (a.prefix=="ActionButton" or a.prefix=="BonusActionButton") and GetBonusBarOffset then
+        return (a.prefix=="BonusActionButton")==((GetBonusBarOffset() or 0)>0)
+    end
+    return true
+end
+local function blocked()
+    return I.editing or I:Busy() or (ChatFrameEditBox and ChatFrameEditBox:IsVisible())
+end
+local T=DFUI.Typography
+function B:Message(text,color,quiet)
+    local size=quiet and T.dense or T.body
+    size=T.Fit(text,396,T.face,size,"",T.secondary)
+    T.Apply(self.output,"body",nil,nil,size)
+    self.output:SetTextColor(unpack(color))
+    self.output:SetText(DFUI.TruncateToWidth(text,396,self.output))
+end
+local function targetName(a)
+    return a.name==DFUI.L("空按钮") and a.label or a.name
+end
+-- Update the guide on transitions only. Keep the last change visible while
+-- crossing empty space to the Okay button, without keeping a binding target.
+function B:Guide(step,text)
+    if self.prompt then return end
+    if step~=self.step then
+        self.step=step
+        for i,label in ipairs(self.steps) do
+            self.numbers[i]:SetTextColor(unpack(i==step and T.gold or T.hint))
+            label:SetTextColor(unpack(i==step and T.selected or T.white))
         end
-        self:Assign(c.old,c.index,"")
-        self:Assign(c.cmd,c.col,c.key)
-        self:Refresh()
+    end
+    if text then
+        self:Message(text,step==3 and T.green or T.pale)
+    else
+        self:Message(DFUI.L("拖动标题栏可移动窗口。"),T.hint,true)
     end
 end
--- Rebuild only changed commands, clearing their old keys first to allow swaps.
--- Vanilla stores a single remaining binding in the first slot.
-local function apply(commands,source,dest)
+function B:GuideState()
+    local a=self.current
+    if a then
+        local key=keyText(self.pending[a.command][1])
+        self:Guide(2,targetName(a).."   ·   "..DFUI.L("当前按键").."  "..key)
+    elseif self.choices then
+        self:Guide(1,DFUI.L("请选择技能所在的按钮"))
+    elseif self.lastChange then
+        self:Guide(3,self.lastChange)
+    else
+        self:Guide(1)
+    end
+end
+local function currentScope()
+    if B.scope==GetCurrentBindingSet() then return true end
+    I:Say(DFUI.L("按键方案已切换，请取消后重新打开。"))
+end
+local function matches(cmd,keys)
+    if not same(pair(cmd),keys) then return false end
+    for j=1,2 do
+        if keys[j]~="" and GetBindingAction(keys[j])~=cmd then return false end
+    end
+    return true
+end
+local function changes()
+    local changed={}
+    for cmd,keys in pairs(B.pending) do
+        if not same(B.before[cmd],keys) then table.insert(changed,cmd) end
+    end
+    return changed
+end
+-- Rebuild only the affected commands. Test ownership before clearing anything:
+-- a different addon may have rebound a key while our prompt was open.
+local function apply(commands,dest)
+    local affected={}
+    for _,cmd in ipairs(commands) do affected[cmd]=true end
     for _,cmd in ipairs(commands) do
         for j=1,2 do
-            local key=source[cmd][j]
+            local key=dest[cmd][j]
+            local owner=key~="" and GetBindingAction(key)
+            if owner and owner~="" and not affected[owner] then error("key in use") end
+        end
+    end
+    for _,cmd in ipairs(commands) do
+        local keys=pair(cmd)
+        for j=1,2 do
+            local key=keys[j]
             if key~="" and GetBindingAction(key)==cmd then SetBinding(key) end
         end
     end
     for _,cmd in ipairs(commands) do
         local keys=dest[cmd]
         for j=1,2 do if keys[j]~="" then SetBinding(keys[j],cmd) end end
-        local expected=keys[1]=="" and {keys[2],""} or keys
-        if not same(pair(cmd),expected) then error("binding mismatch: "..cmd) end
+        if not matches(cmd,keys) then error("binding mismatch: "..cmd) end
     end
 end
-function B:Commit()
-    if self.conflict or not self.current or I:Busy() then return end
-    if self.scope~=GetCurrentBindingSet() then I:Say(DFUI.L("按键方案已切换，请取消后重新打开。")) return end
-    local changed={}
-    for cmd,ks in pairs(self.pending) do
-        if not same(self.before[cmd],ks) then
-            if not same(pair(cmd),self.before[cmd]) then I:Say(DFUI.L("按键已被其他设置修改，请取消后重试。")) return end
-            for j=1,2 do
-                local owner=ks[j]~="" and GetBindingAction(ks[j])
-                if owner and owner~="" and (not self.before[owner] or same(self.before[owner],self.pending[owner])) then
-                    I:Say(DFUI.L("按键已被其他操作占用，请取消后重试。")) return
-                end
-            end
-            table.insert(changed,cmd)
-        end
-    end
-    if changed[1] then
-        local ok=pcall(function()
-            apply(changed,self.before,self.pending)
-            if SaveBindings(self.scope)==false then error("save failed") end
-        end)
-        if not ok then
-            if pcall(apply,changed,self.pending,self.before) then I:Say(DFUI.L("保存失败，已还原按键。"))
-            else I:Say(DFUI.L("无法完整还原，请在按键设置中检查。")) end
+local function validate(commands)
+    if not currentScope() then return end
+    for _,cmd in ipairs(commands) do
+        if not matches(cmd,B.pending[cmd]) then
+            I:Say(DFUI.L("按键已被其他设置修改，请取消后重试。"))
             return
         end
+    end
+    return true
+end
+local function cancelChanges()
+    -- A foreign edit to one command must not keep unrelated quick binds
+    -- active after Cancel. Exclude its dependent swaps as well.
+    local changed=changes()
+    if not changed[1] then return end
+    local safe={}
+    for _,cmd in ipairs(changed) do safe[cmd]=matches(cmd,B.pending[cmd]) end
+    local removed
+    repeat
+        removed=false
+        for _,cmd in ipairs(changed) do
+            if safe[cmd] then
+                for j=1,2 do
+                    local key=B.before[cmd][j]
+                    local owner=key~="" and GetBindingAction(key)
+                    if owner and owner~="" and not safe[owner] then
+                        safe[cmd]=false
+                        removed=true
+                        break
+                    end
+                end
+            end
+        end
+    until not removed
+    local restore={}
+    for _,cmd in ipairs(changed) do if safe[cmd] then table.insert(restore,cmd) end end
+    if not pcall(apply,restore,B.before) or table.getn(restore)~=table.getn(changed) then
+        I:Say(DFUI.L("无法完整还原，请在按键设置中检查。"))
+    end
+end
+local function refreshLabel(a)
+    if a and not a.control then DFUI.SetActionHotkeyText(a.button,GetBindingKey(a.command)) end
+end
+function B:Rebind(a,key,old,col)
+    local cmd=a.command
+    local commands={cmd}
+    if old and old~=cmd then table.insert(commands,old) end
+    if not validate(commands) then return end
+    if key~="" and (GetBindingAction(key) or "")~=(old or "") then
+        I:Say(DFUI.L("按键已被其他操作占用，请取消后重试。")) return
+    end
+    local keys=self.pending[cmd]
+    local previous=keyText(keys[1])
+    local nextKeys={}
+    if old and old~=cmd then nextKeys[old]=without(self.pending[old],col) end
+    if key=="" then nextKeys[cmd]=without(keys,1)
+    else nextKeys[cmd]={key,old==cmd and "" or keys[2]} end
+    -- Like KeybindListener, change the live map immediately. Save only on
+    -- Okay or a confirmed settings operation, never on an individual key.
+    local ok=pcall(apply,commands,nextKeys)
+    if ok then
+        for _,name in ipairs(commands) do self.pending[name]=nextKeys[name] end
+    elseif pcall(apply,commands,self.pending) then
+        I:Say(DFUI.L("保存失败，已还原按键。"))
+    else
+        I:Say(DFUI.L("无法完整还原，请在按键设置中检查。"))
+    end
+    for _,name in ipairs(commands) do refreshLabel(self.byCommand[name]) end
+    if not ok then return end
+    local status=targetName(a).."    "..previous.." → "..keyText(self.pending[cmd][1])
+    if old and old~=cmd then status=keyText(key).."   "..self:Describe(old).." → "..targetName(a) end
+    self.lastChange=nil
+    if changes()[1] then self.lastChange=DFUI.L("更改待保存").."   ·   "..status end
+    if self.lastChange then self:Guide(3,self.lastChange) else self:GuideState() end
+    if self.hover==a then self:Tooltip(a) end
+end
+function B:Capture(key)
+    local a=self.current
+    if not a or self.prompt or blocked() or not usable(a) or not currentScope() then return end
+    refreshAction(a)
+    local cmd=a.command
+    local primary=self.pending[cmd][1]
+    if primary==key then self:GuideState() return end
+    local old=key~="" and GetBindingAction(key)
+    if old=="" then old=nil end
+    local col
+    if old then
+        local prev=self:Track(old)
+        col=prev[1]==key and 1 or prev[2]==key and 2
+        if not col then I:Say(DFUI.L("无法核实原按键，请使用按键设置。")) return end
+    end
+    -- Also protect the menu key when its own micro button is the target.
+    if critical[old] or (critical[cmd] and primary~="") then
+        local from=old and self:Describe(old) or keyText(key)
+        local to=self:Describe(cmd)
+        local detail=from.." → "..to
+        if critical[cmd] and primary~="" then
+            detail=to.."   "..keyText(primary).." → "..keyText(key)
+            if old and old~=cmd then detail=detail.." ("..from..")" end
+        end
+        self:Ask(string.format(DFUI.L("要更改「%s」的用途吗？"),keyText(critical[old] and key or primary)),
+            detail,DFUI.L("这是常用操作，建议换一个键。"),function()
+                if not usable(a) or (old and from~=B:Describe(old)) or to~=B:Describe(cmd) then
+                    I:Say(DFUI.L("动作条上的技能已变化，请重新确认按键。"))
+                    return
+                end
+                B:Rebind(a,key,old,col)
+            end)
+        return
+    end
+    self:Rebind(a,key,old,col)
+end
+local function bindingCall(fn,which)
+    local ok,result=pcall(fn,which)
+    return ok and result~=false and result~=0
+end
+function B:Commit()
+    if self.prompt or blocked() then return end
+    local changed=changes()
+    if not validate(changed) then return end
+    if changed[1] and not bindingCall(SaveBindings,self.scope) then
+        I:Say(DFUI.L("按键保存失败，请重试或取消。"))
+        return
     end
     I:Close(true)
 end
 local function prefix()
     return (IsAltKeyDown() and "ALT-" or "")..(IsControlKeyDown() and "CTRL-" or "")..(IsShiftKeyDown() and "SHIFT-" or "")
 end
-local modifier={SHIFT=true,ALT=true,CTRL=true,LSHIFT=true,RSHIFT=true,LALT=true,RALT=true,LCTRL=true,RCTRL=true}
+local ignored={SHIFT=true,ALT=true,CTRL=true,LSHIFT=true,RSHIFT=true,LALT=true,RALT=true,LCTRL=true,RCTRL=true,
+    META=true,LMETA=true,RMETA=true,UNKNOWN=true,BUTTON1=true,BUTTON2=true,LeftButton=true,RightButton=true}
+local mouse={MiddleButton="BUTTON3"}
+for i=3,31 do mouse["Button"..i]="BUTTON"..i end
 function B:Key(key)
+    if self.prompt then
+        if key=="ESCAPE" then self:Confirm(false) end
+        return
+    end
+    if not key or ignored[key] or blocked() then return end
+    -- Do not depend on a previous OnEnter. The frame may have appeared
+    -- beneath a stationary cursor, or the mouse may have just crossed slots.
+    self:SyncHover(true)
+    local chord=prefix()..(mouse[key] or key)
+    local owner=GetBindingAction(chord)
     if key=="ESCAPE" then
-        if self.conflict then self:Confirm(false)
-        elseif DFUI.tools.CloseHelp(self.help) then return
-        elseif self.hover and self.hover==self.current then
-            self.col=1
-            self:Capture("")
-            self:Refresh()
-        else I:Close() end
-    elseif key and not modifier[key] and key~="UNKNOWN" and key~="ENTER" and not self.conflict then
-        if not self.hoverOnly or self.hover==self.current then self:Capture(prefix()..key) end
-    end
-end
-function B:Build()
-    local v=self.view
-    local p=I:Panel(v,DFUI.L("快捷绑定"),412,258,"TOP",-166,-55)
-    self.title=I:Text(p,"",66,41,330,"groupTitle")
-    self.label=I:Text(p,"",66,65,331,"note")
-    self.icon=p:CreateTexture(nil,"ARTWORK")
-    self.icon:SetPoint("TOPLEFT",p,"TOPLEFT",16,-38)
-    self.icon:SetWidth(42) self.icon:SetHeight(42)
-    self.columns={}
-    for j=1,2 do
-        local b=I:Button(p,"",16+(j-1)*193,94,186,function()
-            I:Blur() B.hoverOnly=nil B.col=this.column B:Refresh()
-        end)
-        b.column=j self.columns[j]=b
-        DFUI.tools.ButtonRole(b,"value")
-        DFUI.env.HookScript(b,"OnEnter",function()
-            DFUI.tools.ShowPanelTip(b,"ANCHOR_RIGHT",b.column==1 and DFUI.L("第一键") or DFUI.L("第二键"),
-                DFUI.L("选中此列后按键。只保留一个按键时，保存后移到第一键。"))
-        end)
-        DFUI.env.HookScript(b,"OnLeave",DFUI.tools.LeavePanelTip)
-        DFUI.env.HookScript(b,"OnHide",DFUI.tools.LeavePanelTip)
-    end
-    self.info=I:Text(p,"",17,130,348,"body")
-    self.help=DFUI.tools.HelpButton(p)
-    self.help:SetPoint("TOPRIGHT",p,"TOPRIGHT",-14,-126)
-    self.scopeText=I:Text(p,"",17,182,380,"note")
-    self.clear=I:Button(p,DFUI.L("清除按键"),15,212,96,function() I:Blur() B:Capture("") end)
-    self.full=I:Button(p,DFUI.L("按键设置"),116,212,92,function()
-        if B.changes>0 then B.info:SetText(DFUI.L("切换方案或恢复默认前，请先保存或取消改动。")) return end
-        if I:Busy() then return end
-        KeyBindingFrame_LoadUI()
-        if KeyBindingFrame then I:Close() ShowUIPanel(KeyBindingFrame) end
-    end)
-    I:Button(p,DFUI.L("取消"),214,212,85,function() I:Close() end)
-    self.save=I:Button(p,DFUI.L("保存"),306,212,90,function() B:Commit() end,true)
-    local s=I:Panel(v,DFUI.L("查找按键"),316,300,"TOP",207,-55)
-    I:Text(s,DFUI.L("技能或按键"),15,44,84,"body")
-    self.search=I:Input(s,105,38,189)
-    self.search:SetScript("OnTextChanged",function() B.offset=0 B:Filter() end)
-    self.rows={}
-    for i=1,7 do
-        local r=I:Button(s,"",12,69+(i-1)*27,292,function()
-            I:Blur() B.hoverOnly=nil B:Choose(this.action)
-        end)
-        r:SetScript("OnEnter",function() B:Preview(r.action) end)
-        local function leave() if B.preview==r.action then B:Preview(nil) end end
-        r:SetScript("OnLeave",leave)
-        r:SetScript("OnHide",leave)
-        DFUI.tools.ButtonRole(r,"rowMain")
-        self.rows[i]=r
-    end
-    local function page(n)
-        if B.offset+n>=0 and B.offset+n<B.total then B.offset=B.offset+n B:Filter() end
-    end
-    s:EnableMouseWheel(true)
-    s:SetScript("OnMouseWheel",function() page(arg1>0 and -7 or 7) end)
-    I:Button(s,DFUI.L("上一页"),13,262,72,function() page(-7) end)
-    I:Button(s,DFUI.L("下一页"),229,262,72,function() page(7) end)
-    self.count=I:Text(s,"",85,268,144,"note",nil,"CENTER")
-    self.modal=I:Box(v)
-    self.modal:SetAllPoints(v) self.modal:SetFrameLevel(220)
-    self.modal:SetBackdropColor(0,0,0,.62)
-    self.modal:Hide()
-    local confirm=I:Panel(self.modal,DFUI.L("按键已被占用"),458,244,"CENTER",0,0)
-    confirm:SetFrameLevel(230)
-    self.warning=I:Text(confirm,"",20,43,418,"groupTitle")
-    self.detail=I:Text(confirm,"",20,79,417,"body")
-    self.caution=I:Text(confirm,"",20,174,420,"note")
-    I:Button(confirm,DFUI.L("保留原绑定"),188,201,128,function() B:Confirm(false) end)
-    I:Button(confirm,DFUI.L("改用此键"),321,201,116,function() B:Confirm(true) end,true)
-    self.boxes={}
-    self.marker=DFUI.tools.StyleText(v:CreateFontString(nil,"OVERLAY"),"alert")
-end
--- Hovering a search result locates the button without silently retargeting keystrokes.
-function B:Preview(a)
-    local previous=self.preview
-    self.preview=a
-    if previous and previous.box and previous~=self.current then
-        I:Tint(previous.box,previous.choice and I.gold or I.blue,previous.choice and .27 or .07)
-    end
-    if a and a.box and a~=self.current then I:Tint(a.box,I.blue,.35) end
-    if self.current then
-        if a and a~=self.current then self.info:SetText(DFUI.L("点击搜索结果后再按键。"))
-        else self.info:SetText(self.hint or "") end
-    end
-end
-function B:Choose(a)
-    if self.conflict or not a then return end
-    if not self.current then
-        for _,item in ipairs(self.actions) do
-            item.choice=nil
-            if item.box then I:Tint(item.box,I.blue,.07) end
-        end
-    elseif self.current.box then I:Tint(self.current.box,I.blue,.07) end
-    if refreshAction(a) then self:Filter() end
-    if self.current~=a then DFUI.tools.CloseHelp(self.help) end
-    self.current=a
-    self:Preview(nil)
-    self.marker:Hide()
-    self.title:SetText(a.name)
-    self.label:SetText(a.label or DFUI.L("系统按键"))
-    if a.icon then
-        self.icon:SetTexture(a.icon)
-        DFUI.ItemArt.Icon(self.icon)
-        self.icon:Show()
+        if self.hover then self:Capture("") else I:Close() end
+    elseif not self.current and owner=="TOGGLEGAMEMENU" then
+        I:Close()
+    elseif owner=="SCREENSHOT" then
+        if RunBinding then RunBinding("SCREENSHOT") elseif TakeScreenshot then TakeScreenshot() end
+    elseif self.current then
+        self:Capture(chord)
     else
-        self.icon:Hide()
+        self:Guide(1,DFUI.L("请先指向一个可绑定的按钮，等它亮起。"))
     end
-    if a.box then
-        I:Tint(a.box,I.gold,.28)
-        self.marker:ClearAllPoints()
-        self.marker:SetPoint("BOTTOM",a.box,"TOP",0,3)
-        self.marker:SetText(a.label)
-        self.marker:Show()
-    end
-    for j,b in ipairs(self.columns) do
-        b:Enable()
-        local active=j==self.col
-        I:Tint(b,active and I.gold or I.blue,active and .22 or .10)
-        local text=(j==1 and DFUI.L("第一键  ") or DFUI.L("第二键  "))..keyText(self.pending[a.command][j])
-        b.text:SetText((active and "|cffffd13d" or "|cffffffff")..DFUI.TruncateToWidth(text,170,b.text).."|r")
-    end
-    local keys=self.pending[a.command]
-    if keys[self.col]=="" then self.clear:Disable() else self.clear:Enable() end
-    if keys[1]=="" and keys[2]~="" then self.hint=DFUI.L("只保留一个按键时，保存后会移到第一键。")
-    elseif string.find(a.command,"^ACTIONBUTTON") then self.hint=DFUI.L("分页与姿态共用此键")
-    elseif not a.button then self.hint=DFUI.L("正在修改系统按键。")
-    else self.hint="" end
-    if a.button or string.find(a.command,"^ACTIONBUTTON") then
-        self.help:SetHelp(DFUI.L("按键范围"),string.find(a.command,"^ACTIONBUTTON") and
-            DFUI.L("主动作条的其他分页和姿态也会使用这个按键。更换技能后，按键仍留在这一格。") or DFUI.L("更换技能后，按键仍留在这一格。"))
-    else self.help:SetHelp() end
-    self.info:SetText(self.hover and DFUI.L("悬停按 Esc 清除第一键，移开后按 Esc 取消。") or self.hint)
-    self:Status()
 end
-function B:Filter()
-    if not self.actions then return end
-    local q=string.lower(self.search:GetText() or "")
-    local n=0
-    for _,b in ipairs(self.rows) do b:Hide() end
-    for _,a in ipairs(self.actions) do
-        local ks=self.pending[a.command]
-        local key=ks[1]~="" and keyText(ks[1]) or ""
-        if ks[2]~="" then key=key..(key~="" and " / " or "")..keyText(ks[2]) end
-        if string.find(string.lower(a.name.." "..(a.label or "").." "..key.." "..ks[1].." "..ks[2]),q,1,true) then
-            n=n+1
-            local r=self.rows[n-self.offset]
-            if r then
-                r.action=a
-                local desc=a.name..(a.label and " · "..a.label or "")
-                local suffix="   "..(key~="" and key or DFUI.L("未设置"))
-                local room=math.max(72,272-DFUI.MeasureWidth(suffix,r.text))
-                r.text:SetText(DFUI.TruncateToWidth(desc,room,r.text)..DFUI.TruncateToWidth(suffix,272-room,r.text))
-                r:Show()
+
+local tex=DFUI:GetInfoOrCons("tex")
+local function line(p,y,h,w,x)
+    local label=p:CreateFontString(nil,"ARTWORK")
+    DFUI.Typography.Apply(label,"body")
+    label:SetTextColor(1,1,1)
+    label:SetWidth(w or 400) label:SetHeight(h)
+    label:SetPoint("CENTER",p,"TOP",x or 0,-y)
+    label:SetJustifyH("CENTER") label:SetJustifyV("MIDDLE")
+    return label
+end
+local function action(p,x,w,text,fn)
+    local b=DFUI.CreateActionButton(p,w,text,fn,22,nil,tex.."panels\\df\\action_buttons_original.tga")
+    b:SetPoint("CENTER",p,"CENTER",x,-95)
+    return b
+end
+local function instructions()
+    B.instruction:Hide() B.cancelHint:Hide()
+    B.guide:Show()
+    B.character:Show() B.defaults:Show()
+    B:GuideState()
+end
+-- Keep confirmations in this dialog. No second window can capture keys
+-- while the player is deciding whether to replace an important binding.
+function B:Ask(title,detail,note,accept)
+    self:Select(nil)
+    self.prompt=accept
+    self.guide:Hide()
+    self.instruction:Show() self.cancelHint:Show()
+    self.instruction:SetText(title)
+    self.cancelHint:SetText(detail)
+    self:Message(note,T.gold)
+    self.character:Hide() self.defaults:Hide()
+end
+function B:Confirm(yes)
+    local accept=self.prompt
+    if not accept then return end
+    self.prompt=nil
+    instructions()
+    if yes and not blocked() then accept() end
+end
+-- Reset and scope switches are immediate in 10.1. Establish a new Cancel
+-- baseline after each operation, including any successful account save.
+local function trackSet()
+    B.scope=GetCurrentBindingSet()
+    B.character:SetChecked(B.scope==2)
+    B.before,B.pending,B.lastChange={},{},nil
+    for _,a in ipairs(B.actions) do
+        B:Track(a.command)
+        refreshLabel(a)
+    end
+    B:GuideState()
+end
+local function loadAndSave(source,target)
+    if not validate(changes()) then return end
+    local previous=B.scope
+    -- Never save a character map into the account slot. Switching the other
+    -- way first saves the account map so a new character set can inherit it.
+    if source==2 and not bindingCall(SaveBindings,1) then
+        I:Say(DFUI.L("按键保存失败，请重试或取消。"))
+        return
+    end
+    local loaded=bindingCall(LoadBindings,source)
+    if loaded and bindingCall(SaveBindings,target) and GetCurrentBindingSet()==target then
+        trackSet()
+        return
+    end
+    if bindingCall(LoadBindings,previous) and GetCurrentBindingSet()==previous then
+        trackSet()
+        I:Say(DFUI.L("保存失败，已还原按键。"))
+    else
+        I:Say(DFUI.L("无法完整还原，请在按键设置中检查。"))
+        I:Close(true)
+    end
+end
+function B:ChangeScope()
+    local target=self.character:GetChecked() and 2 or 1
+    self.character:SetChecked(self.scope==2)
+    if self.prompt or blocked() or not LoadBindings or target==self.scope or not currentScope() then return end
+    if GameTooltip:IsOwned(self.character) then GameTooltip:Hide() end
+    if target==1 then
+        self:Ask(DFUI.L("改用账号通用快捷键？"),DFUI.L("这会移除当前角色的专用快捷键。"),"",function() loadAndSave(1,1) end)
+    elseif changes()[1] then
+        self:Ask(DFUI.L("启用角色专用快捷键？"),DFUI.L("将先保存当前账号按键，再切换到角色专用按键。"),"",function() loadAndSave(2,2) end)
+    else
+        loadAndSave(2,2)
+    end
+end
+function B:ResetDefaults()
+    if self.prompt or blocked() or not LoadBindings then return end
+    self:Ask(DFUI.L("恢复所有默认按键？"),DFUI.L("确定后立即保存默认按键，取消快捷绑定也无法撤销。"),"",function()
+        loadAndSave(0,B.scope)
+    end)
+end
+
+function B:Build()
+    -- QuickKeybindFrameTemplate, DialogBorderTemplate and DialogHeaderTemplate
+    -- from 10.1. Anchor relative to the screen, independent of the settings scale.
+    local v=self.view
+    local p=CreateFrame("Frame",nil,v)
+    self.panel=p
+    p:SetWidth(450) p:SetHeight(250)
+    p:SetFrameStrata("DIALOG") p:SetFrameLevel(150)
+    p:EnableMouse(true) p:SetMovable(true) p:SetClampedToScreen(true)
+    p:RegisterForDrag("LeftButton")
+    p:SetScript("OnDragStart",function() p:StartMoving() end)
+    p:SetScript("OnDragStop",function() p:StopMovingOrSizing() end)
+    -- Two passes of the original 60% tile keep bright scenery behind the text subdued.
+    local bg={bgFile=tex.."diamondmetal\\dialog-background.tga",tile=true,tileSize=64,
+        insets={left=7,right=7,top=7,bottom=7}}
+    p:SetBackdrop(bg)
+    local border=DFUI.ApplyDiamondMetalBorder(p,{cornerSize=64,overhang=0,levelOffset=0})
+    border:SetBackdrop(bg)
+    local h=DFUI.CreateDiamondMetalHeader(p,{height=39,capWidth=32,text=DFUI.L("快捷绑定模式")})
+    h:ClearAllPoints() h:SetPoint("TOP",p,"TOP",0,11)
+    h.text:ClearAllPoints() h.text:SetPoint("TOP",h,"TOP",0,-13)
+    DFUI.Typography.Apply(h.text,"body")
+    h.text:SetTextColor(1,.82,0)
+    h:SetWidth(h.text:GetStringWidth()+64)
+    -- A separate right-aligned number column keeps proportional digits from
+    -- shifting the start of each line. Center the whole block in each locale.
+    local guide=CreateFrame("Frame",nil,p)
+    guide:SetAllPoints(p)
+    self.guide,self.steps,self.numbers=guide,{},{}
+    local labels={DFUI.L("指向技能、背包、微型菜单或翻页按钮。"),
+        DFUI.L("保持指向，按下快捷键（如 Shift+F）。"),
+        DFUI.L("可连续改键，最后点「确定」保存。")}
+    local numberWidth,gap=16,8
+    local room=400-numberWidth-gap
+    local width,size=0,T.body
+    for _,text in ipairs(labels) do
+        size=T.Fit(text,room-4,T.face,size,"",T.secondary)
+    end
+    for i,text in ipairs(labels) do
+        width=math.max(width,DFUI.MeasureWidth(text,T.face,size,""))
+    end
+    width=math.min(room,2*math.ceil(width/2)+4)
+    for i,text in ipairs(labels) do
+        local y=22+22*i
+        local number=line(guide,y,20,numberWidth,-(width+gap)/2)
+        T.Apply(number,"body",nil,nil,size)
+        number:SetJustifyH("RIGHT")
+        number:SetText(i..".")
+        self.numbers[i]=number
+        local label=line(guide,y,20,width,(numberWidth+gap)/2)
+        T.Apply(label,"body",nil,nil,size)
+        label:SetJustifyH("LEFT")
+        label:SetText(text)
+        self.steps[i]=label
+    end
+    self.escape=line(guide,118,32)
+    T.Apply(self.escape,"note")
+    self.escape:SetTextColor(unpack(T.soft))
+    self.escape:SetText(DFUI.L("指向图标按 Esc 清除主键，移开后按 Esc 取消更改。"))
+    self.instruction=line(p,66,34)
+    T.Apply(self.instruction,"groupTitle")
+    self.cancelHint=line(p,109,48)
+    self.output=line(p,148,24)
+    local c=CreateFrame("CheckButton",nil,p)
+    local check=tex.."panels\\df\\professions\\recipe\\checkbox-"
+    c:SetNormalTexture(check.."up.tga")
+    c:SetPushedTexture(check.."down.tga")
+    c:SetHighlightTexture(check.."highlight.tga","ADD")
+    c:SetCheckedTexture(check.."check.tga")
+    c:SetDisabledCheckedTexture(check.."check-disabled.tga")
+    self.character=c
+    c:SetWidth(32) c:SetHeight(32)
+    c.label=c:CreateFontString(nil,"ARTWORK")
+    c.label:SetPoint("LEFT",c,"RIGHT",-2,0)
+    DFUI.Typography.Apply(c.label,"note")
+    c.label:SetText(DFUI.L("角色专用快捷键"))
+    c.label:SetTextColor(1,1,1)
+    -- Center the visible checkbox and caption together, including their
+    -- two-unit overlap. The caption is part of the click target.
+    local extension=math.max(0,math.ceil(c.label:GetStringWidth())-2)
+    c:SetPoint("CENTER",p,"CENTER",-math.floor(extension/2+.5),-62)
+    c:SetHitRectInsets(0,-extension,0,0)
+    c:SetScript("OnClick",function() B:ChangeScope() end)
+    if not LoadBindings then c:Disable() end
+    c:SetScript("OnEnter",function()
+        GameTooltip:SetOwner(c,"ANCHOR_RIGHT")
+        GameTooltip:AddLine(DFUI.L("角色专用快捷键"),1,.82,0)
+        GameTooltip:AddLine(DFUI.L("勾选后只修改本角色的按键。取消勾选则使用账号共用按键。"),1,1,1,1)
+        GameTooltip:Show()
+    end)
+    c:SetScript("OnLeave",function() if GameTooltip:IsOwned(c) then GameTooltip:Hide() end end)
+    self.save=action(p,-137,96,OKAY or DFUI.L("确认"),function()
+        if B.prompt then B:Confirm(true) else B:Commit() end
+    end)
+    self.defaults=action(p,0,128,RESET_TO_DEFAULT or DFUI.L("恢复默认"),function() B:ResetDefaults() end)
+    self.defaults:SetEnabledDF(type(LoadBindings)=="function")
+    self.cancel=action(p,137,96,CANCEL or DFUI.L("取消"),function()
+        if B.prompt then B:Confirm(false) else I:Close() end
+    end)
+    self.boxes={}
+    v:SetScript("OnUpdate",function()
+        if B.actions and not B.prompt then B:SyncHover() end
+    end)
+end
+
+function B:Tooltip(a)
+    local side=a.prefix=="MultiBarRightButton" or a.prefix=="MultiBarLeftButton"
+    if a.control then
+        local x=a.button:GetCenter()
+        if x then side=x>DFUI:GetScreenSizeFor(a.button)/2 end
+    end
+    GameTooltip:SetOwner(a.box,side and "ANCHOR_LEFT" or "ANCHOR_RIGHT")
+    if not a.control then GameTooltip:AddLine(a.name,1,.82,0) end
+    GameTooltip:AddLine(_G["BINDING_NAME_"..a.command] or a.label,1,1,1)
+    local key=self.pending[a.command][1]
+    if key~="" then
+        GameTooltip:AddLine(keyText(key),1,.82,0)
+        GameTooltip:AddLine(DFUI.L("按 Esc 清除主按键。"),1,1,1)
+    else
+        GameTooltip:AddLine(DFUI.L("未设置"),1,.25,.25)
+        GameTooltip:AddLine(DFUI.L("按下要绑定的键。"),1,1,1)
+    end
+    GameTooltip:Show()
+end
+local function highlight(a,on)
+    a.box.glow:SetAlpha(on and 1 or .5)
+end
+function B:Select(a)
+    if a==self.hover then return end
+    if self.hover then
+        highlight(self.hover,false)
+        GameTooltip:Hide()
+    end
+    self.hover,self.current=a,a
+    if a then
+        if self.choices then
+            for _,other in ipairs(self.choices) do highlight(other,false) end
+            self.choices=nil
+        end
+        refreshAction(a)
+        highlight(a,true)
+        self:Tooltip(a)
+    end
+    self:GuideState()
+end
+function B:SyncHover(pressed)
+    if not self.actions or self.prompt then return end
+    local focus=GetMouseFocus()
+    local a=self.hit[focus]
+    if not a and focus and focus.GetParent then a=self.hit[focus:GetParent()] end
+    -- Some legacy clients report the full-screen interaction frame instead
+    -- of its child. Do not reach through unrelated UI (including our dialog).
+    if not a and (focus==I.root or focus==self.view or focus==UIParent) and MouseIsOver then
+        local x,y=GetCursorPosition()
+        if not pressed and x==self.lastX and y==self.lastY and not self.hover then return end
+        self.lastX,self.lastY=x,y
+        for _,item in ipairs(self.actions) do
+            if usable(item) and MouseIsOver(item.button) then
+                if a then a=nil break end
+                a=item
             end
         end
+    else
+        self.lastX,self.lastY=nil,nil
     end
-    self.total=n
-    self.count:SetText(n==0 and DFUI.L("没有匹配的按键") or (1+self.offset/7).." / "..math.ceil(n/7))
+    if a and not usable(a) then a=nil end
+    self:Select(a)
 end
-function B:Status()
-    local status=self.changes>0 and self.changes..DFUI.L(" 项更改待保存") or (self.current and (not self.hoverOnly or self.hover) and DFUI.L("等待按键") or DFUI.L("等待选择"))
-    self.scopeText:SetText((self.scope==2 and DFUI.L("当前角色") or DFUI.L("账号通用")).."  ·  "..status)
-end
-function B:Refresh()
-    local n=0
-    for cmd,ks in pairs(self.pending) do if not same(ks,self.before[cmd]) then n=n+1 end end
-    self.save:SetEnabledDF(n>0)
-    self.changes=n
-    self.offset=0 self:Filter()
-    if self.current then self:Choose(self.current) else self:Status() end
-end
-local mouse={MiddleButton="BUTTON3",Button4="BUTTON4",Button5="BUTTON5"}
+
+-- UI-HUD-ActionBar-IconFrame-Mouseover, atlas member 15812 (2x).
+local glowPath=tex.."motion\\15812-0-0.tga"
+-- MainMenuBarBagButtons.xml overrides the base template for these two
+-- circular frames. FileDataID 4700728, atlas 2123, members 17067/17068.
+local bagGlow={
+    bag={193.5/256,248.5/256,1.5/128,56.5/128},
+    backpack={1.5/256,96.5/256,1.5/128,96.5/128},
+}
 function B:Overlay(a)
     local b=self.boxes[a.button]
     if not b then
-        b=I:Box(self.view)
+        b=CreateFrame("Frame",nil,self.view)
         self.boxes[a.button]=b
+        b:SetFrameStrata("DIALOG") b:SetFrameLevel(80)
         b:SetAllPoints(a.button)
-        b:EnableMouseWheel(true)
-        local function point()
-            if I.editing or B.conflict or not B.actions then return end
-            B.hover,B.hoverOnly=b.action,true
-            B:Choose(b.action)
+        b:EnableMouse(true) b:EnableMouseWheel(true)
+        local glow=b:CreateTexture(nil,"OVERLAY")
+        if bagGlow[a.art] then
+            glow:SetTexture(tex.."motion\\quickkeybindui2x.blp")
+            glow:SetTexCoord(unpack(bagGlow[a.art]))
+        else
+            glow:SetTexture(glowPath)
+            glow:SetTexCoord(.5/128,91.5/128,.5/128,89.5/128)
         end
-        b:SetScript("OnEnter",point)
+        glow:SetAllPoints(b) glow:SetBlendMode("ADD")
+        b.glow=glow
+        b:SetScript("OnEnter",function()
+            if B.actions and not B.prompt and usable(b.action) then B:Select(b.action) end
+        end)
         b:SetScript("OnLeave",function()
-            if B.hover~=b.action then return end
-            B.hover=nil
-            B.info:SetText(DFUI.L("指向按钮后按键，或点选按键列。Esc 取消。"))
-            B:Status()
+            if B.hover==b.action then B:Select(nil) end
         end)
         b:SetScript("OnMouseDown",function()
-            I:Blur() point()
             if mouse[arg1] then B:Key(mouse[arg1]) end
         end)
         b:SetScript("OnMouseWheel",function()
-            point() B:Key(arg1>0 and "MOUSEWHEELUP" or "MOUSEWHEELDOWN")
+            B:Key(arg1>0 and "MOUSEWHEELUP" or "MOUSEWHEELDOWN")
         end)
     end
     a.box=b b.action=a
-    I:Tint(b,I.blue,.07) b:Show()
+    self.hit[b],self.hit[a.button]=a,a
+    -- QuickKeybindButtonTemplate starts at .4, then uses .5 after OnLeave.
+    b.glow:SetAlpha(.4) b:Show()
 end
+
 function B:Start(button,choices)
-    self.actions,self.byCommand,self.before,self.pending,self.owner={},{},{},{},{}
-    self.hover,self.hoverOnly=nil,nil
-    self.changes=0
+    self.actions,self.hit,self.byCommand={},{},{}
+    self.before,self.pending={},{}
+    self.grids={}
     self.scope=GetCurrentBindingSet()
-    self.col,self.offset=1,0
-    self.search:SetText("")
+    self.character:SetChecked(self.scope==2)
+    self.panel:ClearAllPoints()
+    self.panel:SetPoint("CENTER",self.view,"CENTER",0,150)
     local target
-    for _,a in ipairs(I:Actions()) do
-        if a.button:IsVisible() and not self.byCommand[a.command] then
-            refreshAction(a)
+    if DFUI.SetBagBindingMode then DFUI.SetBagBindingMode(true) end
+    for _,a in ipairs(bindingTargets()) do
+        local b=a.button
+        -- Native showgrid is reference counted. Reveal empty slots as well,
+        -- without forcing a hidden bar, pet or stance to become visible.
+        if a.slot and b.showgrid and ActionButton_ShowGrid and ActionButton_HideGrid
+            and not b:IsShown() and b:GetParent():IsVisible() then
+            ActionButton_ShowGrid(b)
+            table.insert(self.grids,b)
+        end
+        if usable(a) and not self.byCommand[a.command] then
             self.byCommand[a.command]=a
             self:Track(a.command)
             self:Overlay(a)
             table.insert(self.actions,a)
-            if a.button==button then target=a end
+            if b==button then target=a end
         end
     end
     if not self.actions[1] or (button and not target) then
-        I:Close() I:Say(DFUI.L("请先显示对应的动作按钮，再设置快捷键。")) return
+        I:Close() I:Say(DFUI.L("请先显示可绑定的按钮，再设置快捷键。")) return
     end
-    if GetNumBindings and GetBinding then
-        for i=1,GetNumBindings() do
-            local cmd=GetBinding(i)
-            if cmd and cmd~="" and not self.byCommand[cmd] and not string.find(cmd,"^HEADER") then
-                local ks=self:Track(cmd)
-                if ks[1]~="" or ks[2]~="" or string.find(cmd,"^DFUI_") then
-                    table.insert(self.actions,{command=cmd,name=self:Describe(cmd)})
-                end
-            end
+    -- Spellbook shortcuts may nominate a single slot. Entering any HUD
+    -- button hands control back to hover until the dialog closes.
+    if target then
+        self.current=target
+        refreshAction(target)
+    elseif choices then
+        self.choices={}
+        for _,item in ipairs(choices) do
+            local a=self.hit[item.button]
+            if a then table.insert(self.choices,a) highlight(a,true) end
         end
     end
-    self.current=not choices and target or nil
-    if choices and choices[1] and self.byCommand[choices[1].command] then
-        self.search:SetText(self.byCommand[choices[1].command].name)
-    end
-    self:Refresh()
-    if not self.current then
-        self.help:SetHelp()
-        self.title:SetText(choices and DFUI.L("请选择技能所在的按钮") or DFUI.L("指向动作按钮后按键"))
-        self.label:SetText(DFUI.L("也可以在右侧搜索并点击结果。"))
-        self.info:SetText(DFUI.L("按 Esc 取消，保存后生效。"))
-        self.clear:Disable()
-        self.marker:Hide()
-        self.icon:Hide()
-        for _,a in ipairs(self.actions) do if a.box then I:Tint(a.box,I.blue,.07) end end
-        for _,a in ipairs(choices or {}) do
-            local item=self.byCommand[a.command]
-            if item then item.choice=true I:Tint(item.box,I.gold,.27) end
-        end
-        for j,b in ipairs(self.columns) do
-            b.text:SetText(j==1 and DFUI.L("第一键") or DFUI.L("第二键"))
-            b:Disable()
-            I:Tint(b,I.blue,.04)
-        end
-    end
+    instructions()
 end
-function B:Finish()
-    self.hover,self.hoverOnly=nil,nil
-    self.modal:Hide()
-    for _,b in pairs(self.boxes) do b:Hide() end
-    self.actions,self.current,self.conflict,self.preview,self.hint=nil,nil,nil,nil,nil
-    self.pending,self.before,self.owner,self.byCommand=nil,nil,nil,nil
+function B:Finish(saved)
+    if self.hover or GameTooltip:IsOwned(self.character) then GameTooltip:Hide() end
+    for _,b in pairs(self.boxes) do b:Hide() b.action=nil end
+    for _,button in ipairs(self.grids or {}) do ActionButton_HideGrid(button) end
+    if DFUI.SetBagBindingMode then DFUI.SetBagBindingMode(false) end
+    if not saved and self.pending and GetCurrentBindingSet()==self.scope then
+        -- Preserve unrelated, unsaved bindings from other addons instead of
+        -- reloading the entire account file on Cancel or combat interruption.
+        cancelChanges()
+    end
+    for _,a in ipairs(self.actions or {}) do refreshLabel(a) end
+    self.actions,self.current,self.hover,self.choices,self.prompt=nil,nil,nil,nil,nil
+    self.pending,self.before,self.byCommand,self.hit,self.grids=nil,nil,nil,nil,nil
+    self.lastX,self.lastY=nil,nil
+    self.lastChange,self.step=nil,nil
 end
 end
 

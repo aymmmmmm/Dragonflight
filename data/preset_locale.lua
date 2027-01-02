@@ -8,6 +8,8 @@ local function add(...)
 end
 -- zhCN, enUS, zhTW, deDE, frFR, esES, ruRU, koKR
 
+add("动作条快捷绑定","Quick bind action buttons","快捷列快速綁定","Aktionsleisten schnell belegen","Raccourcis rapides des barres","Asignar botones de acción","Назначить клавиши панели","행동 단축바 빠른 지정")
+add("系统按键设置","System key bindings","系統按鍵設定","Systemtastenbelegung","Raccourcis système","Teclas del sistema","Системные клавиши","시스템 단축키")
 add("巨龙经典","Classic","巨龍經典","Klassisch","Classique","Clásico","Классика","클래식")
 add("巨龙远征","Expedition","巨龍遠征","Expedition","Expédition","Expedición","Экспедиция","원정")
 add("紧凑布局","Compact","精簡版面","Kompakt","Compacte","Compacto","Компактный","간소화")

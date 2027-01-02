@@ -7,12 +7,15 @@ const {execFileSync} = require("child_process");
 const addon = path.resolve(__dirname, "..");
 const root = path.resolve(addon, "../../..");
 const source = path.join(root, "_references/dragonflight_ui/_wtl_extract/interface/buttons");
-const out = path.join(addon, "media/tex/panels/df/action_buttons.tga");
+// --original preserves all four 10.1 states, including the native shadows.
+const original = process.argv.includes("--original");
+const out = path.join(addon, "media/tex/panels/df", original ? "action_buttons_original.tga" : "action_buttons.tga");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "dfui-buttons-"));
 const atlas = Buffer.alloc(18 + 128 * 128 * 4);
 const states = ["up", "down", "disabled", "highlight"];
 const offset = (x, y) => 18 + 4 * (y * 128 + x);
 try {
+    if (original) console.log("temp", tmp);
     for (const [row, state] of states.entries()) {
         const file = path.join(tmp, state + ".tga");
         execFileSync(path.join(root, "_tools/blp_to_tga.exe"),
@@ -25,6 +28,10 @@ try {
             atlas.writeUInt16LE(128, 14);
         }
         const dst = offset(0, row * 32);
+        if (original) {
+            src.copy(atlas, dst, 18);
+            continue;
+        }
         // Leave the unused rows transparent even in the opaque additive source.
         // Otherwise wrapping at v=0 can sample black from the last atlas row.
         src.copy(atlas, dst, 18, offset(0, 22));

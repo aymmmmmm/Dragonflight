@@ -126,6 +126,13 @@ local radioText=({
     koKR={"Booty Bay Pirate Radio","방송 중인 채널이 없습니다","라디오 끄기","라디오 메뉴를 엽니다."},
 })[GetLocale()] or {"Booty Bay Pirate Radio","No stations on air yet","Radio off","Open the radio menu."}
 
+-- The original client has no binding for Help or these optional buttons.
+_G.BINDING_HEADER_DFUI_MICRO="DFUI "..DFUI.L("微型菜单")
+_G.BINDING_NAME_DFUI_MICRO_HELP=DFUI.L("帮助")
+_G.BINDING_NAME_DFUI_MICRO_PVP=DFUI.L("玩家对战")
+_G.BINDING_NAME_DFUI_MICRO_LFT=DFUI.L("寻找队伍")
+_G.BINDING_NAME_DFUI_MICRO_RADIO=radioText[1]
+
 -- Octo 首次打开时才创建整屏容器。只排版已知的原生按钮，保留其点击、
 -- 悬停、选台边框和播放状态。空台提示是容器上的匿名 FontString。
 local function styleRadio(frame)
