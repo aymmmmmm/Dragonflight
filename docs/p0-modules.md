@@ -130,6 +130,7 @@
 | Ui | [modules/panels/largeart.lua](../modules/panels/largeart.lua)、[modules/panels/groupfinder.lua](../modules/panels/groupfinder.lua)、[modules/panels/largewindows.lua](../modules/panels/largewindows.lua)、[modules/panels/smallart.lua](../modules/panels/smallart.lua)、[modules/panels/questtracker.lua](../modules/panels/questtracker.lua)、[modules/panels/smallwindows.lua](../modules/panels/smallwindows.lua) |
 | ItemCompare | [modules/ui/itemdelta.lua](../modules/ui/itemdelta.lua)、[modules/ui/itemreplacement.lua](../modules/ui/itemreplacement.lua) |
 | WorldMap | [data/rares.lua](../data/rares.lua)、[modules/map/rares.lua](../modules/map/rares.lua)、[modules/map/rarealert.lua](../modules/map/rarealert.lua)、[modules/map/raremap.lua](../modules/map/raremap.lua) |
+| 设置扩展 | [data/extension_options.lua](../data/extension_options.lua)、[modules/gui/extensions.lua](../modules/gui/extensions.lua) |
 | Raid | [modules/unit/raidindicators.lua](../modules/unit/raidindicators.lua) |
 | Loot Assist | [modules/loot/roll.lua](../modules/loot/roll.lua) |
 | Meter | [modules/meter/model.lua](../modules/meter/model.lua)、[modules/meter/log.lua](../modules/meter/log.lua)、[modules/meter/threat.lua](../modules/meter/threat.lua)、[modules/meter/window.lua](../modules/meter/window.lua)、[modules/meter/options.lua](../modules/meter/options.lua) |
