@@ -137,12 +137,18 @@ local function blocked()
     return I.editing or I:Busy() or (ChatFrameEditBox and ChatFrameEditBox:IsVisible())
 end
 local T=DFUI.Typography
-function B:Message(text,color,quiet)
-    local size=quiet and T.dense or T.body
-    size=T.Fit(text,396,T.face,size,"",T.secondary)
+function B:Message(text,color)
+    if not text or text=="" then
+        self.output:Hide()
+        self.divider:Show()
+        return
+    end
+    self.divider:Hide()
+    local size=T.Fit(text,396,T.face,T.body,"",T.secondary)
     T.Apply(self.output,"body",nil,nil,size)
     self.output:SetTextColor(unpack(color))
     self.output:SetText(DFUI.TruncateToWidth(text,396,self.output))
+    self.output:Show()
 end
 local function targetName(a)
     return a.name==DFUI.L("空按钮") and a.label or a.name
@@ -158,11 +164,7 @@ function B:Guide(step,text)
             label:SetTextColor(unpack(i==step and T.selected or T.white))
         end
     end
-    if text then
-        self:Message(text,step==3 and T.green or T.pale)
-    else
-        self:Message(DFUI.L("拖动标题栏可移动窗口。"),T.hint,true)
-    end
+    self:Message(text,step==3 and T.green or T.pale)
 end
 function B:GuideState()
     local a=self.current
@@ -387,15 +389,29 @@ local function line(p,y,h,w,x)
     label:SetJustifyH("CENTER") label:SetJustifyV("MIDDLE")
     return label
 end
-local function action(p,x,w,text,fn)
-    local b=DFUI.CreateActionButton(p,w,text,fn,22,nil,tex.."panels\\df\\action_buttons_original.tga")
-    b:SetPoint("CENTER",p,"CENTER",x,-95)
+local footerY,buttonGap,statusY=-81,12,-112
+local function action(p,w,text,fn)
+    local b=DFUI.CreateActionButton(p,w,text,fn,24,nil,tex.."panels\\df\\action_buttons_original.tga")
+    b:SetLabel(text,T.body)
     return b
+end
+-- Center both the three-button toolbar and the confirmation pair. Keep
+-- the same baseline and leave room for the metal frame inside the panel.
+local function layoutDialog(confirm)
+    local middle=confirm and 0 or B.defaults:GetWidth()+buttonGap
+    local offset=(B.save:GetWidth()+middle+buttonGap)/2
+    B.save:ClearAllPoints()
+    B.cancel:ClearAllPoints()
+    B.save:SetPoint("CENTER",B.panel,"CENTER",-offset,footerY)
+    B.cancel:SetPoint("CENTER",B.panel,"CENTER",offset,footerY)
+    B.output:ClearAllPoints()
+    B.output:SetPoint("CENTER",B.panel,"TOP",0,confirm and -154 or statusY)
 end
 local function instructions()
     B.instruction:Hide() B.cancelHint:Hide()
     B.guide:Show()
     B.character:Show() B.defaults:Show()
+    layoutDialog(false)
     B:GuideState()
 end
 -- Keep confirmations in this dialog. No second window can capture keys
@@ -404,6 +420,7 @@ function B:Ask(title,detail,note,accept)
     self:Select(nil)
     self.prompt=accept
     self.guide:Hide()
+    layoutDialog(true)
     self.instruction:Show() self.cancelHint:Show()
     self.instruction:SetText(title)
     self.cancelHint:SetText(detail)
@@ -483,18 +500,26 @@ function B:Build()
     p:RegisterForDrag("LeftButton")
     p:SetScript("OnDragStart",function() p:StartMoving() end)
     p:SetScript("OnDragStop",function() p:StopMovingOrSizing() end)
-    -- Two passes of the original 60% tile keep bright scenery behind the text subdued.
-    local bg={bgFile=tex.."diamondmetal\\dialog-background.tga",tile=true,tileSize=64,
-        insets={left=7,right=7,top=7,bottom=7}}
-    p:SetBackdrop(bg)
-    local border=DFUI.ApplyDiamondMetalBorder(p,{cornerSize=64,overhang=0,levelOffset=0})
-    border:SetBackdrop(bg)
+    -- The original tile is only 60% opaque. Zone text must not read
+    -- through the instructions or the binding conflict prompt.
+    p:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",insets={left=12,right=12,top=12,bottom=12}})
+    p:SetBackdropColor(.055,.043,.035,1)
+    DFUI.ApplyDiamondMetalBorder(p,{cornerSize=64,overhang=0,levelOffset=0})
     local h=DFUI.CreateDiamondMetalHeader(p,{height=39,capWidth=32,text=DFUI.L("快捷绑定模式")})
+    self.header=h
     h:ClearAllPoints() h:SetPoint("TOP",p,"TOP",0,11)
-    h.text:ClearAllPoints() h.text:SetPoint("TOP",h,"TOP",0,-13)
-    DFUI.Typography.Apply(h.text,"body")
-    h.text:SetTextColor(1,.82,0)
-    h:SetWidth(h.text:GetStringWidth()+64)
+    T.Apply(h.text,"groupTitle")
+    h:SetWidth(2*math.ceil(h.text:GetStringWidth()/2)+64)
+    h:EnableMouse(true)
+    h:RegisterForDrag("LeftButton")
+    h:SetScript("OnDragStart",p:GetScript("OnDragStart"))
+    h:SetScript("OnDragStop",p:GetScript("OnDragStop"))
+    h:SetScript("OnEnter",function()
+        GameTooltip:SetOwner(h,"ANCHOR_RIGHT")
+        GameTooltip:AddLine(DFUI.L("拖动标题栏可移动窗口。"),unpack(T.soft))
+        GameTooltip:Show()
+    end)
+    h:SetScript("OnLeave",function() if GameTooltip:IsOwned(h) then GameTooltip:Hide() end end)
     -- A separate right-aligned number column keeps proportional digits from
     -- shifting the start of each line. Center the whole block in each locale.
     local guide=CreateFrame("Frame",nil,p)
@@ -526,14 +551,23 @@ function B:Build()
         label:SetText(text)
         self.steps[i]=label
     end
-    self.escape=line(guide,118,32)
+    -- The divider gives way to the current key or the last change without
+    -- moving the steps, Esc instructions or controls.
+    local divider=guide:CreateTexture(nil,"ARTWORK")
+    divider:SetTexture(tex.."panels\\df\\professions\\divider.tga")
+    divider:SetTexCoord(0,272/512,0,12/16)
+    divider:SetWidth(300) divider:SetHeight(8)
+    divider:SetPoint("CENTER",guide,"TOP",0,statusY)
+    divider:SetAlpha(.65)
+    self.divider=divider
+    self.output=line(p,-statusY,20)
+    self.escape=line(guide,138,32)
     T.Apply(self.escape,"note")
     self.escape:SetTextColor(unpack(T.soft))
     self.escape:SetText(DFUI.L("指向图标按 Esc 清除主键，移开后按 Esc 取消更改。"))
-    self.instruction=line(p,66,34)
+    self.instruction=line(p,74,34)
     T.Apply(self.instruction,"groupTitle")
-    self.cancelHint=line(p,109,48)
-    self.output=line(p,148,24)
+    self.cancelHint=line(p,116,48)
     local c=CreateFrame("CheckButton",nil,p)
     local check=tex.."panels\\df\\professions\\recipe\\checkbox-"
     c:SetNormalTexture(check.."up.tga")
@@ -544,14 +578,13 @@ function B:Build()
     self.character=c
     c:SetWidth(32) c:SetHeight(32)
     c.label=c:CreateFontString(nil,"ARTWORK")
-    c.label:SetPoint("LEFT",c,"RIGHT",-2,0)
+    c.label:SetPoint("LEFT",c,"RIGHT",1,0)
     DFUI.Typography.Apply(c.label,"note")
     c.label:SetText(DFUI.L("角色专用快捷键"))
     c.label:SetTextColor(1,1,1)
-    -- Center the visible checkbox and caption together, including their
-    -- two-unit overlap. The caption is part of the click target.
-    local extension=math.max(0,math.ceil(c.label:GetStringWidth())-2)
-    c:SetPoint("CENTER",p,"CENTER",-math.floor(extension/2+.5),-62)
+    -- Center the whole click target, including the gap and caption.
+    local extension=math.ceil(c.label:GetStringWidth())+1
+    c:SetPoint("CENTER",p,"CENTER",-math.floor(extension/2+.5),-48)
     c:SetHitRectInsets(0,-extension,0,0)
     c:SetScript("OnClick",function() B:ChangeScope() end)
     if not LoadBindings then c:Disable() end
@@ -562,12 +595,13 @@ function B:Build()
         GameTooltip:Show()
     end)
     c:SetScript("OnLeave",function() if GameTooltip:IsOwned(c) then GameTooltip:Hide() end end)
-    self.save=action(p,-137,96,OKAY or DFUI.L("确认"),function()
+    self.save=action(p,108,OKAY or DFUI.L("确认"),function()
         if B.prompt then B:Confirm(true) else B:Commit() end
     end)
-    self.defaults=action(p,0,128,RESET_TO_DEFAULT or DFUI.L("恢复默认"),function() B:ResetDefaults() end)
+    self.defaults=action(p,136,RESET_TO_DEFAULT or DFUI.L("恢复默认"),function() B:ResetDefaults() end)
+    self.defaults:SetPoint("CENTER",p,"CENTER",0,footerY)
     self.defaults:SetEnabledDF(type(LoadBindings)=="function")
-    self.cancel=action(p,137,96,CANCEL or DFUI.L("取消"),function()
+    self.cancel=action(p,108,CANCEL or DFUI.L("取消"),function()
         if B.prompt then B:Confirm(false) else I:Close() end
     end)
     self.boxes={}
@@ -730,7 +764,7 @@ function B:Start(button,choices)
     instructions()
 end
 function B:Finish(saved)
-    if self.hover or GameTooltip:IsOwned(self.character) then GameTooltip:Hide() end
+    if self.hover or GameTooltip:IsOwned(self.character) or GameTooltip:IsOwned(self.header) then GameTooltip:Hide() end
     for _,b in pairs(self.boxes) do b:Hide() b.action=nil end
     for _,button in ipairs(self.grids or {}) do ActionButton_HideGrid(button) end
     if DFUI.SetBagBindingMode then DFUI.SetBagBindingMode(false) end

@@ -1250,14 +1250,17 @@ a1:Show() a2:Show()
 SlashCmdList.DFUIBIND()
 assert(I.mode==B and not B.current and not B.search and not B.rows and not B.columns and not B.full)
 assert(B.panel.width==450 and B.panel.height==250 and B.panel.x==0 and B.panel.y==150)
-assert(B.save.x==-137 and B.defaults.x==0 and B.cancel.x==137)
-assert(B.save.width==96 and B.defaults.width==128 and B.cancel.width==96 and B.save.height==22)
+assert(B.save.x==-134 and B.defaults.x==0 and B.cancel.x==134)
+assert(B.save.width==108 and B.defaults.width==136 and B.cancel.width==108 and B.save.height==24)
 assert(B.guide:IsVisible() and B.step==1 and not B.instruction:IsShown())
 assert(B.steps[1]:GetText()==DFUI.L("指向技能、背包、微型菜单或翻页按钮。"))
 assert(string.find(B.steps[2]:GetText(),"+F",1,true))
 assert(B.steps[3]:GetText()==DFUI.L("可连续改键，最后点「确定」保存。"))
 assert(B.escape:GetText()==DFUI.L("指向图标按 Esc 清除主键，移开后按 Esc 取消更改。"))
-assert(B.output:GetText()==DFUI.L("拖动标题栏可移动窗口。") and B.output.fontSize==DFUI.Typography.dense)
+assert(not B.output:IsShown() and B.divider:IsShown() and B.divider.y==B.output.y)
+assert(B.header.text.anchorPoint=="CENTER" and B.header.text.fontSize==DFUI.Typography.section)
+assert(B.header:GetScript("OnDragStart")==B.panel:GetScript("OnDragStart"))
+assert(B.header:GetScript("OnDragStop")==B.panel:GetScript("OnDragStop"))
 assert(string.find(B.escape:GetText(),GetLocale()=="frFR" and "Échap" or "Esc",1,true))
 do
     local focus
@@ -1270,6 +1273,10 @@ do
         function GameTooltip:SetOwner(button) owner=button end
         function GameTooltip:IsOwned(button) return owner==button end
         function GameTooltip:AddLine(text) description=text end
+        call(B.header,"OnEnter")
+        assert(GameTooltip:IsShown() and owner==B.header and description==DFUI.L("拖动标题栏可移动窗口。"))
+        call(B.header,"OnLeave")
+        assert(not GameTooltip:IsShown())
         call(B.character,"OnEnter")
         assert(GameTooltip:IsShown() and description==DFUI.L("勾选后只修改本角色的按键。取消勾选则使用账号共用按键。"))
         call(B.character,"OnLeave")
@@ -1290,11 +1297,16 @@ do
             I:Close() I:Open("binding")
             local w,h=DFUI:GetScreenSizeFor(UIParent)
             assert(B.panel.anchorPoint=="CENTER" and B.panel.width<=w and h/2-B.panel.y-B.panel.height/2>=11)
-            assert(B.save.x+B.save.width/2+25==-B.defaults.width/2 and B.cancel.x-B.cancel.width/2-25==B.defaults.width/2)
+            assert(B.save.x+B.save.width/2+12==-B.defaults.width/2 and B.cancel.x-B.cancel.width/2-12==B.defaults.width/2)
+            for _,button in ipairs({B.save,B.defaults,B.cancel}) do
+                assert(button.y==B.save.y and button.height==24 and button.label.fontSize<=DFUI.Typography.body)
+                assert(B.panel.height/2+button.y-button.height/2>=32)
+                assert(B.panel.width/2-math.abs(button.x)-button.width/2>=32)
+            end
             local c=B.character
             local left,right=c.x-c.width/2,c.x+c.width/2+c.label.x+c.label:GetStringWidth()
             assert(math.abs(left+right)<=1 and left>=-200 and right<=200)
-            assert(c.y-16>=B.save.y+11+5 and -B.save.y+B.save.height/2<125)
+            assert(c.y-c.height/2>=B.save.y+B.save.height/2+5)
             for i,row in ipairs(B.steps) do
                 local n=B.numbers[i]
                 assert(n:IsVisible() and n:GetText()==i.."." and n.y==row.y)
@@ -1303,12 +1315,19 @@ do
                 assert(n.x-n.width/2==-(row.x+row.width/2) and row.x+row.width/2<=200)
             end
             local edge=28
-            for _,row in ipairs({B.steps[1],B.steps[2],B.steps[3],B.escape,B.output}) do
-                assert(row:IsVisible() and row.width<=400 and -row.y-row.height/2>=edge)
+            assert(B.divider:IsShown() and not B.output:IsShown())
+            for _,row in ipairs({B.steps[1],B.steps[2],B.steps[3],B.output,B.escape}) do
+                assert((row==B.output or row:IsVisible()) and row.width<=400 and -row.y-row.height/2>=edge)
                 edge=-row.y+row.height/2
             end
             assert(edge<=125-B.character.y-16 and B.step==1)
+            call(B.defaults,"OnClick")
+            assert(B.prompt and not B.defaults:IsShown() and not B.output:IsShown())
+            assert(B.save.x==-B.cancel.x and B.cancel.x-B.save.x-B.save.width==12)
+            call(B.cancel,"OnClick")
+            assert(not B.prompt and B.defaults:IsShown() and B.save.x==-134 and B.cancel.x==134)
             focus=B.boxes[a1] call(I.root,"OnKeyDown","P")
+            assert(B.output:IsVisible() and not B.divider:IsShown() and B.output.y==B.divider.y)
             assert(a1.DFUI_KeybindText:GetText()=="P" and GetBindingAction("P")=="ACTIONBUTTON1" and savedKeys[1].ACTIONBUTTON1[1]=="1")
             assert(B.step==3 and string.find(B.output:GetText(),"1 → P",1,true))
             local result=B.output:GetText()
@@ -1379,6 +1398,8 @@ do
     B:Capture("SPACE")
     assert(B.prompt and string.find(B.cancelHint:GetText(),slots[1],1,true))
     assert(not B.guide:IsVisible() and B.instruction:IsVisible())
+    assert(B.output:IsVisible() and -B.output.y-B.output.height/2>=-B.cancelHint.y+B.cancelHint.height/2)
+    assert(B.save.x==-60 and B.cancel.x==60 and not B.character:IsShown())
     slots[1]="寒冰箭"
     B:Confirm(true)
     assert(not B.prompt and B.pending.ACTIONBUTTON1[1]=="1" and B.pending.JUMP[1]=="SPACE")
