@@ -128,6 +128,35 @@ function S.Frame(frame)
     for i,key in ipairs({"metalTL","metalTR","metalBL","metalBR"}) do
         S.Set(frame.edges[i],key)
     end
+    -- PortraitFrameTemplateMinimizable 的金环长在左上角上。左边框的两端必须同时换锚点。
+    local metal=DFUI:GetInfoOrCons("tex").."interface\\UIFrameMetal2x.blp"
+    local book=frame:CreateTexture(nil,"ARTWORK")
+    DFUI.SetQuestBookIcon(book)
+    book:SetWidth(62) book:SetHeight(62)
+    book:SetPoint("TOPLEFT",frame,"TOPLEFT",-5,7)
+    book:Hide()
+    local visible,ring=false
+    function frame:SetMapPortrait(show)
+        if show==visible then return end
+        visible=show
+        local tl=self.edges[1]
+        local integrated=show and DFUI.HUDTextureReady(metal)
+        local left=integrated and -13 or -8
+        tl:SetPoint("TOPLEFT",self,"TOPLEFT",left,16)
+        self.edges[3]:SetPoint("BOTTOMLEFT",self,"BOTTOMLEFT",left,-3)
+        self.Bg:SetPoint("TOPLEFT",self,"TOPLEFT",left+13,-2)
+        if integrated then
+            tl:SetTexture(metal)
+            tl:SetTexCoord(1/512,151/512,153/512,303/512)
+        else
+            S.Set(tl,"metalTL")
+        end
+        if show then book:Show() else book:Hide() end
+        if show and not integrated then
+            ring=ring or DFUI.AddPortraitRing(book,self,62)
+            ring:Show()
+        elseif ring then ring:Hide() end
+    end
 end
 function S.Inset(frame)
     S.Set(frame.edges.top,"insetT")
@@ -161,10 +190,35 @@ local function backing(b)
     end
 end
 
--- 10.1 NavigationBar.xml 的 30 高箭头与横向底纹，压入旧端 33 高的工具区。
--- 地图选择仍由切换区域菜单处理，不给路径增加无功能的下拉箭头。
+-- WorldMapNavBarTemplate 在通用导航条外另有三边和两个底角。
+-- UiTextureAtlas 948/949/950。底角各压住槽内 3 单位，底边与侧边接在角上。
+local function navInset(rim)
+    local prefix=DFUI:GetInfoOrCons("tex").."interface\\uiframe_inner"
+    local function endCap(side,offset,x,u)
+        local corner=rim:CreateTexture(nil,"BORDER")
+        corner:SetTexture(prefix..".tga")
+        corner:SetTexCoord(x/128,(x+6)/128,71/128,77/128)
+        corner:SetWidth(6) corner:SetHeight(6)
+        corner:SetPoint("BOTTOM"..side,rim,"BOTTOM"..side,offset,-3)
+        local edge=rim:CreateTexture(nil,"BORDER")
+        edge:SetTexture(prefix.."_vertical.tga")
+        edge:SetTexCoord(u/64,(u+3)/64,0,1)
+        edge:SetWidth(3)
+        edge:SetPoint("TOP"..side,rim,"TOP"..side,offset,0)
+        edge:SetPoint("BOTTOM"..side,corner,"TOP"..side,0,0)
+        return corner
+    end
+    local left=endCap("LEFT",-3,81,31)
+    local right=endCap("RIGHT",3,89,36)
+    local bottom=rim:CreateTexture(nil,"BORDER")
+    bottom:SetTexture(prefix.."_horizontal.tga")
+    bottom:SetTexCoord(0,1,111/128,114/128)
+    bottom:SetHeight(3)
+    bottom:SetPoint("BOTTOMLEFT",left,"BOTTOMRIGHT",0,0)
+    bottom:SetPoint("BOTTOMRIGHT",right,"BOTTOMLEFT",0,0)
+end
+
 function S.NavPath(path,host)
-    -- 底槽属于外框，层级低于工具按钮和 pfQuest 下拉。路径自身只负责可点击区。
     local bg=(host or path):CreateTexture(nil,"ARTWORK")
     local probe=path:CreateTexture(nil,"BACKGROUND")
     probe:Hide()
@@ -175,26 +229,38 @@ function S.NavPath(path,host)
     end
     bg:SetTexCoord(0,1,96/512,130/512)
     bg:SetPoint("LEFT",path,"LEFT",0,0)
-    bg:SetHeight(31)
+    bg:SetHeight(33)
+    -- 原版的上、下金属细边跨过各段接缝，不能放在按钮底下。
+    local rim=CreateFrame("Frame",nil,path)
+    rim:SetAllPoints(bg)
+    rim:EnableMouse(false)
+    rim:SetFrameLevel(path:GetFrameLevel()+6)
+    local edge=rim:CreateTexture(nil,"OVERLAY")
+    edge:SetTexture(media.."cs_helptextures_tile.blp")
+    edge:SetTexCoord(0,1,132/512,166/512)
+    edge:SetAllPoints(rim)
+    navInset(rim)
     return bg
 end
 
+-- 首页红色端帽与正文同图，末端 15 像素覆盖下一段。其余箭头独立绘制。
 function S.NavSegment(b,home)
     local body=b:CreateTexture(nil,"BACKGROUND")
     local arrow=b:CreateTexture(nil,"ARTWORK")
-    body:SetPoint("LEFT",b,"LEFT",0,0)
-    body:SetPoint("RIGHT",b,"RIGHT",0,0)
-    body:SetHeight(26)
+    local shade=b:CreateTexture(nil,"BORDER")
+    body:SetAllPoints(b)
     body:SetTexture(media..(home and "cs_helptextures.blp" or "cs_helptextures_tile.blp"))
     arrow:SetTexture(media.."cs_helptextures.blp")
     arrow:SetPoint("LEFT",b,"RIGHT",0,0)
-    arrow:SetWidth(14) arrow:SetHeight(26)
+    arrow:SetWidth(home and 15 or 21) arrow:SetHeight(30)
+    shade:SetTexture(media.."cs_helptextures.blp")
+    shade:SetAllPoints(b)
     b.navArrow=arrow
     b.navPaint=function(down,over)
         if home then
             local y=down and 33 or 1
-            body:SetTexCoord(232/512,337/512,y/128,(y+30)/128)
-            arrow:SetTexCoord(337/512,360/512,y/128,(y+30)/128)
+            body:SetTexCoord((345-b:GetWidth())/512,345/512,y/128,(y+30)/128)
+            arrow:SetTexCoord(345/512,360/512,y/128,(y+30)/128)
         else
             local y=down and 64 or 32
             body:SetTexCoord(0,1,y/512,(y+30)/512)
@@ -202,14 +268,91 @@ function S.NavSegment(b,home)
             local top=down and 97 or 38
             arrow:SetTexCoord(x/512,(x+21)/512,top/128,(top+30)/128)
         end
-        body:SetAlpha(over and 1 or .9)
+        -- 当前地名和它的箭头共享选中底纹，跨过两块热区时不切换整段高光。
+        if b.region and not home then
+            shade:SetBlendMode("BLEND")
+            shade:SetTexCoord(1/512,129/512,48/128,82/128)
+            shade:SetAlpha(.42)
+            shade:Show()
+        elseif over then
+            shade:SetBlendMode("ADD")
+            shade:SetTexCoord(1/512,129/512,84/128,118/128)
+            shade:SetAlpha(.55)
+            shade:Show()
+        else shade:Hide() end
     end
+end
+
+function S.NavDrop(parent)
+    local b=CreateFrame("Button",nil,parent)
+    b:SetWidth(27) b:SetHeight(30)
+    local art=b:CreateTexture(nil,"ARTWORK")
+    if DFUI.TrySetTexture(art,media.."squarebuttontextures.blp") then
+        art:SetTexCoord(29/64,41/64,13/64,1/64)
+        art:SetWidth(12) art:SetHeight(12)
+    else
+        S.Set(art,"down")
+        art:SetWidth(12) art:SetHeight(7)
+    end
+    -- 旧端的通用鼠标高光会铺满 27×30 热区。只改变三角本身的亮度和按压位置。
+    b.arrow=art
+    local function release() art:SetPoint("CENTER",b,"CENTER",0,-1) end
+    local function leave()
+        art:SetBlendMode("BLEND")
+        art:SetAlpha(.88)
+        release()
+    end
+    b:SetScript("OnEnter",function() art:SetBlendMode("ADD") art:SetAlpha(1) end)
+    b:SetScript("OnMouseDown",function() art:SetPoint("CENTER",b,"CENTER",0,-2) end)
+    b:SetScript("OnMouseUp",release)
+    b:SetScript("OnLeave",leave)
+    b:SetScript("OnHide",leave)
+    leave()
+    return b
+end
+
+-- WorldMapTrackingOptionsButtonTemplate / WorldMapTrackingPinButtonTemplate
+function S.MapTool(host,name)
+    local b=CreateFrame("Button",name,host)
+    b:SetFrameLevel(math.max(host:GetFrameLevel(),WorldMapButton:GetFrameLevel())+12)
+    b:SetWidth(32) b:SetHeight(32)
+    local function part(layer,size,x,y)
+        local t=b:CreateTexture(nil,layer)
+        t:SetWidth(size) t:SetHeight(size)
+        t:SetPoint("TOPLEFT",b,"TOPLEFT",x,y)
+        return t
+    end
+    part("BACKGROUND",25,2,-4):SetTexture("Interface\\Minimap\\UI-Minimap-Background")
+    local icon=part("ARTWORK",20,6,-6)
+    local border=part("OVERLAY",54,0,0)
+    if not DFUI.TrySetTexture(border,DFUI:GetInfoOrCons("tex").."minimap\\minimap-trackingborder.blp") then
+        border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+    end
+    if name then
+        local active
+        function b:SetTracked(value)
+            if active==value then return end
+            active=value
+            if not DFUI.TrySetTexture(icon,value and media.."mappin-tracked.blp" or media.."mappin-untracked.blp") then
+                icon:SetTexture(media.."waypoint.tga")
+            end
+        end
+        b:SetTracked(false)
+    elseif not DFUI.TrySetTexture(icon,media.."tracking-none.blp") then
+        icon:SetTexture("Interface\\WorldMap\\WorldMap-MagnifyingGlass")
+    end
+    b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight","ADD")
+    local function release() icon:SetAlpha(1) end
+    b:SetScript("OnMouseDown",function() icon:SetAlpha(.55) end)
+    b:SetScript("OnMouseUp",release)
+    b:SetScript("OnHide",release)
+    return b
 end
 
 function S.Button(parent,width,text,click,kind,size)
     local b=CreateFrame("Button",nil,parent)
     b:SetFrameLevel(parent:GetFrameLevel()+5)
-    b:SetWidth(width) b:SetHeight(23)
+    b:SetWidth(width) b:SetHeight(kind=="locate" and 27 or 23)
     local crumb,drop=kind=="crumb",kind=="drop"
     local menu=kind=="menu"
     local face=not crumb and not menu and backing(b)
@@ -221,12 +364,11 @@ function S.Button(parent,width,text,click,kind,size)
     b.label=label
     local over,down,styled
     -- 各种交互状态沿用同一字号。
-    local role=menu and "rowMain" or drop and "value" or "button"
+    local role=(crumb or kind=="locate") and "tab" or menu and "rowMain" or drop and "value" or "button"
     local function paint()
         if b.navPaint then b.navPaint(down,over) end
         if face then face(down and "push" or over and "over" or "up") end
-        -- 导航路径的当前一级不可点击，但不是不可用，保持默认色。
-        local state=b.dfDisabled and not crumb and "disabled" or over and "hover" or nil
+        local state=b.dfDisabled and "disabled" or over and "hover" or nil
         local danger=b.dfRole=="danger" or b.action=="abandon"
         local key=(danger and "danger" or role)..(state or "")
         if styled~=key then
@@ -234,7 +376,8 @@ function S.Button(parent,width,text,click,kind,size)
             T.Apply(label,danger and not menu and "danger" or role,state,nil,size or T.body)
             if danger and menu and state~="disabled" then label:SetTextColor(unpack(T.red)) end
         end
-        if menu then label:SetPoint("LEFT",b,"LEFT",down and 9 or 8,down and -1.5 or -.5)
+        if crumb then label:SetPoint("LEFT",b,"LEFT",(b.navInset or 10)+(down and 1 or 0),down and -1 or 0)
+        elseif menu then label:SetPoint("LEFT",b,"LEFT",down and 9 or 8,down and -1.5 or -.5)
         else label:SetPoint("CENTER",b,"CENTER",(drop and -7 or 0)+(down and 1 or 0),down and -1.5 or -.5) end
     end
     b.dfPaintLabel=paint

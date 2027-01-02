@@ -174,6 +174,7 @@ function CreateFrame(kind,name,parent,template)
     function f:SetFrameStrata(v) self.strata=v end
     function f:GetFrameStrata() return self.strata end
     function f:SetFrameLevel(v) self.level=v end
+    function f:SetHighlightTexture(file) self.highlightPath=file end
     function f:GetFrameLevel() return self.level or 1 end
     function f:GetEffectiveScale() return (self.scale or 1)*(self.parent and self.parent:GetEffectiveScale() or 1) end
     function f:GetScale() return self.scale or 1 end
@@ -688,7 +689,7 @@ do
             assert(UIPanelWindows.WorldMapFrame.whileDead==1)
             if mode~="external" and area=="full" then
                 near(map:GetWidth(),1046)
-                near(map:GetHeight(),752)
+                near(map:GetHeight(),765)
             end
             ToggleWorldMap()
             fire(map,"OnHide")
@@ -860,6 +861,18 @@ do
     near(WorldMapFrame:GetScale(),1)
     near(BlackoutWorld:GetAlpha(),0)
     assert(DFUI_WorldMapBg.Bg:IsShown() and DFUI_WorldMapBg.Bg:GetAlpha()==1)
+    do
+        local bg,ready=DFUI_WorldMapBg,DFUI.HUDTextureReady
+        for _,found in ipairs({true,false}) do
+            DFUI.HUDTextureReady=function() return found end
+            bg:SetMapPortrait(true)
+            local x=found and -13 or -8
+            assert(bg.edges[1].point[4]==x and bg.edges[3].point[4]==x and bg.Bg.point[4]==x+13)
+            bg:SetMapPortrait(false)
+            assert(bg.edges[1].point[4]==-8 and bg.edges[3].point[4]==-8 and bg.Bg.point[4]==5)
+        end
+        DFUI.HUDTextureReady=ready
+    end
     -- Selecting a different region refreshes the native map layers.
     BlackoutWorld:SetAlpha(1)
     for i=login+1,table.getn(created) do
@@ -1508,11 +1521,47 @@ do
     assert(h.fonts[1].text=="2" and p.BORDER.coords[3]==1/128 and not p.BACKGROUND:IsShown())
     local path=holder()
     assert(DFUI.MapStyle.NavPath(path))
+    path:SetWidth(59)
     DFUI.MapStyle.NavSegment(path,true)
     path.navPaint(false,false)
-    assert(path.parts.BACKGROUND.coords[3]==1/128 and path.navArrow.w==14)
+    assert(path.parts.BACKGROUND.coords[3]==1/128 and path.navArrow.w==15 and path.navArrow.h==30 and path.parts.BACKGROUND.coords[1]==286/512)
     path.navPaint(true,true)
     assert(path.parts.BACKGROUND.coords[3]==33/128)
+    local zone=holder()
+    zone.region=true
+    DFUI.MapStyle.NavSegment(zone,false)
+    local shade=zone.parts.BORDER
+    function shade:SetAlpha(value) self.opacity=value end
+    for _,hover in ipairs({false,true,false}) do
+        zone.navPaint(false,hover)
+        assert(shade:IsShown() and shade.coords[3]==48/128 and shade.opacity==.42)
+    end
+    zone.region=false
+    zone.navPaint(false,true)
+    assert(shade.coords[3]==84/128 and shade.opacity==.55)
+    zone.navPaint(false,false)
+    assert(not shade:IsShown())
+    -- 旧端通用高光会把三角的整个热区染蓝。覆盖原版图集及缺图回退。
+    for _,available in ipairs({true,false}) do
+        DFUI.TrySetTexture=function() return available end
+        local drop=DFUI.MapStyle.NavDrop(path)
+        local art=drop.arrow
+        function art:SetBlendMode(mode) self.blend=mode end
+        function art:SetAlpha(value) self.opacity=value end
+        assert(not drop.highlightPath and drop.w==27 and drop.h==30)
+        assert(art.w==12 and art.h==(available and 12 or 7))
+        for _,reset in ipairs({"OnLeave","OnHide"}) do
+            fire(drop,"OnEnter")
+            assert(art.blend=="ADD" and art.opacity==1 and not drop.highlightPath)
+            fire(drop,"OnMouseDown")
+            assert(art.point[4]==0 and art.point[5]==-2)
+            fire(drop,"OnMouseUp")
+            assert(art.point[5]==-1 and art.blend=="ADD")
+            fire(drop,"OnMouseDown")
+            fire(drop,reset)
+            assert(art.point[5]==-1 and art.blend=="BLEND" and art.opacity==.88)
+        end
+    end
     DFUI.TrySetTexture=function() return false end
     local fallback=holder()
     DFUI.Tweaks:QuestBadge(fallback,32)
@@ -1524,6 +1573,9 @@ end
 
 -- Exercise actual map controls against native mouse-up and recycled pfQuest pins.
 do
+    -- native.lua 在布局测宽桩安装前缓存过相同字号，用独立字体键测试地图。
+    local mapFace=DFUI.Typography.face
+    DFUI.Typography.face="MapLayoutFont"
     local now,continent,zone,alt,shift,ctrl=10,1,1,false,false,false
     GetTime=function() return now end
     GetCurrentMapContinent=function() return continent end
@@ -1676,8 +1728,53 @@ do
     shift=true click(DFUI_MapPinButton) shift=false
     assert(chat=="draft Valley (25.0, 75.0)")
     host,b,checks,watch=setup(true)
-    assert(DFUI_MapWaypoint:IsShown() and host.filterButton.point[4]==-166)
-    near(DFUI_WorldMapCrumb.rail.w,1000)
+    assert(DFUI_MapWaypoint:IsShown() and host.locatePin.point[4]==-174)
+    near(DFUI_WorldMapCrumb.rail.w,988)
+    do
+        local path=DFUI_WorldMapCrumb
+        assert(path.point[4]==8 and path.point[5]==25.5 and host.locatePin.point[5]==25.5)
+        near(DFUI.Tweaks.mapInsets.top-path.point[5]-path.rail.h/2,25)
+        near(path.point[5]-path.rail.h/2,9)
+        local parts={}
+        for _,f in ipairs(created) do
+            if f.parent==path and f.kind=="Button" then table.insert(parts,f) end
+        end
+        assert(table.getn(parts)==3 and path.rail.h==33 and path.h==30)
+        for i,f in ipairs(parts) do
+            assert(f.h==30 and f.label.font[2]==12 and f.label.font[3]=="")
+            assert(f.label.point[4]==(i==1 and 10 or 20))
+            assert(f.navArrow.w==(i==1 and 15 or 21) and f.navArrow.h==30)
+            if i>1 then
+                assert(f.point[2]==parts[i-1] and f.point[4]==0 and parts[i-1].level>f.level)
+                assert(f.w>=f.label:GetStringWidth()+53)
+            end
+        end
+        local dropdown=host.regionButton.parent
+        assert(dropdown.point[2]==parts[3] and dropdown.point[4]==-2 and dropdown.level>parts[3].level)
+        assert(host.filterButton.w==32 and host.filterButton.h==32 and host.filterButton.point[2]==b)
+        assert(host.filterButton.point[4]==-4 and host.filterButton.point[5]==-2)
+        assert(DFUI_MapPinButton.w==32 and DFUI_MapPinButton.point[2]==host.filterButton)
+        assert(DFUI_MapPinButton.point[4]==0 and DFUI_MapPinButton.level>b:GetFrameLevel())
+        local prior=ToggleGameMenu
+        click(parts[3])
+        assert(host.regionMenu:IsShown())
+        ToggleGameMenu() fire(host.regionMenu,"OnHide")
+        local arrow
+        for _,f in ipairs(created) do
+            if f.parent==parts[2] and f.kind=="Button" then arrow=f end
+        end
+        assert(arrow:IsShown() and arrow.w==27)
+        for _,drop in ipairs({arrow,host.regionButton}) do
+            fire(drop,"OnEnter")
+            assert(not drop.highlightPath and drop.arrow.w==12)
+            fire(drop,"OnLeave")
+        end
+        click(arrow)
+        assert(host.regionMenu:IsShown())
+        ToggleGameMenu() fire(host.regionMenu,"OnHide")
+        assert(ToggleGameMenu==prior and continent==1 and zone==1)
+        log("PASS: Dragonflight breadcrumb overlap, dropdown hit areas and map corner tools")
+    end
     do
         local footer=host.mapFooter
         footer.explore=true
@@ -1746,9 +1843,10 @@ do
         host:SetScale(.4/.7)
         pfQuestMapDropdown:SetWidth(248)
         update()
-        assert(DFUI_WorldMapCrumb.w>120 and DFUI_WorldMapCrumb.w<200)
-        near(DFUI_WorldMapCrumb.rail.w+DFUI_WorldMapCrumb.point[4],700)
-        assert(host.filterButton.point[4]<=-(248-14)*.7)
+        assert(DFUI_WorldMapCrumb.w>290 and DFUI_WorldMapCrumb.w<350)
+        assert(DFUI_WorldMapCrumb.point[4]+DFUI.Tweaks.mapInsets.side==66)
+        near(DFUI_WorldMapCrumb.rail.w+DFUI_WorldMapCrumb.point[4],696)
+        assert(host.locatePin.point[4]<=-(248-14)*.7)
         -- Wide pfQuest menus leave room for the current zone only.
         pfQuestMapDropdown:SetWidth(420)
         update()
@@ -1756,16 +1854,16 @@ do
         for _,f in ipairs(created) do
             if f.parent==DFUI_WorldMapCrumb and f.kind=="Button" and f:IsShown() then
                 visible=visible+1
-                assert(f.dfDisabled and f.point[2]==DFUI_WorldMapCrumb)
-                assert(f.navArrow and f.w+(f.navArrow:IsShown() and 14 or 0)<=DFUI_WorldMapCrumb.w)
+                assert(f.region and not f.dfDisabled and f.point[2]==DFUI_WorldMapCrumb and f.fullName==list[20])
+                assert(f.navArrow and f.w+f.navArrow.w<=DFUI_WorldMapCrumb.w)
             end
         end
         assert(visible==1)
         pfQuestMapDropdown:SetWidth(248)
         pfQuestMapDropdown:Hide() fire(pfQuestMapDropdown,"OnHide")
-        assert(host.filterButton.point[4]==-4)
+        assert(host.locatePin.point[4]==-8)
         pfQuestMapDropdown:Show() fire(pfQuestMapDropdown,"OnShow")
-        assert(host.filterButton.point[4]<=-(248-14)*.7)
+        assert(host.locatePin.point[4]<=-(248-14)*.7)
         click(host.regionButton)
         assert(findButton(list[20]).sel:IsShown())
         click(findButton("大陆全图"))
@@ -1810,6 +1908,22 @@ do
         click(DFUI_MapPinButton,"RightButton")
         click(host.locatePin)
         assert(count==4 and host.locatePin.dfDisabled and not DFUI_MapWaypoint:IsShown())
+        assert(not host.locatePin:IsShown() and host.locatePlayer.point[3]=="RIGHT")
+        local current=host.regionButton.parent.point[2]
+        local parent=current.point[2]
+        click(parent)
+        assert(count==5 and continent==1 and zone==0 and parent.region and not current:IsShown())
+        assert(host.regionButton.parent.point[2]==parent)
+        -- 长译名会收起世界级，返回大陆后才重新显示。
+        local world=parent.point[2]
+        assert(world:IsShown() and world.continent==0)
+        click(world)
+        assert(count==6 and continent==0 and zone==0 and world.region and not parent:IsShown())
+        assert(host.regionButton.parent.point[2]==world)
+        click(world)
+        assert(host.regionMenu:IsShown() and count==6)
+        ToggleGameMenu() fire(host.regionMenu,"OnHide")
+        continent,zone=1,1
         DFUI.Typography.face=face
         host:SetScale(.4)
         pfQuestMapDropdown:SetWidth(160)
@@ -2093,8 +2207,11 @@ do
         pfDatabase.GetQuestIDs=function() error("journal must not reselect quests") end
         local s=host.journal
         assert(s.rareToggle and s:GetWidth()==350 and s.search:GetWidth()==222 and s.search.center:GetWidth()==206)
+        for _,control in ipairs({s.search,s.toggle,s.rareToggle,s.rareCount,s.heading,s.pinHint}) do
+            near(control.point[5]+s.point[5],DFUI_WorldMapCrumb.point[5])
+        end
         dofile("tests/rare_page.lua")(s,click,fire,created)
-        assert(s.toggle:GetWidth()==25 and host.locatePlayer:GetWidth()==84)
+        assert(s.toggle:GetWidth()==25 and host.locatePlayer:GetWidth()==88)
         local drop=pfQuestMapDropdown
         local btn,fs=CreateFrame("Button",nil,drop),drop:CreateFontString()
         pfQuestMapDropdownButton,pfQuestMapDropdownText=btn,fs
@@ -2102,7 +2219,7 @@ do
         fs:SetText("Tracked quests")
         fire(drop,"OnShow")
         local skin=drop._dfMapSkin
-        assert(skin and skin:GetWidth()==146 and skin:GetHeight()==23 and host.filterButton.point[4]==-155)
+        assert(skin and skin:GetWidth()==146 and skin:GetHeight()==23 and host.locatePin.point[4]==-163)
         fs:SetJustifyH("RIGHT") btn:SetWidth(125)
         fire(drop,"OnShow")
         assert(btn:GetWidth()==146 and fs.justify=="CENTER" and fs:GetText()=="Tracked quests")
@@ -2117,9 +2234,9 @@ do
             local current,used=nil,0
             for _,f in ipairs(created) do
                 if f.parent==DFUI_WorldMapCrumb and f.kind=="Button" and f:IsShown() then
-                    used=used+f.w+(f.navArrow:IsShown() and 14 or 0)
+                    used=used+f.w+(f.region and f.navArrow.w or 0)
                     assert(not f.fullName and f.label:GetText()~="…")
-                    if f.dfDisabled then current=f.label:GetText() end
+                    if f.region then current=f.label:GetText() end
                 end
             end
             assert(current=="希尔斯布莱德丘陵" and used<=DFUI_WorldMapCrumb.w)
@@ -2443,7 +2560,8 @@ do
                 check(d.buttons.abandon,"danger",nil,"OUTLINE")
                 d.buttons.abandon:SetEnabledDF(false) check(d.buttons.abandon,"danger","disabled","")
                 d.buttons.abandon:SetEnabledDF(true) check(d.buttons.abandon,"danger",nil,"OUTLINE")
-                check(host.filterButton,"value",nil,"")
+                check(host.locatePlayer,"tab",nil,"")
+                assert(host.locatePlayer.h==27 and host.locatePin.h==27)
                 assert(fs.font[2]==T.dense and fs.font[3]=="" and fs.inkRGB[1]==1)
                 assert(menu.items[1].label.font[3]=="" and menu.items[1].label.inkRGB[3]==1)
             end
@@ -3370,7 +3488,7 @@ do
         click(s.toggle)
         assert(not s.tip:IsShown() and not DFUI_MapQuestFocus:IsShown())
         assert(not s.groups and not s.byID and not s.targets and not s.lookup and not s.rows[1].line,"fold retained sidebar data")
-        assert(not s:IsShown() and not db.questSidebar and s.toggle.point[2]==host.regionButton)
+        assert(not s:IsShown() and not db.questSidebar and s.toggle.point[2]==host.locatePlayer)
         assert(WorldMapPositioningGuide.point[4]==0 and WorldMapFrame:GetWidth()==1044)
         assert(WorldMapFrame:GetScale()==1 and db.windowScale==1)
         fire(watch,"OnEvent",nil,nil,"QUEST_LOG_UPDATE")
@@ -3420,7 +3538,7 @@ do
         b.GetEffectiveScale=function() return .28*WorldMapFrame:GetScale() end
         fire(WorldMapFrame,"OnShow")
         assert(s:GetWidth()==284 and WorldMapFrame:GetWidth()==1034 and s.height==446)
-        assert(s.search:GetWidth()==156 and s.search.center:GetWidth()==140 and host.locatePlayer:GetWidth()==66)
+        assert(s.search:GetWidth()==156 and s.search.center:GetWidth()==140 and host.locatePlayer:GetWidth()==76)
         flush()
         s.search:SetText("Treasure") fire(s.search,"OnTextChanged")
         click(findRow(42))
@@ -3437,7 +3555,7 @@ do
         assert(compactDetail.goals[1].count.text=="2/7")
         click(compactDetail.back)
         s.search:SetText("") fire(s.search,"OnTextChanged")
-        assert(host.filterButton.point[4]==-124 and skin:GetWidth()==115)
+        assert(host.locatePin.point[4]==-132 and skin:GetWidth()==115)
         near(btn:GetWidth()*.7,115)
         near(skin:GetEffectiveScale(),host:GetEffectiveScale())
         do
@@ -3452,7 +3570,7 @@ do
             fire(WorldMapFrame,"OnShow")
             local scale=WorldMapFrame:GetScale()
             assert(clamped and scale<1.47)
-            assert((1035.4+8)*scale<=1494.01 and (551.6+8)*scale<=768.01)
+            assert((1035.4+8)*scale<=1494.01 and (564.6+8)*scale<=768.01)
             assert(db.windowScale==1)
             -- The compact map restores its requested zoom when the extra width goes away.
             function UIParent:GetWidth() return 1200 end
@@ -3499,20 +3617,20 @@ do
             fire(WorldMapFrame,"OnShow")
             local scale=WorldMapFrame:GetScale()
             local xy=WorldMapFrame.point
-            assert(WorldMapFrame:GetWidth()==1405 and WorldMapFrame:GetHeight()==752)
-            assert(WorldMapPositioningGuide.point[4]==1-359/2 and WorldMapPositioningGuide.point[5]==7)
+            assert(WorldMapFrame:GetWidth()==1405 and WorldMapFrame:GetHeight()==765)
+            assert(WorldMapPositioningGuide.point[4]==1-359/2 and WorldMapPositioningGuide.point[5]==.5)
             -- 允许窗口越界，但标题中心、拖动区及标题高度仍在屏幕内。
             near(xy[4],math.min(900,sw/scale/2-110))
-            near(xy[5],math.max(-900,50-(sh/scale+752)/2))
-            assert((xy[5]+752/2-22)*scale>=-sh/2 and (xy[5]+752/2)*scale<=sh/2+.01)
+            near(xy[5],math.max(-900,50-(sh/scale+765)/2))
+            assert((xy[5]+765/2-22)*scale>=-sh/2 and (xy[5]+765/2)*scale<=sh/2+.01)
             click(s.toggle)
             scale=WorldMapFrame:GetScale()
             xy=WorldMapFrame.point
             assert(WorldMapFrame:GetWidth()==1046 and not s:IsShown())
             -- 允许窗口越界，但标题中心、拖动区及标题高度仍在屏幕内。
             near(xy[4],math.min(900,sw/scale/2-110))
-            near(xy[5],math.max(-900,50-(sh/scale+752)/2))
-            assert((xy[5]+752/2-22)*scale>=-sh/2 and (xy[5]+752/2)*scale<=sh/2+.01)
+            near(xy[5],math.max(-900,50-(sh/scale+765)/2))
+            assert((xy[5]+765/2-22)*scale>=-sh/2 and (xy[5]+765/2)*scale<=sh/2+.01)
             click(s.toggle)
             assert(WorldMapFrame:GetWidth()==1405 and s:IsShown())
             WorldMapFrameMaximizeButton:Show()
@@ -3520,7 +3638,7 @@ do
             fire(WorldMapFrame,"OnShow") flush()
             for _,extra in ipairs({290,0}) do
                 local w,h=WorldMapFrame:GetWidth(),WorldMapFrame:GetHeight()
-                near(w,1002*.7+44+extra) near(h,668*.7+84)
+                near(w,1002*.7+44+extra) near(h,668*.7+97)
                 scale=WorldMapFrame:GetScale()
                 assert(w*scale<=size[1] and h*scale<=size[2])
                 if extra>0 then
@@ -3645,7 +3763,7 @@ do
             fire(WorldMapFrame,"OnShow")
             local scope=pfQuest.mapButton
             assert(scope._dfScope and scope.parent==scope._dfScope and scope._dfMapSkin)
-            assert(testHost.filterButton.point[4]==-4 and testHost.regionButton.label:GetText()=="")
+            assert(testHost.filterButton.point[4]==-4 and testHost.regionButton:GetWidth()==27 and testHost.locatePin.point[4]==-8)
             assert(pfQuestMapDropdownButton:GetScript("OnClick")==noop)
             click(testHost.filterButton)
             click(testHost.filterMenu.legendButton)
@@ -3690,6 +3808,7 @@ do
         for _,key in ipairs(keys) do _G[key]=saved[key] end
         log("PASS: map journal filters, pfQuest shared pins, hover, watch, search, scrolling, folding and native fallback")
     end
+    DFUI.Typography.face=mapFace
     log("PASS: scaled map pin, native clicks, character restore, draft chat, filters, pfQuest reuse, expiry and zone cleanup")
 end
 
@@ -3804,7 +3923,7 @@ do
     N:MapLayers(host,window)
     local side=N:MapQuestSidebar(host,{})
     ToggleWorldMap()
-    near(map:GetWidth(),1035.4) near(map:GetHeight(),551.6)
+    near(map:GetWidth(),1035.4) near(map:GetHeight(),564.6)
     assert(side:IsShown() and side:GetWidth()==284)
     fire(map,"OnMouseWheel",1)
     near(map:GetScale(),1.1)

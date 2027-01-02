@@ -44,11 +44,7 @@ local function makeWaypoints(host, button, bar)
     local icon = pin:CreateTexture(nil, "ARTWORK")
     icon:SetAllPoints(pin)
     icon:SetTexture(ART.."waypoint.tga")
-    local toggle = CreateFrame("Button", "DFUI_MapPinButton", host)
-    toggle:SetFrameLevel(host:GetFrameLevel()+8)
-    toggle:SetWidth(28) toggle:SetHeight(28)
-    toggle:SetNormalTexture(ART.."waypoint.tga")
-    toggle:SetHighlightTexture(ART.."quest-ping.tga","ADD")
+    local toggle=S.MapTool(host,"DFUI_MapPinButton")
     toggle:RegisterForClicks("LeftButtonUp","RightButtonUp")
     local glow = toggle:CreateTexture(nil,"OVERLAY")
     glow:SetAllPoints(toggle)
@@ -74,6 +70,7 @@ local function makeWaypoints(host, button, bar)
     end
     stopPing()
     local function refresh()
+        toggle:SetTracked(p~=nil)
         if armed then glow:Show() else glow:Hide() end
         bar.status:SetText(armed and DFUI.L("点击地图空白处标点，右键取消") or
             (p and DFUI.TruncateToWidth(DFUI.L("标点").." · "..location(),bar.centerWidth or 380,bar.status) or ""))
@@ -83,7 +80,7 @@ local function makeWaypoints(host, button, bar)
         if p then locate:Show() else locate:Hide() end
         if host.locatePlayer then
             host.locatePlayer:ClearAllPoints()
-            host.locatePlayer:SetPoint("RIGHT",p and locate or toggle,"LEFT",-6,0)
+            host.locatePlayer:SetPoint("RIGHT",locate,p and "LEFT" or "RIGHT",p and -6 or 0,0)
         end
         local x,y
         if p then
@@ -118,7 +115,7 @@ local function makeWaypoints(host, button, bar)
             else SetMapZoom(p.c,p.z) end
         end
         refresh()
-    end,nil,T.dense)
+    end,"locate",T.dense)
     host.locatePin=locate
     HookScript(locate,"OnEnter",function()
         DFUI.tools.ShowPanelTip(locate,"ANCHOR_LEFT",DFUI.L("查看标点"),p and location() or DFUI.L("尚未标点"))
@@ -781,13 +778,17 @@ end
 
 local function makeSwitcher(host,reset)
     local anchor=CreateFrame("Frame",nil,host)
-    anchor:SetWidth(99) anchor:SetHeight(23)
-    anchor:SetFrameLevel(host:GetFrameLevel()+5)
-    local toggle,cover,menu=S.Filter(anchor,99,DFUI.L("切换区域"),420,T.dense)
+    anchor:SetWidth(27) anchor:SetHeight(30)
+    anchor:SetFrameLevel(host:GetFrameLevel()+11)
+    local toggle=S.NavDrop(anchor)
     toggle:SetAllPoints(anchor)
-    toggle.label:SetText(DFUI.L("切换区域"))
-    menu:ClearAllPoints()
-    menu:SetPoint("TOP",toggle,"BOTTOM",0,-4)
+    local _,cover,menu=DFUI.CreatePanelFilter(anchor,"WorldMapFilter",T.dense,420,toggle)
+    function cover:OpenAt(owner)
+        menu:ClearAllPoints()
+        menu:SetPoint("TOP",owner,"BOTTOM",0,-4)
+        self:Open()
+    end
+    toggle:SetScript("OnClick",function() cover:OpenAt(toggle) end)
     host.regionButton,host.regionMenu=toggle,cover
     local zones,selected,page,pages
     local slots,tabs={},{}
@@ -886,41 +887,34 @@ local function makeHeader(host,button,bar,toggle,pin,reset,refresh)
         reset()
         SetMapToCurrentZone()
         if WorldMapFrame_PingPlayerPosition then WorldMapFrame_PingPlayerPosition() end
-    end,nil,T.dense)
+    end,"locate",T.dense)
     host.locatePlayer=player
     local switch,regionMenu=makeSwitcher(host,reset)
-    pin:SetPoint("RIGHT",toggle,"LEFT",-6,0)
-    host.locatePin:SetPoint("RIGHT",pin,"LEFT",-5,0)
-    player:SetPoint("RIGHT",host.locatePin,"LEFT",-6,0)
-    switch:SetPoint("RIGHT",player,"LEFT",-6,0)
+    toggle:SetPoint("TOPRIGHT",button,"TOPRIGHT",-4,-2)
+    pin:SetPoint("RIGHT",toggle,"LEFT",0,0)
+    host.foldAnchor=player
+    travelTip(player)
+    HookScript(host.locatePin,"OnHide",DFUI.tools.LeavePanelTip)
 
     local path=CreateFrame("Frame","DFUI_WorldMapCrumb",host)
-    path:SetPoint("LEFT",button,"TOPLEFT",0,16.5)
+    local centerY=N.mapInsets.navY
     path:SetFrameLevel(host:GetFrameLevel()+6)
-    path:SetHeight(23)
+    path:SetHeight(30)
     path:EnableMouse(false)
-    -- 10.1 仅在缩小模式展示任务书徽章。复用任务面板工厂，避开地图点击区。
-    local emblem=CreateFrame("Frame",nil,host)
-    emblem:SetFrameLevel(host:GetFrameLevel()+7)
-    emblem:SetWidth(50) emblem:SetHeight(50)
-    emblem:SetPoint("TOPLEFT",host,"TOPLEFT",1,0)
-    local book=emblem:CreateTexture(nil,"ARTWORK")
-    DFUI.SetQuestBookIcon(book)
-    book:SetWidth(46) book:SetHeight(46)
-    book:SetPoint("CENTER",emblem,"CENTER",0,0)
-    DFUI.AddPortraitRing(book,emblem,50)
-    emblem:Hide()
     local rail=S.NavPath(path,host)
     path.rail=rail
     local crumbs,seps={},{}
     local function up(btn)
-        if btn.region then regionMenu:Open() return end
+        if btn.region then regionMenu:OpenAt(host.regionButton) return end
         reset()
         SetMapZoom(btn.continent)
     end
     for i=1,3 do
         local b=travelTip(S.Button(path,100,"",up,"crumb",T.dense))
         crumbs[i]=b
+        b:SetFrameLevel(path:GetFrameLevel()+4-i)
+        b:SetHeight(30)
+        b.navInset=i==1 and 10 or 20
         if rail then S.NavSegment(b,i==1)
         elseif i>1 then
             local sep=path:CreateFontString(nil,"OVERLAY")
@@ -930,6 +924,10 @@ local function makeHeader(host,button,bar,toggle,pin,reset,refresh)
             seps[i]=sep
         end
     end
+    -- 上级文字返回大陆，旁边的小箭头单独展开已有的大陆/区域菜单。
+    local continents=S.NavDrop(crumbs[2])
+    continents:SetPoint("RIGHT",crumbs[2],"RIGHT",-2,0)
+    continents:SetScript("OnClick",function() regionMenu:OpenAt(continents) end)
     local lastC,lastZ,lastWidth,lastReserve,lastDrop,lastScale,lastFold
     local function layout()
         local c,z=GetCurrentMapContinent(),GetCurrentMapZone()
@@ -938,7 +936,6 @@ local function makeHeader(host,button,bar,toggle,pin,reset,refresh)
         local drop=P.Dropdown()
         if drop and drop._dfScope then drop=nil end
         -- Unknown pfQuest versions keep their own top-level menu and spacing.
-        local compactPath=not drop
         if drop and not drop._dfHeaderHook then
             drop._dfHeaderHook=true
             local function resize()
@@ -950,83 +947,67 @@ local function makeHeader(host,button,bar,toggle,pin,reset,refresh)
         end
         local ratio=drop and drop:GetEffectiveScale()/scale or 1
         local fold=host.journal and not DFUI.tempDB.WorldMap.questSidebar
-        local reserve=4
+        local reserve=8
         local styled=drop and drop:IsShown() and P.DropParts()
         local dw=width<840 and 115 or 146
-        if styled then reserve=dw+9
+        if styled then reserve=reserve+dw+9
         elseif drop and drop:IsShown() then
-            reserve=math.max(166,math.ceil((drop:GetWidth()-14)*ratio)+6)
+            reserve=reserve+math.max(166,math.ceil((drop:GetWidth()-14)*ratio)+6)
         end
         if lastWidth==width and lastReserve==reserve and lastC==c and lastZ==z
             and lastDrop==drop and lastScale==ratio and lastFold==fold then return end
         lastWidth,lastReserve,lastC,lastZ,lastDrop,lastScale,lastFold=width,reserve,c,z,drop,ratio,fold
         if drop then
             drop:ClearAllPoints()
-            drop:SetPoint("RIGHT",button,"TOPRIGHT",14,16.5/ratio)
+            drop:SetPoint("RIGHT",button,"TOPRIGHT",14-8/ratio,centerY/ratio)
             if styled then S.QuestDrop(drop,dw,ratio) end
         end
-        toggle:ClearAllPoints()
-        toggle:SetPoint("TOPRIGHT",button,"TOPRIGHT",-reserve,28)
+        -- 兼容第三方任务范围菜单。定位按钮与它共用右边界，地图内的圆钮不随之移动。
         local compact=width<840 or width-reserve<640
-        local actionWidth=compact and 66 or 84
-        toggle:SetWidth(compact and 66 or 82)
-        switch:SetWidth(compactPath and 24 or compact and 82 or 99)
-        host.regionButton:SetLabel(compactPath and "" or DFUI.L("切换区域"))
-        switch:ClearAllPoints()
-        switch:SetPoint("RIGHT",player,"LEFT",-6,0)
-        host.foldAnchor=compactPath and player or host.regionButton
+        local actionWidth=compact and 76 or 88
+        fitLabel(player,DFUI.L("我的位置"),actionWidth,16)
+        fitLabel(host.locatePin,DFUI.L("查看标点"),actionWidth,16)
+        host.locatePin:SetPoint("RIGHT",button,"TOPRIGHT",-reserve,centerY)
         if fold and host.journal.toggle then
-            host.journal.toggle:SetPoint("RIGHT",host.foldAnchor,"LEFT",-6,0)
+            host.journal.toggle:SetPoint("RIGHT",player,"LEFT",-6,0)
         end
-        player:SetWidth(actionWidth)
-        host.locatePin:SetWidth(actionWidth)
-        local tools=toggle:GetWidth()+pin:GetWidth()+2*actionWidth+switch:GetWidth()
-        local space=math.max(0,width-reserve-tools-35-(fold and 31 or 0))
+        local space=width-reserve-2*actionWidth-12-(fold and 31 or 0)
         local portrait=button:GetEffectiveScale()/scale<.9 and space>=190
-        local shift=portrait and 34 or 0
-        if portrait then emblem:Show() else emblem:Hide() end
-        path:SetPoint("LEFT",button,"TOPLEFT",shift,16.5)
+        -- 缩小态从窗口左沿 66 起，展开态从地形左沿 8 起。右端留 4 给内框。
+        local shift=portrait and 66-N.mapInsets.side or 8
+        if host.SetMapPortrait then host:SetMapPortrait(portrait) end
+        path:SetPoint("LEFT",button,"TOPLEFT",shift,centerY)
         space=space-shift
         path:SetWidth(math.max(1,space))
         local level=c and c>0 and (z and z>0 and 3 or 2) or 1
         local labels={DFUI.L("世界")}
         if level>=2 then labels[2]=({GetMapContinents()})[c] or DFUI.L("大陆") end
         if level==3 then labels[3]=({GetMapZones(c)})[z] or DFUI.L("区域") end
-        -- 先为当前地名留出全宽，再从近到远保留能完整显示的上级。
-        local widths,first,used={},level,0
+        -- 箭头绘制在下一段上，不重复计算段间宽度。只为最末端预留一次。
+        if rail then rail:SetWidth(width-shift-4) end
+        local tail=rail and (level==1 and 15 or 21) or 0
+        local padding={level==1 and 50 or 35,53,53}
+        local widths,first,used={},level,tail
         for i=level,1,-1 do
-            local w=math.max(38,math.ceil(DFUI.MeasureWidth(labels[i],crumbs[i].label))+10)
-            if i<level and used+14+w>space then break end
+            local measured=math.ceil(DFUI.MeasureWidth(labels[i],crumbs[i].label))
+            local w=(measured>0 and measured or 60)+padding[i]
+            if i==1 then w=math.min(w,113) end
+            if i<level and used+w>space then break end
             first=i
-            widths[i]=math.min(space,w)
-            used=used+widths[i]+(i<level and 14 or 0)
+            widths[i]=math.max(1,math.min(w,space-used))
+            used=used+widths[i]
         end
-        local tail=rail and space-used>=14
-        local spare=space-used-(tail and 14 or 0)
-        -- 导航底槽延伸至地图右沿，侧栏开合不改变工具条的鼠标范围。
-        if rail then rail:SetWidth(width-shift) end
+        if first<=2 and level==3 then continents:Show()
+        else continents:Hide() end
         for i,b in ipairs(crumbs) do
-            if i>=first and i<=level and space>=38 then
+            if i>=first and i<=level and space>=tail+66 then
                 b:ClearAllPoints()
                 if i==first then b:SetPoint("LEFT",path,"LEFT",0,0)
-                else b:SetPoint("LEFT",crumbs[i-1],"RIGHT",14,0) end
-                -- 仅用剩余宽度补足原版箭头留白和常规模式的按钮宽度。
-                local w=widths[i]
-                local padding=(i==1 and 10 or i==2 and 14 or 16)+(rail and 10 or 0)
-                local minimum=rail and not compact and (i==1 and 66 or 104) or 38
-                local extra=math.min(spare,math.max(padding-10,minimum-w))
-                spare=spare-extra
-                if rail then
-                    if i<level or tail then b.navArrow:Show() else b.navArrow:Hide() end
-                end
+                else b:SetPoint("LEFT",crumbs[i-1],"RIGHT",0,0) end
                 b.continent=i==1 and 0 or c
-                fitLabel(b,labels[i],w+extra,10)
-                b.region=compactPath and i==level
-                b:SetEnabledDF(i<level or b.region)
-                if b.region then
-                    switch:ClearAllPoints()
-                    switch:SetPoint("LEFT",b,"RIGHT",tail and 13 or 2,0)
-                end
+                b.region=i==level
+                fitLabel(b,labels[i],widths[i],padding[i])
+                b.dfPaintLabel()
                 b:Show()
                 if seps[i] then
                     if i==first then seps[i]:Hide() else seps[i]:Show() end
@@ -1036,6 +1017,9 @@ local function makeHeader(host,button,bar,toggle,pin,reset,refresh)
                 if seps[i] then seps[i]:Hide() end
             end
         end
+        switch:ClearAllPoints()
+        if crumbs[level]:IsShown() then switch:SetPoint("RIGHT",crumbs[level],"RIGHT",-2,0)
+        else switch:SetPoint("LEFT",path,"LEFT",0,0) end
         local previous=bar.centerWidth
         bar:LayoutCenter(width)
         if previous and previous~=bar.centerWidth then bar.summary:Refresh() end
@@ -1145,7 +1129,11 @@ end
 
 function N:MapTools(host)
     local map,button=WorldMapFrame,WorldMapButton
-    local toggle,cover,menu=S.Filter(host,82,DFUI.L("筛选"),188,T.dense)
+    local toggle=S.MapTool(host)
+    toggle:SetScript("OnEnter",function() DFUI.tools.ShowPanelTip(toggle,"ANCHOR_LEFT",DFUI.L("筛选")) end)
+    toggle:SetScript("OnLeave",DFUI.tools.LeavePanelTip)
+    HookScript(toggle,"OnHide",DFUI.tools.LeavePanelTip)
+    local _,cover,menu=DFUI.CreatePanelFilter(host,"WorldMapFilter",T.dense,188,toggle)
     local bar=self:MapFooter(host)
     goalBar=bar
     local pinButton,resetPin,refresh=makeWaypoints(host,button,bar)

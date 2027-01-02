@@ -2,7 +2,8 @@ local P=DFUI.MapQuestCompat
 local N=DFUI.Tweaks
 local hook=DFUI.env.HookScript
 local function clamp(n,a,b) return math.max(a,math.min(n,b)) end
-N.mapInsets={side=22,top=54,bottom=30}
+-- 10.1 WorldMap 的标题区高 67，导航槽距顶部 25、距地图 9。坐标相对地图上沿。
+N.mapInsets={side=22,top=67,bottom=30,navY=25.5}
 -- 展开地图的拖放、限位和恢复必须使用同一坐标系。1.12 的 UIParent
 -- 即使已经定位也可能返回未缩放的宽高，直接取半会把屏幕中心算偏。
 local function mapScreen(map,compact)
